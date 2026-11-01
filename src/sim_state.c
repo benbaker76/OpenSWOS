@@ -59,8 +59,20 @@
 #include "mod_hooks.h"        /* g_modMatchWords: a gameplay mod's own match state (SIM_OPTIONAL) */
 #include "mod_api.h"          /* g_modKeeperDive: an online shoot-out's keeper (mod_match.c) */
 
-#include <stdlib.h>
 #include <string.h>
+#ifdef SWOS_SDL_BUILD
+#include <stdlib.h>             /* (malloc: SimState_LoadPortable's scratch; the m68k build has none) */
+#else
+/* The m68k build: no libc. strlen is the support library's; the input latch is match_step.c's,
+ * SDL-only until the Amiga has a netplay step -- here, zero (no netplay input). */
+unsigned long strlen(const char *s);
+MatchInputLatch g_matchInputLatch;
+static int strcmp(const char *a, const char *b)
+{
+    while (*a && *a == *b) { a++; b++; }
+    return (unsigned char)*a - (unsigned char)*b;
+}
+#endif
 
 /* ---- random generators ---- */
 extern uint8_t _seed, _randXorIndex, _randXorKey;
@@ -654,10 +666,12 @@ void SimState_Load(const uint8_t *src, uint32_t tiers)
         memcpy(g_simStateRegions[i].addr, src, g_simStateRegions[i].size);
         src += g_simStateRegions[i].size;
     }
-    if (tiers & SIM_TIER_SIM) {
+#ifdef SWOS_SDL_BUILD
+    if (tiers & SIM_TIER_SIM) {         /* (the renderer's full-width mirror: SDL's only) */
         AnimatedPatterns_SyncTileMirror(FAN_ROWS_TOP_SLOT, FAN_ROWS_SLOTS);
         AnimatedPatterns_SyncTileMirror(FAN_ROWS_BOTTOM_SLOT, FAN_ROWS_SLOTS);
     }
+#endif
 }
 
 /* Put back the LOCAL fields (this display's, not the match's) from a native state `src`
@@ -1182,6 +1196,7 @@ int SimState_SavePortable(uint8_t *dst, uint32_t tiers)
     return (int)unidentified;
 }
 
+#ifdef SWOS_SDL_BUILD
 int SimState_LoadPortable(const uint8_t *src, uint32_t tiers)
 {
     /* Decode into a scratch copy first: a buffer that does not resolve must not leave
@@ -1213,6 +1228,7 @@ int SimState_LoadPortable(const uint8_t *src, uint32_t tiers)
     free(raw);
     return 0;
 }
+#endif /* SWOS_SDL_BUILD (SimState_LoadPortable) */
 
 static uint32_t s_hashUnidentified;
 

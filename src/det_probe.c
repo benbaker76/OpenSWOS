@@ -1,0 +1,272 @@
+/*
+ * det_probe.c -- does the Amiga play the same match as the PC? (docs/AMIGA_NETPLAY.md)
+ *
+ * Built with -DSWOS_DET_PROBE (both targets: `make ... EXTRA_CFLAGS=-DSWOS_DET_PROBE` on the
+ * Amiga), the game skips its front end and plays one fixed friendly -- two national teams, both
+ * CPU, the Amiga's gameplay with every option pinned, a fixed pitch, no replays -- owning the
+ * clock as a netplay step does (one tick a frame, never the vertical-blank interrupt), and
+ * records the simulation state's checksum after every frame (SimState_Hash, the registry's
+ * PORTABLE encoding: typed fields big-endian, pointers as identities -- what two netplay peers
+ * compare). After PROBE_FRAMES frames it writes them to PROBE.BIN in the save folder (big-endian
+ * 64-bit words) and quits. scripts/amiga/det_probe.sh runs it on both and names the first frame
+ * that differs.
+ *
+ * An Amiga netplay peer needs the PC's simulation bit for bit: this is the go / no-go for it.
+ */
+#include "swos_types.h"
+
+#ifdef SWOS_DET_PROBE
+
+#include "game_types.h"
+#include "sim_state.h"
+#include "teams.h"
+#include <string.h>
+
+#ifndef PROBE_FRAMES
+#define PROBE_FRAMES 3000           /* a minute of match at 50 frames a second */
+#endif
+#ifndef PROBE_TEAM1
+#define PROBE_TEAM1 0x500B          /* team file 0x50, ordinal 0x0B (the netplay tests' pair) */
+#endif
+#ifndef PROBE_TEAM2
+#define PROBE_TEAM2 0x5202
+#endif
+
+extern TeamFileEx _selectedTeams[];
+extern uint16_t   _numSelectedTeams;
+extern uint8_t    _teamFileBuffer[];
+extern uint16_t   _gameLength, _friendlyPitchType, _pitchType, _pitchTypeOrSeason, _friendlySeason;
+extern uint16_t   _minSubstitutes, _maxSubstitutes, _autoReplays, _autoSaveHighlights;
+extern uint16_t   _allPlayerTeamsEqual, _gameType, _trainingGame, _isCareer;
+extern uint16_t   _exitGameFlag, _twoPlayers, _pl1Coach, _pl2Coach;
+extern uint16_t   _team1SelectedPlayerIndex, _team2SelectedPlayerIndex;
+extern uint16_t   _topTeamPlayerNo, _topTeamCoachNo, _bottomTeamPlayerNo, _bottomTeamCoachNo;
+extern uint16_t   _pl1Tactics, _pl2Tactics;
+extern volatile uint16_t _currentGameTick, _paused;
+extern uint16_t   _currentTick, _lastGameTick;
+extern uint16_t   _showingUserStats;
+extern int        _gDosGameplay, _gOriginalFireHoldLockout, _gContestOwnRatings;
+extern uint16_t   _menuBGImageCmdStream[];
+extern uint8_t   *_menuImageStreamBaseEnd;
+extern void       InitAndPlayGame(TeamFileEx *team1, TeamFileEx *team2);
+extern void       InitUserTactics(void);
+extern void       InitTeams(void);
+extern void       ProcessImageCommandStream(const uint16_t *cmdBuffer, uint8_t *workBuffer);
+extern int16_t    WriteFile(uint8_t *filename, uint8_t *src, uint32_t size);
+extern uint8_t    _seed, _randXorIndex, _randXorKey, _seed2, _randXorIndex2, _randXorKey2;
+extern uint16_t   _randomSeed, _currentSeasonShowing;
+extern uint8_t    _newRandomSeedCopy, _viewRandomPhase;
+#ifdef SWOS_SDL_BUILD
+extern int32_t    _sim_draw_width;
+#endif
+
+static int32_t  s_on, s_first, s_owns;   /* the probe's match; its first frame to come; the clock ours */
+static uint32_t s_frame;
+static uint8_t  s_out[PROBE_FRAMES * 8];
+
+/* PROBE_REGION_FRAME (or, on SDL, DET_PROBE_REGIONS=<frame> in the environment): at that
+ * frame's end, PROBEREG.BIN -- each SIM registry entry's name (NUL-ended) and the 64-bit FNV
+ * of its portable bytes -- so two runs' files name the entries that differ. */
+#ifndef PROBE_REGION_FRAME
+#define PROBE_REGION_FRAME -1
+#endif
+static uint8_t  s_portable[65536];
+static uint8_t  s_regions[32768];
+
+static void region_report(void)
+{
+    const uint32_t n = SimState_PortableSize(SIM_TIER_SIM);
+    uint32_t at = 0, w = 0;
+    if (n > sizeof s_portable || SimState_SavePortable(s_portable, SIM_TIER_SIM) != 0)
+        return;
+    for (int32_t i = 0; i < g_simStateRegionCount; i++) {
+        const char *name = g_simStateRegions[i].name;
+        const uint32_t len = SimState_RegionPortableSize(i);
+        uint64_t h = 0xcbf29ce484222325ull;
+        uint32_t k;
+        if (!SimState_RegionActive(i, SIM_TIER_SIM))
+            continue;
+        for (k = 0; k < len; k++)
+            h = (h ^ s_portable[at + k]) * 0x100000001b3ull;
+        at += len;
+        for (k = 0; name[k] && w < sizeof s_regions - 10; k++)
+            s_regions[w++] = (uint8_t)name[k];
+        s_regions[w++] = 0;
+        for (k = 0; k < 8 && w < sizeof s_regions; k++)
+            s_regions[w++] = (uint8_t)(h >> (56 - 8 * k));
+    }
+    WriteFile((uint8_t *)"PROBEREG.BIN", s_regions, w);
+}
+
+static int32_t region_frame(void)
+{
+#ifdef SWOS_SDL_BUILD
+    extern char *getenv(const char *);
+    extern int atoi(const char *);
+    const char *e = getenv("DET_PROBE_REGIONS");
+    if (e && *e)
+        return atoi(e);
+#endif
+    return PROBE_REGION_FRAME;
+}
+
+int32_t DetProbe_OwnsClock(void) { return s_owns; }
+
+static int32_t load_team(uint16_t id, TeamFileEx *out)
+{
+    const uint8_t file = (uint8_t)(id >> 8), ordinal = (uint8_t)id;
+    uint16_t count, i;
+    TeamFileEx *rec;
+    if (LoadTeamFile(file) != 0)
+        return 1;
+    count = *(uint16_t *)_teamFileBuffer;       /* host-native count, then the records */
+    rec = (TeamFileEx *)(_teamFileBuffer + 2);
+    for (i = 0; i < count; i++)
+        if (rec[i].team.countryNumber == file && rec[i].team.teamOrdinal == ordinal) {
+            memcpy(out, &rec[i], sizeof *out);
+            out->team.teamControls = 1;         /* TEAM_COMPUTER */
+            return 0;
+        }
+    return 1;
+}
+
+/* SetupPlayers, while the probe runs: both teams the computer's, no one asked. */
+int32_t DetProbe_SetupPlayers(void)
+{
+    if (!s_on)
+        return 0;
+    _isCareer = 0;
+    _exitGameFlag = 0;
+    _team1SelectedPlayerIndex = 0xFFFF;
+    _team2SelectedPlayerIndex = 0xFFFF;
+    _twoPlayers = 0;
+    _pl1Coach = _pl2Coach = 0;
+    _topTeamPlayerNo = _topTeamCoachNo = _bottomTeamPlayerNo = _bottomTeamCoachNo = 0;
+    _pl1Tactics = (uint16_t)(int16_t)(int8_t)_selectedTeams[0].team.tactics;
+    _pl2Tactics = (uint16_t)(int16_t)(int8_t)_selectedTeams[1].team.tactics;
+    return 1;
+}
+
+/* Before a frame of the match: the first one starts the clock from kick-off (replay_test.c
+ * applyFirstFrameSetup, and why the last tick starts one behind). */
+void DetProbe_FrameStart(void)
+{
+    if (!s_on || !s_first)
+        return;
+    s_first = 0;
+    s_owns = 1;                         /* (from kick-off: before it the interrupt's, as ever) */
+#ifdef SWOS_SDL_BUILD
+    {   /* Only the frame step writes game memory from here (docs/ROLLBACK.md, "How the rig
+         * plays a match"): the timer thread stops; the interrupt's work runs once a frame,
+         * after it (DetProbe_AfterFrame), as on the Amiga and in a netplay step. */
+        extern void Platform_QuiesceTimerThread(void);
+        Platform_QuiesceTimerThread();
+    }
+#endif
+    _currentGameTick = 0;
+    _currentTick = 0;
+    _lastGameTick = 0xFFFF;
+}
+
+static void finish(void)
+{
+    const int16_t r = WriteFile((uint8_t *)"PROBE.BIN", s_out, s_frame * 8);
+#ifdef SWOS_SDL_BUILD
+    {
+        extern int printf(const char *, ...);
+        extern void exit(int);
+        printf("[probe] %u frames, PROBE.BIN %s\n", (unsigned)s_frame, r ? "NOT written" : "written");
+        exit(r ? 1 : 0);
+    }
+#else
+    {
+        extern void ExitToDos(void);
+        (void)r;
+        ExitToDos();
+    }
+#endif
+}
+
+/* After a frame: its checksum, then the clock, once (match_step.c MatchStep_AdvanceClock). */
+void DetProbe_FrameEnd(void)
+{
+    uint64_t h;
+    uint8_t *o;
+    if (!s_on || s_frame >= PROBE_FRAMES)
+        return;
+    h = SimState_Hash(SIM_TIER_SIM);
+    o = s_out + s_frame * 8;
+    for (int32_t i = 0; i < 8; i++)
+        o[i] = (uint8_t)(h >> (56 - 8 * i));
+    if ((int32_t)s_frame == region_frame())
+        region_report();
+    s_frame++;
+    _currentTick++;
+    if (_paused == 0 && (_gDosGameplay || _showingUserStats == 0))
+        _currentGameTick++;
+    if (s_frame == PROBE_FRAMES)
+        finish();
+}
+
+/* After a frame's vertical-blank wait: the interrupt's work, once (SDL; on the Amiga the
+ * interrupt itself runs there). Its clock increments are ours, so it does not advance them. */
+void DetProbe_AfterFrame(void)
+{
+#ifdef SWOS_SDL_BUILD
+    if (s_owns) {
+        extern void _Int3TimerHandler(void);
+        _Int3TimerHandler();
+    }
+#endif
+}
+
+/* In place of the front end (SWOS.c): set the match up and play it. */
+void DetProbe_Run(void)
+{
+    _gDosGameplay = 0;                  /* the Amiga's gameplay, every option the Amiga's */
+    _gOriginalFireHoldLockout = 0;
+    _gContestOwnRatings = 0;
+#ifdef SWOS_SDL_BUILD
+    _sim_draw_width = 336;              /* (the Amiga's width: the margins' animation is decided for it) */
+#endif
+    _pitchTypeOrSeason = 0;
+    _friendlyPitchType = 0;
+    _pitchType = 0;
+    _friendlySeason = 0;
+    _gameLength = 0;
+    _minSubstitutes = 2;
+    _maxSubstitutes = 5;
+    _autoReplays = 0;
+    _autoSaveHighlights = 0;
+    _allPlayerTeamsEqual = 0;
+    _gameType = 0;
+    _trainingGame = 0;
+    _isCareer = 0;
+    /* The seeds the game takes from the clock, pinned (as a netplay match's setup carries them,
+     * netplay_setup.c): the same numbers on every machine and every run. */
+    _seed = 0x5A; _randXorIndex = 0x13; _randXorKey = 0x77;
+    _seed2 = 0x21; _randXorIndex2 = 0x42; _randXorKey2 = 0x0F;
+    _randomSeed = 0x1234;
+    _currentSeasonShowing = 0xFFFF;
+    _newRandomSeedCopy = 0x5D;
+    _viewRandomPhase = 0;
+    InitUserTactics();
+    if (load_team(PROBE_TEAM1, &_selectedTeams[0]) || load_team(PROBE_TEAM2, &_selectedTeams[1])) {
+        s_frame = 0;
+        finish();                       /* (an empty PROBE.BIN: the teams did not load) */
+    }
+    _numSelectedTeams = 2;
+    ProcessImageCommandStream(_menuBGImageCmdStream, _menuImageStreamBaseEnd);
+    InitTeams();
+    s_on = 1;
+    s_first = 1;
+    s_frame = 0;
+    InitAndPlayGame(&_selectedTeams[0], &_selectedTeams[1]);
+    finish();                           /* (the match ended before PROBE_FRAMES) */
+}
+
+#else
+
+int32_t DetProbe_OwnsClock(void) { return 0; }
+
+#endif /* SWOS_DET_PROBE */

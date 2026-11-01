@@ -711,7 +711,8 @@ Sprite _cornerFlagSprite
     = { 3, 0, 0, (AnimTable *)-1, -1, 255, 0, 0, 0, 0, -1, 5, 1, 0, { 0 }, { 0 },
           { 0 }, 0, 0, { 0 }, { 0 }, { 0 }, 0, 0, { 0, 0, 0, 0, 0, 1 }, 1, -1,
           0, 0, 0, 0, 0, 1, 0, 0, 0, -1, 0, 0, 0, 0, 0, 0, 0, 0 };
-#ifdef SWOS_SDL_BUILD
+/* (Defined on both targets: the match state counts it -- src/sim_state.c -- so an Amiga's
+ * checksum has the same bytes as a PC's. Only SDL lists it in the sprite table below.) */
 /* Widescreen-only second corner-flag sprite. The full pitch width shows both side corners
  * at once, but cornerFlagSprite can only track one; UpdateCornerFlagSprite drives this one
  * at the opposite corner. Hidden (imageIndex = -1) outside widescreen. */
@@ -719,7 +720,6 @@ Sprite _cornerFlagSprite2
     = { 3, 0, 0, (AnimTable *)-1, -1, 255, 0, 0, 0, 0, -1, 5, 1, 0, { 0 }, { 0 },
           { 0 }, 0, 0, { 0 }, { 0 }, { 0 }, 0, 0, { 0, 0, 0, 0, 0, 1 }, 1, -1,
           0, 0, 0, 0, 0, 1, 0, 0, 0, -1, 0, 0, 0, 0, 0, 0, 0, 0 };
-#endif
 Sprite _advertInGameSprites[8] = {
     { 0, 0, 0, (AnimTable *)-1, -1, 255, 0, 0, 0, 0, -1, 5, 1, 0, { 0 }, { 0 },
         { 0 }, 0, 0, { 0 }, { 0 }, { 0 }, 0, 0, { 0, 0, 0, 0, 0, 1 }, 1, -1, 0,
@@ -786,7 +786,7 @@ Sprite _gridBottomRowRightSprite
     = { 0, 0, 0, (AnimTable *)-1, -1, 255, 0, 0, 0, 0, -1, 5, 1, 0, { 0 }, { 0 },
           { 0 }, 0, 0, { 0 }, { 0 }, { 0 }, 0, 0, { 0, 0, 0, 0, 0, 1 }, 1, 138,
           0, 0, 0, 0, 0, 1, 0, 0, 0, -1, 0, 0, 0, 0, 0, 0, 0, 0 };
-#ifdef SWOS_SDL_BUILD
+/* (Defined on both targets, as _cornerFlagSprite2 above; listed only on SDL.) */
 /* Widescreen: the score panel is a 168-wide dither tile (sprite 138) repeated
  * across the row. Two tiles cover the old 336 box; a 16:9 HUD box is 480 wide,
  * so a THIRD tile per row is needed to reach the right edge (3 x 168 = 504,
@@ -804,7 +804,6 @@ Sprite _gridBottomRowExtraSprite
     = { 0, 0, 0, (AnimTable *)-1, -1, 255, 0, 0, 0, 0, -1, 5, 1, 0, { 0 }, { 0 },
           { 0 }, 0, 0, { 0 }, { 0 }, { 0 }, 0, 0, { 0, 0, 0, 0, 0, 1 }, 1, 138,
           0, 0, 0, 0, 0, 1, 0, 0, 0, -1, 0, 0, 0, 0, 0, 0, 0, 0 };
-#endif
 Sprite _team1NameSprite
     = { 0, 0, 0, (AnimTable *)-1, -1, 255, 0, 0, 0, 0, -1, 5, 1, 0, { 0 }, { 0 },
           { 0 }, 0, 0, { 0 }, { 0 }, { 0 }, 0, 0, { 0, 0, 0, 0, 0, 1 }, 1, -1,

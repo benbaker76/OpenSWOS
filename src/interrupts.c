@@ -45,6 +45,12 @@ volatile uint8_t _gAmigaShiftHeld;   /* (input_text.c: SHIFT types the symbol on
 extern volatile int16_t _waitingInterrupt;
 extern volatile uint16_t _currentGameTick;
 extern volatile uint16_t _currentTick;
+#ifdef SWOS_DET_PROBE   /* (src/det_probe.c: the probe owns the clock, one tick a frame) */
+extern int32_t DetProbe_OwnsClock(void);
+#define DET_PROBE_OWNS() DetProbe_OwnsClock()
+#else
+#define DET_PROBE_OWNS() 0
+#endif
 extern volatile uint16_t _didSwapThisFrame;
 extern volatile uint8_t _audioDbgFlagA;
 extern volatile uint16_t _audioActive;
@@ -248,10 +254,11 @@ void _Int3TimerHandler(void)
     /* ...and the career autopilot (--career-golden), which advances it once per menu pass. */
     { extern int ReplayTest_OwnsGameTick(void); extern int32_t NetplayMatch_OwnsClock(void);
       extern int32_t CareerAutopilot_OwnsClock(void);
-      if (!ReplayTest_OwnsGameTick() && !NetplayMatch_OwnsClock() && !CareerAutopilot_OwnsClock())
+      if (!ReplayTest_OwnsGameTick() && !NetplayMatch_OwnsClock() && !CareerAutopilot_OwnsClock() && !DET_PROBE_OWNS())
           _currentTick++; }
 #else
-    _currentTick++;
+    if (!DET_PROBE_OWNS())
+        _currentTick++;
 #endif
 
     /* The stats overlay freezes the game clock on the Amiga and does NOT on DOS.
@@ -277,9 +284,10 @@ void _Int3TimerHandler(void)
     {
 #ifdef SWOS_SDL_BUILD
         { extern int ReplayTest_OwnsGameTick(void); extern int32_t NetplayMatch_OwnsClock(void);
-          if (!ReplayTest_OwnsGameTick() && !NetplayMatch_OwnsClock()) _currentGameTick++; }
+          if (!ReplayTest_OwnsGameTick() && !NetplayMatch_OwnsClock() && !DET_PROBE_OWNS()) _currentGameTick++; }
 #else
-        _currentGameTick++;
+        if (!DET_PROBE_OWNS())
+            _currentGameTick++;
 #endif
 
         /* Key repeat logic: keyDelay is negative when counting down */

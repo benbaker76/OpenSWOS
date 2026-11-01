@@ -928,9 +928,18 @@ static GameFrameResult runFrame(void)
      * rig is running. */
     { extern void ReplayTest_FrameStart(void); ReplayTest_FrameStart(); }
 #endif
+#ifdef SWOS_DET_PROBE
+    { extern void DetProbe_FrameStart(void); DetProbe_FrameStart(); }
+#endif
     r = GameLoop_Frame();
     if (r == GAME_FRAME_MATCH_OVER || r == GAME_FRAME_QUIT)
         return r;
+#ifdef SWOS_DET_PROBE
+    if (r == GAME_FRAME_DONE || r == GAME_FRAME_HELD) {
+        extern void DetProbe_FrameEnd(void);
+        DetProbe_FrameEnd();            /* (its checksum, then the clock: src/det_probe.c) */
+    }
+#endif
 #ifdef SWOS_SDL_BUILD
     /* ... and compare the state this frame produced against the record. A
      * detour into the highlights or an instant replay deliberately skips
@@ -942,6 +951,9 @@ static GameFrameResult runFrame(void)
     }
 #endif
     GameLoop_EndFrame(1);
+#ifdef SWOS_DET_PROBE
+    { extern void DetProbe_AfterFrame(void); DetProbe_AfterFrame(); }
+#endif
     return r;
 }
 

@@ -823,6 +823,15 @@ void SetupPlayers(TeamFileEx *team1, TeamFileEx *team2, int16_t maxSubs,
         _aiInjurySubsTeam1Allowed = _aiInjurySubsTeam2Allowed = 0;
     }
     _careerTeamCoachOnly = 0;
+#ifdef SWOS_DET_PROBE
+    {   /* the determinism probe's match (src/det_probe.c): both teams the computer's */
+        extern int32_t DetProbe_SetupPlayers(void);
+        if (DetProbe_SetupPlayers()) {
+            (void)team1; (void)team2; (void)maxSubs; (void)excludeFlags; (void)allowSquadChanges; (void)mode; (void)d0;
+            return;
+        }
+    }
+#endif
 
 #ifdef SWOS_SDL_BUILD
     /* A kit chosen on the UNIFORM screen is for one match: whatever was chosen before
