@@ -304,6 +304,40 @@ int32_t MenuMouse_TakeClick(void)
     return any;
 }
 
+/* A frame of a screen that draws its own boxes and reads its own controls (REPLAY / EXIT after a
+ * match, src/replay_menu.c): the cursor as in a menu; the box (x, y, w, h in the menu's pixels) the
+ * mouse moved onto or was clicked on, -1 for none; *clicked 1 for a left click on it. */
+int32_t MenuMouse_Boxes(const int16_t (*box)[4], int32_t count, int32_t *clicked)
+{
+    const Uint32 now = SDL_GetTicks();
+    int32_t left = s_left;
+    int wx, wy, x = -1, y = -1, hit = -1;
+
+    s_left = s_right = s_wheel = 0;
+    if (now - s_lastFrame > MOUSE_STALE_MS || now - s_eventAt > MOUSE_STALE_MS)
+        left = 0;                   /* (a click made in the match is not this screen's) */
+    s_lastFrame = now;
+    SDL_GetMouseState(&wx, &wy);
+    const int onPicture = Platform_MouseToPicture(wx, wy, &x, &y) == 0;
+    const int moved = onPicture && (x != s_lastX || y != s_lastY) && s_lastX >= 0;
+    if (onPicture) {
+        s_lastX = x;
+        s_lastY = y;
+    }
+    if (moved || left)
+        s_movedAt = now;
+    Platform_ShowMouseCursor(s_movedAt != 0 && now - s_movedAt < MOUSE_IDLE_MS);
+    *clicked = 0;
+    if (!onPicture || (!moved && !left))
+        return -1;
+    x -= _menu_draw_x_offset;
+    for (int32_t i = 0; i < count; i++)
+        if (x >= box[i][0] && x < box[i][0] + box[i][2] && y >= box[i][1] && y < box[i][1] + box[i][3])
+            hit = i;
+    *clicked = hit >= 0 && left;
+    return hit;
+}
+
 /* A match frame: no cursor over the pitch, and no click kept for the next menu. */
 void MenuMouse_InMatch(void)
 {

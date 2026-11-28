@@ -104,6 +104,17 @@ int EscConfirm_Ask(void)
         if (_menuControlsDirection == 0) quit = 0;
         else if (_menuControlsDirection == 4) quit = 1;
         if (_fire) break;
+        {   /* The mouse, here only (never over the pitch): shown when it moves, gone when it rests, as
+             * in the menus; onto a box chooses it, a click takes it (src/menu_mouse.c). */
+            extern int32_t MenuMouse_Boxes(const int16_t (*box)[4], int32_t count, int32_t *clicked);
+            const int16_t bx = (int16_t)(_screen_width / 2 - 75);
+            const int16_t boxes[2][4] = { { bx, 112, 150, 20 }, { bx, 142, 150, 20 } };   /* (as draw() puts them) */
+            int32_t clicked = 0;
+            const int32_t hit = MenuMouse_Boxes(boxes, 2, &clicked);
+            if (hit >= 0)
+                quit = hit;
+            if (clicked) break;
+        }
     }
     if (!quit)
         do hold(); while (_fire);
