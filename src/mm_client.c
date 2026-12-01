@@ -207,14 +207,15 @@ static int32_t  s_enetUp;
 
 /* ---- small helpers -------------------------------------------------------- */
 
+/* At most `len` bytes of src, and none past its end: a string may be given with the room its
+ * copy has as its length. */
 static void copy_str(char *dst, int32_t cap, const char *src, int32_t len)
 {
-    if (len < 0)
-        len = 0;
-    if (len > cap - 1)
-        len = cap - 1;
-    memcpy(dst, src, (size_t)len);
-    dst[len] = '\0';
+    int32_t n = 0;
+    while (n < len && n < cap - 1 && src[n])
+        n++;
+    memcpy(dst, src, (size_t)n);
+    dst[n] = '\0';
 }
 
 static void send_text(const char *header, const char *content)
