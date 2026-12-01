@@ -49,10 +49,12 @@
   </div>
 
   <div id="noapp" class="panel" hidden>
-    <p class="note">OpenSWOS isn't installed on this phone yet.</p>
+    <p class="note" id="noapp-title">OpenSWOS isn't installed on this phone yet.</p>
     <p>Get it from <a href="https://baker76.itch.io/openswos">itch.io</a> (Android: the APK; iPhone:
        the IPA, installed with AltStore or Sideloadly), start it once, then scan the setup's QR
        code again.</p>
+    <p id="noapp-ios" hidden>Installed already? Tap its icon. If it doesn't start, its signature has
+       run out (with a free Apple ID, after 7 days): refresh it in AltStore or install it again.</p>
   </div>
 
   <div id="nolink" hidden>
@@ -76,8 +78,29 @@
     href = "intent://get?" + query + "#Intent;scheme=" + SCHEME + ";package=" + PACKAGE +
            ";S.browser_fallback_url=" + encodeURIComponent(back) + ";end";
   }
-  document.getElementById("open").href = href;
+  var open = document.getElementById("open");
+  open.href = href;
   document.getElementById("ready").hidden = false;
+  if (!/Android/i.test(navigator.userAgent)) {
+    // No fallback URL here (Android's intent has one): an iPhone without the app only says "the
+    // application couldn't be opened". So: still on this page 2.5 s after the tap, with the page never
+    // hidden by the app opening, say what to do. (Shown also while the browser's own "open this
+    // app?" question waits; leaving for the app hides it again.)
+    var timer = 0, noapp = document.getElementById("noapp");
+    document.addEventListener("visibilitychange", function () {
+      if (document.hidden) { clearTimeout(timer); noapp.hidden = true; }
+    });
+    window.addEventListener("pagehide", function () { clearTimeout(timer); });
+    open.addEventListener("click", function () {
+      clearTimeout(timer);
+      timer = setTimeout(function () {
+        if (document.hidden) return;
+        document.getElementById("noapp-title").textContent = "Didn't OpenSWOS open?";
+        document.getElementById("noapp-ios").hidden = false;
+        noapp.hidden = false;
+      }, 2500);
+    });
+  }
 })();
 </script>
 </body>
