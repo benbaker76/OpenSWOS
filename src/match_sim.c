@@ -60,6 +60,7 @@ extern uint8_t    _currentMatchPlayers[32];
 extern uint16_t   _careerNumPlayers;
 extern uint16_t   _trainingGame;
 extern uint16_t   _gameType;
+extern int32_t    CareerTeam_Is(const TeamFileEx *team);   /* (teams.c) */
 extern uint16_t   _currentSeasonShowing;
 extern uint8_t    _newRandomSeedCopy;
 extern uint8_t    _viewRandomPhase;
@@ -2178,10 +2179,14 @@ int16_t GetPlayerPrice(TeamFile *teamFile, PlayerFile *playerFile, uint16_t play
 __attribute__((used, externally_visible))
 uint32_t UpdatePlayerPositionAndReturnRole(TeamFileEx *team, uint16_t playerIdx)
 {
-    /* Get player slot index based on whether this is the career team */
+    /* Get player slot index based on whether this is the career team -- or the copy of it a
+     * competition plays with: its players and their order are _careerTeam's either way (teams.c
+     * CareerTeam_Is); the copy's header still gives the tactics a change on the team screen set. */
     int16_t slotIdx;
-    if (team == &_careerTeam) {
+    const TeamFileEx *players = team;
+    if (CareerTeam_Is(team)) {
         slotIdx = (int8_t)_currentMatchPlayers[playerIdx];
+        players = &_careerTeam;
     } else {
         slotIdx = (int8_t)team->team.playerNumbers[playerIdx];
     }
@@ -2189,7 +2194,7 @@ uint32_t UpdatePlayerPositionAndReturnRole(TeamFileEx *team, uint16_t playerIdx)
     int16_t d6 = slotIdx;  /* save slot for playerPositionsArray indexing */
 
     /* Compute player base: team + slot * PLAYERFILE_SIZE (38) */
-    uint8_t *playerBase = (uint8_t *)team + (uint16_t)((uint16_t)slotIdx * PLAYERFILE_SIZE);
+    uint8_t *playerBase = (uint8_t *)players + (uint16_t)((uint16_t)slotIdx * PLAYERFILE_SIZE);
     /* Player file data starts after TeamFile header */
     PlayerFile *pf = (PlayerFile *)(playerBase + sizeof(TeamFile));
 

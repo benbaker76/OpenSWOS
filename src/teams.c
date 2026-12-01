@@ -885,6 +885,22 @@ uint16_t SnapUpToAvgTeamValueBase(uint16_t value)
 extern uint8_t _currentMatchPlayers[];
 extern uint16_t _numPlayers;
 
+/* The career team, or the copy of it a competition plays with: a national team is _selectedTeams[0]
+ * in its competitions, whose 16 records are its file's, not the squad's 20 in their order. Its
+ * players and their order are _careerTeam's and currentMatchPlayers either way -- as
+ * GetPlayerAtIndex finds them, by the team's number. Code that tested the pointer alone read the
+ * copy: the team screen's row-17 box rotated nothing and a tactic change's ticks were the values of
+ * the file's players, not the line-up's (from SWOS United, Playa's 0f5f3880). */
+int32_t CareerTeam_Is(const TeamFileEx *team)
+{
+    if (team == &_careerTeam)
+        return 1;
+    if (_gameType != GAME_TYPE_CAREER || _selTeamNumber == 0xFFFF || (const uint8_t *)team == _currentTeam)
+        return 0;
+    const uint16_t n = PACK_BE_U16(team->team.countryNumber, team->team.teamOrdinal);
+    return n == _selTeamNumber && n != _currentTeamNumber;
+}
+
 __attribute__((used, externally_visible, optimize("no-tree-loop-distribute-patterns")))
 void RotatePlayersLeft(TeamFileEx *team, uint16_t maxSubs)
 {
@@ -894,7 +910,9 @@ void RotatePlayersLeft(TeamFileEx *team, uint16_t maxSubs)
     if ((uint8_t *)team == _currentTeam) {
         arr = _playerPositions;
         count = (int16_t)_numPlayers;
-    } else if (team == &_careerTeam) {
+    } else if (CareerTeam_Is(team)) {
+        /* (the career team or its copy: currentMatchPlayers -- with the pointer test alone the team
+         * screen's row-17 box rotated nothing; CareerTeam_Is) */
         arr = _currentMatchPlayers;
         count = (int16_t)*(uint16_t *)_careerNumPlayers;
     } else {

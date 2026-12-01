@@ -60,6 +60,7 @@ void SetBenchPlayersNumbers(TeamFileEx *team);
 int32_t SquadNumbers_On(void);
 int32_t SquadNumbers_Kept(const TeamFileEx *team);   /* (or a team whose numbers were edited) */
 void SquadNumbers_Free(uint16_t slot);
+int32_t CareerTeam_Is(const TeamFileEx *team);   /* (_careerTeam, or the copy a competition plays with) */
 void Career_RemovePlayerFromSelectedTeamRoster(uint16_t index);
 void RemovePlayerFromTeam(uint16_t playerOrd);
 

@@ -75,6 +75,14 @@ static const LeaguePlayoffs *country_rules(uint8_t country)
     return 0;
 }
 
+/* A team file whose _competitionsTable entry is a country's list of leagues: not the custom teams'
+ * (72) nor a continent's national teams (80..85: &_europeTable and the like, a table, not a list --
+ * read as one, STATS of a national team's group crashed; from SWOS United, Playa's 0f5f3880). */
+static int32_t league_file(uint8_t file)
+{
+    return file != CN_CUSTOM && file < CN_EUROPE;
+}
+
 static const TeamFile *row_team(const DIYCompetitionEx *c, int32_t k)
 {
     const DIYTeamStats *st = (const DIYTeamStats *)((const uint8_t *)&c->base +
@@ -102,6 +110,8 @@ static const LeaguePlayoffs *viewed_titles(uint8_t *division)
     if (c->base.competitionType != 0 || c->base.numTeams < 2)
         return 0;
     const TeamFile *t = row_team(c, 0);
+    if (!league_file(t->countryNumber))
+        return 0;
     {   /* (its country's league, not a contest of its clubs: a continental cup's group) */
         extern void *_competitionsTable[];
         void **entry = (void **)_competitionsTable[t->countryNumber];
@@ -124,6 +134,8 @@ int32_t WorldWinners_Viewed(uint8_t *competitionId, int32_t *league, uint8_t *di
     if (c->base.competitionType == 0 && c->base.numTeams >= 2) {
         const TeamFile *t = row_team(c, 0);
         extern void *_competitionsTable[];  /* (its country's league, not a cup's group: viewed_titles) */
+        if (!league_file(t->countryNumber))
+            return 0;
         void **entry = (void **)_competitionsTable[t->countryNumber];
         const Competition *primary = entry ? (const Competition *)entry[0] : 0;
         if (primary && (intptr_t)primary != -1 && (uint8_t)primary->compId == *competitionId) {
@@ -288,6 +300,8 @@ static const char *supercup_line(uint16_t *winner)
     if (!World_Current() || _gameType != 4 || c->base.competitionType != 0 || c->base.numTeams < 2)
         return 0;
     const TeamFile *t = row_team(c, 0);
+    if (!league_file(t->countryNumber))   /* (a national team's group: no league, below) */
+        return 0;
     extern void *_competitionsTable[];
     void **entry = (void **)_competitionsTable[t->countryNumber];
     const Competition *primary = entry ? (const Competition *)entry[0] : 0;
