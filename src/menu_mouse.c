@@ -264,6 +264,32 @@ void MenuMouse_Frame(void)
         s_movedAt = now;
     Platform_ShowMouseCursor(s_movedAt != 0 && now - s_movedAt < MOUSE_IDLE_MS);
 
+    /* A view waiting for fire on an entry with no size, whose fire returns -- the squad's GOALS/CLUBS
+     * view (SelectGoals selects entry 11, 0x0) and PLAY MATCH's view of the opponent (entry 11,
+     * ReturnFromViewOpponent): the joystick cannot leave it, so the mouse keeps it selected and a
+     * click, left or right, is that fire. Hovering used to move the selection to GOALS/CLUBS or EXIT
+     * and a click there never returned (the owner, 2026-12-02). */
+    {
+        extern void SquadOnSelect11(void);
+        extern void ReturnFromViewOpponent(void);
+        const Menu *menu = (const Menu *)_currentMenu;
+        const MenuEntry *cur = menu->selectedEntry;
+        const uintptr_t fn = cur ? (uintptr_t)cur->onSelect : 0;
+        if (cur && cur->dwWidth == 0 && cur->dwHeight == 0 && !cur->isDisabled &&
+            (fn == (uintptr_t)SquadOnSelect11 || fn == (uintptr_t)ReturnFromViewOpponent)) {
+            if ((left && onPicture) || right) {
+                _shortFire = 1;
+                _fire = 1;
+                _pl1Fire = 1;
+            }
+            if (wheel) {
+                _menuControlsDirection = wheel > 0 ? 0 : 4;
+                _menuControlsDirection2 = _menuControlsDirection;
+            }
+            return;
+        }
+    }
+
     if (moved) {
         const int32_t i = entry_at(x, y);
         if (i >= 0)
