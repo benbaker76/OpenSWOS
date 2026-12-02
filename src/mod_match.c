@@ -591,6 +591,23 @@ void ModApi_Score(int16_t goals[2])
     goals[1] = (int16_t)_team2TotalGoals;
 }
 
+void ModApi_LegScore(int16_t goals[2])
+{
+    extern uint16_t _secondLeg, _team1GoalsFirstLeg, _team2GoalsFirstLeg;
+    /* (the totals count the first leg in a second one: SWOS's tie-break decides by them) */
+    const int32_t a = _team1TotalGoals - (_secondLeg ? _team1GoalsFirstLeg : 0);
+    const int32_t b = _team2TotalGoals - (_secondLeg ? _team2GoalsFirstLeg : 0);
+    goals[0] = (int16_t)(a < 0 ? 0 : a);
+    goals[1] = (int16_t)(b < 0 ? 0 : b);
+}
+
+int32_t ModApi_Aggregate(int16_t agg[2])
+{
+    extern uint16_t _secondLeg;
+    ModApi_Score(agg);
+    return _secondLeg != 0;
+}
+
 uint32_t ModApi_MatchFrames(void) { return s_frames; }
 
 int32_t ModApi_MatchPhase(ModMatchPhase *out)

@@ -57,6 +57,11 @@ static int32_t board_sprite(const struct Sprite *sprite, const struct SpriteGrap
 enum { kBoxW = 73, kBoxH = 9 };
 
 static HudBox s_box;
+/* A second leg's board is wider: its aggregate follows the score, "2-1 AGG" (SWOS 2020's, after the
+ * box). On a right corner the box grows leftwards, the board keeping its place at the box's right. */
+static int32_t s_extra;                 /* the width the aggregate adds; 0 not a second leg */
+static int32_t s_shift;                 /* where the board's own parts start inside the box */
+static int16_t s_agg[2];
 
 /* The board's contents at the box's own (0, 0). */
 static void board_contents(void *ctx)
@@ -67,20 +72,24 @@ static void board_contents(void *ctx)
     int32_t stride;
     fb = ModApi_Frame(&stride);         /* (the scratch buffer, while HudBox_Draw draws) */
     ModApi_ScreenSize(&sw, &sh);
-    D8 d = { fb, stride, kBoxW, kBoxH };
+    D8 d = { fb, stride, kBoxW + s_extra, kBoxH };
     /* showTeamIcons put the kits at 23 and 63 of the box; the first is drawn at 27, so the two sit
      * alike about the score (centred at 49): at 23 it was 4 nearer the clock (Playa, 2026-11-12) */
-    D8_Kit(&d, 0, 27, 1, 1);
-    D8_Kit(&d, 1, 63, 1, 1);
+    D8_Kit(&d, 0, s_shift + 27, 1, 1);
+    D8_Kit(&d, 1, s_shift + 63, 1, 1);
     /* the clock, right-aligned at the clock's ox + 20; the score centred at its ox + 47 (that ox
      * 2 in from the box's) */
     char buf[16];
     snprintf(buf, sizeof buf, "%d'", (int)ModApi_MatchMinute());
-    ModApi_DrawText(2 + 20 - ModApi_TextWidth(buf, 1), 2, 2 /* kWhiteText2 */, buf, 1);
+    ModApi_DrawText(s_shift + 2 + 20 - ModApi_TextWidth(buf, 1), 2, 2 /* kWhiteText2 */, buf, 1);
     int16_t goals[2];
-    ModApi_Score(goals);
+    ModApi_LegScore(goals);             /* (this match's: a second leg starts at 0-0) */
     snprintf(buf, sizeof buf, "%d-%d", (int)goals[0], (int)goals[1]);
-    ModApi_DrawText(2 + 47 - ModApi_TextWidth(buf, 1) / 2, 2, 2, buf, 1);
+    ModApi_DrawText(s_shift + 2 + 47 - ModApi_TextWidth(buf, 1) / 2, 2, 2, buf, 1);
+    if (s_extra) {
+        snprintf(buf, sizeof buf, "%d-%d AGG", (int)s_agg[0], (int)s_agg[1]);
+        ModApi_DrawText(s_shift + kBoxW, 2, 2, buf, 1);
+    }
 }
 
 static void board_drawn(void)
@@ -116,8 +125,17 @@ static void board_drawn(void)
      * online shoot-out, 2026-11-21): a solid dark box for it. */
     ModShootout so;
     const int32_t shootout = ModApi_Shootout(&so) && !so.over;
-    HudBox_Draw(&s_box, ox - 2, oy, kBoxW, kBoxH, shootout ? HUDBOX_SOLID : HUDBOX_SHADE, 16, 16, 24,
-                board_contents, NULL);
+    s_extra = 0;
+    s_shift = 0;
+    if (ModApi_Aggregate(s_agg)) {
+        char agg[24];
+        snprintf(agg, sizeof agg, "%d-%d AGG", (int)s_agg[0], (int)s_agg[1]);
+        s_extra = ModApi_TextWidth(agg, 1) + 4;
+        if (mode == TOP_RIGHT || mode == BOTTOM_RIGHT)
+            s_shift = s_extra;
+    }
+    HudBox_Draw(&s_box, ox - 2 - s_shift, oy, kBoxW + s_extra, kBoxH,
+                shootout ? HUDBOX_SOLID : HUDBOX_SHADE, 16, 16, 24, board_contents, NULL);
     s_testDrawn++;
 }
 

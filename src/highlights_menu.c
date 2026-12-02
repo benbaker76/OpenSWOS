@@ -17,6 +17,9 @@
 #include "menus.h"
 #include "highlights_menu.h"
 #include "endian_helpers.h"
+#ifdef SWOS_SDL_BUILD
+#include "mods.h"          /* Mods_IsOn */
+#endif
 
 /* ---- Menu entries (defined in asm) ---- */
 extern MenuEntry _menuEntries[];
@@ -131,8 +134,22 @@ void LoadHighlightsMenu(void)
     if (Asset_PromptInsertSaveDiskDf0(_aLoadHighlights) != 0)
         return;
 
+#ifdef SWOS_SDL_BUILD
+    /* Only highlights: SWOS 2020's REPLAYS menu has MATCH REPLAYS for the whole-match replays (.SRP,
+     * .RPL), and the list is no place for saves of careers, competitions and tactics. Without that
+     * screen (menus2020 off) this is the way to a replay, so every kind is listed, as it always was. */
+    if (Mods_IsOn("menus2020"))
+        FileIo_ListOnly(0x2E48494Cu, 0x2E48494Cu);
+    {
+        const int16_t r = GetFilenameAndExtension(0, _aLoadHighlights, _aLoadHighlights);
+        FileIo_ListOnly(0, 0);
+        if (r != 0)
+            goto cleanup;
+    }
+#else
     if (GetFilenameAndExtension(0, _aLoadHighlights, _aLoadHighlights) != 0)
         goto cleanup;
+#endif
 
 #ifdef SWOS_SDL_BUILD
     /* PC: also accept .RPL — a whole-match replay in the same DOS HIL format.
