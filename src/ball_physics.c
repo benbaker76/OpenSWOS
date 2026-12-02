@@ -796,9 +796,9 @@ has_picture:
 
     upper_crossbar:
         {
-            /* Check if ball is going up (deltaZ fractional part) */
-            int32_t dzFull = ball->z.raw; /* full 32-bit Z */
-            int16_t dzHigh = (int16_t)(dzFull >> 16);
+            /* The height before this frame's move (D7 in the PC game's UpdateBall, the
+             * Xbox 360 game's too): a ball that only now went above the bar stops on it. */
+            int16_t dzHigh = (int16_t)(savedZ >> 16);
             if (dzHigh <= 15) {
                 /* Slow stop on crossbar */
                 ball->deltaZ.raw = (int32_t)1;
@@ -821,8 +821,7 @@ has_picture:
 
     lower_crossbar:
         {
-            int32_t dzFull = ball->z.raw;
-            int16_t dzHigh = (int16_t)(dzFull >> 16);
+            int16_t dzHigh = (int16_t)(savedZ >> 16);     /* (as above) */
             if (dzHigh <= 15) {
                 ball->deltaZ.raw = (int32_t)1;
                 ball->speed = (int16_t)0;
