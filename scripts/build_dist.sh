@@ -564,10 +564,15 @@ if wanted windows; then
                 # shell: the Cygwin profile is sourced, so a stray
                 # SWOS_* export there would override our flags.
                 WINPATH="$(wslpath -w "$ROOT" 2>/dev/null || echo "")"
+                # The stamp from this side's git: Cygwin's cannot read a worktree's .git
+                # (a /mnt/c path), and wrote "unknown" into SWOS.exe (scripts/gen_build_info.sh).
+                sh "$ROOT/scripts/gen_build_info.sh"
+                STAMP_ID=$(sed -n 's/^#define SWOS_BUILD_ID  *"\(.*\)"$/\1/p' "$ROOT/include/swos_build.h")
+                STAMP_DATE=$(sed -n 's/^#define SWOS_BUILD_DATE  *"\(.*\)"$/\1/p' "$ROOT/include/swos_build.h")
                 if [ -z "$WINPATH" ]; then
                     record windows "SKIP (can't map $ROOT to a Windows path)"
                 elif "$CYGWIN_BASH" -lc \
-                        "cd \"\$(cygpath -u '$WINPATH')\" && make $MAKE_FLAGS -j$JOBS"; then
+                        "cd \"\$(cygpath -u '$WINPATH')\" && export SWOS_BUILD_STAMP_ID='$STAMP_ID' SWOS_BUILD_STAMP_DATE='$STAMP_DATE' && make $MAKE_FLAGS -j$JOBS"; then
                     record windows "OK"; echo "-- OK: windows"
                 else
                     record windows "FAIL"; echo "-- FAIL: windows"

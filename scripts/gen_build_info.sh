@@ -22,7 +22,13 @@ cd "$(dirname "$0")/.."
 
 OUT=include/swos_build.h
 
-if git rev-parse --git-dir >/dev/null 2>&1; then
+# SWOS_BUILD_STAMP_ID/_DATE: a stamp taken elsewhere. build_dist.sh passes WSL's to the Cygwin
+# build, whose git cannot open a worktree's .git file (it names a /mnt/c path): the drop's
+# SWOS.exe said "unknown" (2026-12-01).
+if [ -n "${SWOS_BUILD_STAMP_ID:-}" ]; then
+    ID=$SWOS_BUILD_STAMP_ID
+    DATE=${SWOS_BUILD_STAMP_DATE:-$(date +%Y-%m-%d)}
+elif git rev-parse --git-dir >/dev/null 2>&1; then
     ID=$(git rev-parse --short HEAD 2>/dev/null || echo unknown)
     DATE=$(git log -1 --format=%cd --date=short 2>/dev/null || date +%Y-%m-%d)
     # -dirty means "this is NOT that commit": the single most useful thing to
