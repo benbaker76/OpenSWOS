@@ -440,6 +440,48 @@ void AssetLoaderInitAltPathAndBanks(void)
 }
 
 #ifdef SWOS_SDL_BUILD
+/* A precached file the asset system cannot find (AssetCacheLoadFromAssetSys's 0xFF).
+ * The originals retry it for ever: on a floppy that was the drive coming back with the
+ * right disk. Here the file is not there and will not be -- an assets folder without the
+ * setup's data, or SWOS_ASSETS unset in a test rig -- and the retry was a hang with one
+ * log line per pass (a compat check ran 10 hours, 2026-12-02). Say which file, where it
+ * was looked for, and stop. Not a fallback: the game cannot run without it. */
+#include <SDL.h>
+#include <stdlib.h>
+#include "swos_io.h"
+#include "project_identity.h"
+static void precacheFileMissing(const uint8_t *name)
+{
+    char msg[768];
+    const char *dir = swos_assets_dir();
+    snprintf(msg, sizeof msg,
+             "A game data file is missing: %s\n\n"
+             "It was looked for in the assets folder (%s) and beside the game.\n"
+             "Run OpenSWOS Setup to make the game data from your copy of the game.",
+             (const char *)name, dir ? dir : "(none)");
+    fprintf(stderr, "[assets] FATAL: %s not found (assets folder: %s)\n",
+            (const char *)name, dir ? dir : "(none)");
+    fflush(stderr);
+    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, PROJECT_NAME, msg, (SDL_Window *)0);
+    exit(1);
+}
+#endif
+
+/* Load a precached file until it is cached (the originals' loop; see above for SDL). */
+static void precacheLoadUntilCached(const uint8_t *assetName)
+{
+    int16_t status;
+    do
+    {
+        status = AssetCacheLoadFromAssetSys(assetName);
+#ifdef SWOS_SDL_BUILD
+        if (status == (int16_t)0xFF)
+            precacheFileMissing(assetName);
+#endif
+    } while (status != 0);
+}
+
+#ifdef SWOS_SDL_BUILD
 /* A "sound/..." name while no Amiga music or effects are installed (main.c). */
 static int isMissingAmigaSound(const uint8_t *name)
 {
@@ -499,7 +541,6 @@ __attribute__((used, externally_visible))
 void AssetPrecacheOneCore(const uint8_t *assetName)
 {
     int32_t result;
-    int16_t status;
 
 #ifdef SWOS_SDL_BUILD
     /* No Amiga music or effects installed (main.c): nothing to cache. */
@@ -512,11 +553,7 @@ void AssetPrecacheOneCore(const uint8_t *assetName)
     if (result != (int32_t)0xFFFFFFFFu)
         return; /* already cached */
 
-    /* Load until cached or no more data */
-    do
-    {
-        status = AssetCacheLoadFromAssetSys(assetName);
-    } while (status != 0);
+    precacheLoadUntilCached(assetName);
 }
 
 /* ================================================================
@@ -552,7 +589,6 @@ __attribute__((used, externally_visible))
 void AssetPrecacheOneMenu(const uint8_t *assetName)
 {
     int32_t result;
-    int16_t status;
 
 #ifdef SWOS_SDL_BUILD
     /* No Amiga music or effects installed (main.c): nothing to cache. */
@@ -564,10 +600,7 @@ void AssetPrecacheOneMenu(const uint8_t *assetName)
     if (result != (int32_t)0xFFFFFFFFu)
         return; /* already cached */
 
-    do
-    {
-        status = AssetCacheLoadFromAssetSys(assetName);
-    } while (status != 0);
+    precacheLoadUntilCached(assetName);
 }
 
 /* ================================================================
