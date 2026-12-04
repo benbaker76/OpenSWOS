@@ -6,7 +6,7 @@
  *
  * Always up in a match, at the corner its setting names (OPTIONS -> MODS -> NEW SCOREBOARD):
  * [ CLOCK' | team 1's kit  SCORE  team 2's kit ] on a darkened box. The game's own clock is not
- * drawn; at the top left the name of the player on the ball goes 7 lower, under the box. The
+ * drawn; at the top left the name of the player on the ball goes under the box. The
  * bottom corners give way to the result banner. Not in a replay. "changes": "cosmetic".
  *
  * The setting's corners are SWOS 2020's modes: top-left 4 (its default), bottom-left 1,
@@ -40,8 +40,13 @@ static int32_t board_sprite(const struct Sprite *sprite, const struct SpriteGrap
     const int32_t kind = ModApi_SpriteKind(sprite);
     if (kind == MODSPRITE_CLOCK)
         return 1;                       /* (positionTimeSprite: 1000 off the screen) */
-    if (kind == MODSPRITE_PLAYER_NAME && corner() == TOP_LEFT && !ModApi_HudHidden(MODHUD_SCOREBOARD))
-        *y = (int16_t)(*y + 7);
+    if (kind == MODSPRITE_PLAYER_NAME && corner() == TOP_LEFT && !ModApi_HudHidden(MODHUD_SCOREBOARD)) {
+        /* (under the box, where the Amiga's name goes: the DOS view puts it flush with the top, 14
+         *  higher -- 7 lower left it inside the box, the two texts over each other; game_hud.c
+         *  SetCurrentPlayerName) */
+        extern int _gDosView;
+        *y = (int16_t)(*y + 7 + (_gDosView ? 14 : 0));
+    }
     return 0;
 }
 
