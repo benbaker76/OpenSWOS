@@ -248,7 +248,10 @@ int32_t UefaCoef_AssociationRank(uint8_t country)
 {
     uint8_t c[64];
     int32_t n = 0;
-    if (!UefaCoef_On())
+    /* (ok: the block made now if no European match has made it yet -- a club outside the cups looks
+     *  at its league's table before the first one is played: all zero, every association tied, they
+     *  ranked in pack order, Germany 21st; Playa 2026-12-03) */
+    if (!ok(0))
         return 0;
     rank_into(c, &n);
     for (int32_t i = 0; i < n; i++)
