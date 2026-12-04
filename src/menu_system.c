@@ -2179,6 +2179,8 @@ no_event_or_done:
     dir = _menuControlsDirection;
     if (dir < 0)
         return;
+    if ((dir == 0 || dir == 4) && MenuSystem_ScrollAtEdge(dir == 4))
+        return;                             /* (the list moved under the cursor) */
 
     {
         uint16_t dirIdx = (uint16_t)dir & 6;
@@ -2234,6 +2236,63 @@ no_event_or_done:
             }
         }
     }
+}
+
+/* A list's edge, scrolled through by the cursor (the user's wish, 2026-12-04; the Xbox's triggers did
+ * it first, menu_mouse.c): on the row beside a list's scroll arrow -- its last row going down, its
+ * first going up -- the direction presses the arrow instead, while that still moves the list; once
+ * it no longer does, the cursor goes on as ever (to EXIT, say). So a stick or the cursor keys scroll
+ * a list, not only the arrows themselves. */
+static uint32_t menu_shown_hash(void)
+{
+    const Menu *menu = (const Menu *)_currentMenu;
+    uint32_t h = 2166136261u;
+#define MIX(v) (h = (h ^ (uint32_t)(v)) * 16777619u)
+    for (uint16_t i = 0; i < menu->numEntries; i++) {
+        const MenuEntry *e = CalcMenuEntryAddress(i);
+        MIX(e->isInvisible);
+        MIX(e->isDisabled);
+        MIX(e->content);
+        if ((e->content == ENTRY_STRING || e->content == ENTRY_MULTI_LINE_TEXT) && e->fg) {
+            for (const char *t = (const char *)(uintptr_t)e->fg; *t; t++)
+                MIX((uint8_t)*t);
+        } else {
+            MIX(e->fg);
+        }
+    }
+#undef MIX
+    return h;
+}
+
+/* The screen's visible scroll arrow, up (sprite 183) or down (184): NULL for none. */
+static MenuEntry *scroll_arrow(int down)
+{
+    for (uint16_t i = 0; i < ((const Menu *)_currentMenu)->numEntries; i++) {
+        MenuEntry *e = CalcMenuEntryAddress(i);
+        if (!e->isInvisible && !e->isDisabled && e->onSelect && e->content == ENTRY_SPRITE2 &&
+            e->fgSpriteIdx == (down ? 184 : 183))
+            return e;
+    }
+    return NULL;
+}
+
+int MenuSystem_ScrollAtEdge(int down)
+{
+    const Menu *menu = (const Menu *)_currentMenu;
+    const MenuEntry *cur = menu->selectedEntry;
+    MenuEntry *a = scroll_arrow(down);
+    if (!a || !cur || !(cur == a || ((int)cur->x < (int)a->x && (int)cur->y < (int)a->y + (int)a->dwHeight &&
+                                     (int)a->y < (int)cur->y + (int)cur->dwHeight)))
+        return 0;
+    const uint32_t before = menu_shown_hash();
+    const uint16_t mask = _controlMask;
+    _controlMask = (1u << 5) | 1u;          /* (a fire on it, as a press) */
+    CallMenuOnSelect((void *)(uintptr_t)a->onSelect, (void *)a);
+    _controlMask = mask;
+    if (menu_shown_hash() == before)
+        return 0;
+    DrawMenu();
+    return 1;
 }
 
 /* ================================================================
