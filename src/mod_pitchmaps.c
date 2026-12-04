@@ -735,7 +735,11 @@ static int32_t tick(void)
             else if (st == 1)
                 name = "stoppage";
             else if (isGoal && !wasGoal) {
-                const TeamGame *topFans = _fansSidesSwapped ? &_bottomTeamInGame : &_topTeamInGame;
+                /* The top stand wears the bottom team's colours unless the sides are swapped:
+                 * FixupAndColorPitchFile colours fan group A (the .DAT's slots 0..20, the top
+                 * stand's tiles) with _bottomTeamInGame, and DrawAnimatedPatterns cheers the top
+                 * stand for _bottomTeamInGame's goals on that same reading. */
+                const TeamGame *topFans = _fansSidesSwapped ? &_topTeamInGame : &_bottomTeamInGame;
                 name = _teamScoredGamePtr == topFans ? "goal-top" : "goal-bottom";
                 if (ModApi_InReplay())
                     age = st == 3 ? 24 : st == 5 ? 199 : 0;
