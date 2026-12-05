@@ -7700,14 +7700,20 @@ void DIYLeagueTournament16BeforeDraw(MenuEntry *entry)
                 y = top;
                 h = (int16_t)(entry->y - 1 - top);
             }
-            int16_t bx = title->x;
+            /* (from the club names' column, entry 16: from the title's left edge, the scroll arrow --
+             *  drawn after, with its own background -- covered the first box's left part, CONC's C:
+             *  Playa, 2026-12-05) */
+            int16_t bx = entry->x;
             for (int32_t b = 0; b < n && h >= 5; b++) {
                 MenuEntry box = _menuEntries[24];
-                /* (a box as wide as its label, at least 30: a centred label wider than the box lost its
-                 *  first letter -- MLS's CONC showed as ONC: Playa, 2026-12-05; measured in the big
-                 *  font, the wider of the two) */
+                /* (a box as wide as its label, at least 30: a label wider than the box was cut at its
+                 *  edges -- MLS's CONC showed as ONC: Playa, 2026-12-05. Measured in the WIDER of the two
+                 *  menu fonts: the entry says the small one, but the label is drawn in the big one (CAFCC
+                 *  30 against 40 pixels)) */
                 extern void *_charTables[];
-                const int32_t tw = GetTextWidth((uint8_t *)lab[b], (uint8_t *)_charTables[1]) + 4;
+                const int32_t sw = GetTextWidth((uint8_t *)lab[b], (uint8_t *)_charTables[0]);
+                const int32_t bw = GetTextWidth((uint8_t *)lab[b], (uint8_t *)_charTables[1]);
+                const int32_t tw = (bw > sw ? bw : sw) + 4;
                 box.isInvisible = 0;
                 box.x = bx;
                 box.y = y;
