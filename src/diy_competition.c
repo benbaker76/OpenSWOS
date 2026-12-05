@@ -7700,12 +7700,19 @@ void DIYLeagueTournament16BeforeDraw(MenuEntry *entry)
                 y = top;
                 h = (int16_t)(entry->y - 1 - top);
             }
+            int16_t bx = title->x;
             for (int32_t b = 0; b < n && h >= 5; b++) {
                 MenuEntry box = _menuEntries[24];
+                /* (a box as wide as its label, at least 30: a centred label wider than the box lost its
+                 *  first letter -- MLS's CONC showed as ONC: Playa, 2026-12-05; measured in the big
+                 *  font, the wider of the two) */
+                extern void *_charTables[];
+                const int32_t tw = GetTextWidth((uint8_t *)lab[b], (uint8_t *)_charTables[1]) + 4;
                 box.isInvisible = 0;
-                box.x = (int16_t)(title->x + b * 31);
+                box.x = bx;
                 box.y = y;
-                box.dwWidth = 30;
+                box.dwWidth = (uint16_t)(tw > 30 ? tw : 30);
+                bx = (int16_t)(bx + box.dwWidth + 1);
                 box.dwHeight = (uint16_t)h;
                 box.bgColor = (uint16_t)((box.bgColor & 0xFFF0) | col[b]);
                 box.fg = (uintptr_t)lab[b];
