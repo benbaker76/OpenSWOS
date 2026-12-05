@@ -227,6 +227,21 @@ void FrontEndPreLoopSetup(void)
  * Main front-end event loop. Initializes timer and menu system,
  * then repeatedly calls MenuProc until _quitToDos is set.
  * ================================================================ */
+#ifdef SWOS_SDL_BUILD
+/* The menu back after a screen shown before the loop, put back the way the game's buttons do
+ * (CommonMenuExit): its onReturn again, after that. Coming back from the screen ran it already, but
+ * before CommonMenuExit, which then hid CONTINUE and SAVE and put LOAD on CONTINUE's row at its own
+ * x -- the main menu's layout (menus2020's: LOAD centred there when alone) never saw that, and
+ * LOAD stood at the right after the World update's notice. */
+static void menu_back(void)
+{
+    extern uint8_t _currentMenu[];
+    const Menu *menu = (const Menu *)_currentMenu;
+    if (menu->afterDraw)
+        CallMenuCallback((void *)menu->afterDraw);
+}
+#endif
+
 __attribute__((used, externally_visible, noinline))
 void FrontEndMainLoop(void)
 {
@@ -248,13 +263,16 @@ void FrontEndMainLoop(void)
             if (AssetsCheck_QuitForSetup())
                 _quitToDos = 1;
             CommonMenuExit();
+            menu_back();
         }
     }
     if (OnlineMenus_ShowStartMenu()) {
         if (OnlineMenus_QuitAfterStartMenu())
             _quitToDos = 1;             /* the online client: leaving the log-in is leaving */
-        else
+        else {
             CommonMenuExit();
+            menu_back();
+        }
     }
 #endif
 
