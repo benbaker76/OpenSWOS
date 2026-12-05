@@ -517,16 +517,22 @@ DrawAnimatedPatterns(void)
             goto ball_out_of_play;
 
         {
+            /* The stand at the camera's half cheers when its fans' team scored. The top stand
+             * is fan group A, which FixupAndColorPitchFile colours with the bottom team unless
+             * the sides are swapped -- so the top half asks for the bottom team, and a swap
+             * turns both halves round (SWOS2 sub_12F720, swos.asm DrawAnimatedPatterns). Until
+             * 2026-12-04 both halves asked for the other team: the conceding side's fans cheered. */
             TeamGame *scoredTeamPtr = _teamScoredGamePtr;
             if ((int16_t)_cameraY.s.i > 440) {
                 /* bottom of pitch */
                 if (_fansSidesSwapped != 0)
-                    goto check_top_team;
-                goto check_bottom_team;
+                    goto check_bottom_team;
+                goto check_top_team;
             } else {
                 /* top of pitch */
                 if (_fansSidesSwapped != 0)
-                    goto check_bottom_team;
+                    goto check_top_team;
+                goto check_bottom_team;
             check_top_team:
                 if (scoredTeamPtr == &_topTeamInGame)
                     goto check_cheers_phase;
