@@ -7,7 +7,10 @@
  *                       window (RGBA8, two buffers); vsync is Present's interval
  *   Swapchain           the back buffer's render target view, the buffers resized first when the
  *                       window's client area changed
- *   FrameEnd            Present
+ *   FrameEnd            Present -- with VSYNC off, allowed to tear where the system can: a
+ *                       flip-model swapchain otherwise may still wait for the monitor in a window
+ *                       (2026-12-07: Intel UHD 730, 60 Hz -- the DOS game's 70 fps held at 60,
+ *                       SOFTWARE and SDL at 70)
  *   Read*               a capture: after sg_commit the back buffer copied into a staging texture
  *                       and mapped (before Present, which discards it)
  *   GenerateMipmaps     sokol's images cannot take GENERATE_MIPS: level 0 copied into a helper
@@ -26,6 +29,12 @@
 #define SOKOL_IMPL
 #include "../third_party/sokol/sokol_gfx.h"
 #include <dxgi1_2.h>
+#if defined(__has_include)
+#if __has_include(<dxgi1_5.h>)
+#include <dxgi1_5.h>                    /* (IDXGIFactory5: whether the system can tear) */
+#define SWOS_DXGI_TEARING 1
+#endif
+#endif
 #include <stdio.h>
 #include <string.h>
 #include <SDL.h>
@@ -44,6 +53,8 @@ static struct {
     ID3D11RenderTargetView *rtv;
     UINT                    bw, bh;
     int32_t                 vsync;
+    UINT                    scFlags;     /* the swapchain's flags: ALLOW_TEARING where it can */
+    UINT                    tearPresent; /* Present's flag with VSYNC off */
     ID3D11Texture2D        *staging;
     UINT                    sw, sh;
     char                    name[128];
@@ -120,6 +131,20 @@ int32_t GpuNative_Init(SDL_Window *window, int32_t vsync, int32_t *vsyncOut, sg_
     desc.Scaling = DXGI_SCALING_STRETCH;
     desc.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
     desc.AlphaMode = DXGI_ALPHA_MODE_UNSPECIFIED;
+#ifdef SWOS_DXGI_TEARING
+    {   /* (Windows 10 1511 and a driver for it; asked of the factory, as DXGI wants) */
+        IDXGIFactory5 *f5 = NULL;
+        BOOL tearing = FALSE;
+        if (SUCCEEDED(IDXGIFactory2_QueryInterface(factory, &IID_IDXGIFactory5, (void **)&f5)) && f5) {
+            if (FAILED(IDXGIFactory5_CheckFeatureSupport(f5, DXGI_FEATURE_PRESENT_ALLOW_TEARING, &tearing,
+                                                         sizeof tearing)))
+                tearing = FALSE;
+            RELEASE(f5);
+        }
+        D.scFlags = tearing ? DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING : 0;
+    }
+#endif
+    desc.Flags = D.scFlags;
     if (FAILED(IDXGIFactory2_CreateSwapChainForHwnd(factory, (IUnknown *)D.dev, D.hwnd, &desc, NULL, NULL, &D.sc))) {
         fprintf(stderr, "[gpu] d3d11: no swapchain on the window\n");
         RELEASE(dxdev); RELEASE(adapter); RELEASE(factory);
@@ -136,6 +161,11 @@ int32_t GpuNative_Init(SDL_Window *window, int32_t vsync, int32_t *vsyncOut, sg_
     }
     D.vsync = vsync != 0;
     *vsyncOut = D.vsync;
+#ifdef SWOS_DXGI_TEARING
+    D.tearPresent = D.scFlags ? DXGI_PRESENT_ALLOW_TEARING : 0;
+#endif
+    fprintf(stderr, "[gpu] d3d11: tearing %s%s\n", D.scFlags ? "allowed" : "not offered by the system",
+            D.vsync ? " (VSYNC on: not used)" : "");
     env->d3d11.device = D.dev;
     env->d3d11.device_context = D.ctx;
     return 0;
@@ -166,7 +196,8 @@ void GpuNative_Swapchain(sg_swapchain *sc)
 {
     if (sc->width > 0 && sc->height > 0 && ((UINT)sc->width != D.bw || (UINT)sc->height != D.bh)) {
         RELEASE(D.rtv);
-        if (SUCCEEDED(IDXGISwapChain1_ResizeBuffers(D.sc, 0, (UINT)sc->width, (UINT)sc->height, DXGI_FORMAT_UNKNOWN, 0))) {
+        if (SUCCEEDED(IDXGISwapChain1_ResizeBuffers(D.sc, 0, (UINT)sc->width, (UINT)sc->height, DXGI_FORMAT_UNKNOWN,
+                                                    D.scFlags))) {
             D.bw = (UINT)sc->width;
             D.bh = (UINT)sc->height;
         }
@@ -178,7 +209,7 @@ void GpuNative_Swapchain(sg_swapchain *sc)
 void GpuNative_FrameEnd(void)
 {
     if (D.sc)
-        IDXGISwapChain1_Present(D.sc, D.vsync ? 1 : 0, 0);
+        IDXGISwapChain1_Present(D.sc, D.vsync ? 1 : 0, D.vsync ? 0 : D.tearPresent);
 }
 
 int32_t GpuNative_ReadBeforeEndPass(int w, int h)
