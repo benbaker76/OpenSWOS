@@ -479,6 +479,12 @@ int16_t Render_SimCameraYFromRender(int16_t renderY);
 #define Render_CameraY() (_cameraY.s.i)
 #define Render_SimCameraYFromRender(y) (y)
 #endif
+/* The HUD (sprites at z >= 8000: the clock, the score and result panel, the controlled
+ * player's name, the spinning S) is placed against the GAME camera, `_cameraY`, at its
+ * place in the SIMULATION view -- its y is match state, and a peer's display must not
+ * move it. Drawing pins it to the picture: what this adds to its row there, the extra
+ * lines of a picture taller than the view for one anchored to the bottom edge (game_hud.c). */
+int16_t Hud_PictureShiftY(const Sprite *spr);
 
 #define ST_GAME_IN_PROGRESS              100
 #define ST_STOPPED                       101

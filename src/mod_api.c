@@ -134,7 +134,8 @@ int32_t ModApi_ResultBanner(ModResultBanner *out)
     const SpriteGraphics *g = _spriteGraphicsPtr ? ((SpriteGraphics **)_spriteGraphicsPtr)[193 /* SPR_TEAM1_NAME */] : NULL;
     out->left = (int16_t)HUD_MARGIN;
     out->right = (int16_t)(HUD_MARGIN + HUD_WIDTH);
-    out->nameTop = (int16_t)(_team1NameSprite.y.s.i - Render_CameraY() - _team1NameSprite.z.s.i);
+    out->nameTop = (int16_t)(_team1NameSprite.y.s.i - _cameraY.s.i - _team1NameSprite.z.s.i +
+                            Hud_PictureShiftY(&_team1NameSprite));
     out->nameHeight = g ? (int16_t)g->nlines : 8;
     return 1;
 }

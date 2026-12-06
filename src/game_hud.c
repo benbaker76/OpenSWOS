@@ -287,7 +287,7 @@ position_name:
      * below are insets from that box's edges: +10/+20 from the left,
      * HUD_WIDTH-10 from the right. HUD_MARGIN folds to 0 on Amiga. */
     spr->x.s.i      = Render_CameraX() + HUD_MARGIN;
-    spr->y.s.i      = Render_CameraY() + 8000;
+    spr->y.s.i      = _cameraY.s.i + 8000;
     spr->z.s.i      = 8000;
 
     /* The two releases put this indicator in measurably different places, and
@@ -302,18 +302,19 @@ position_name:
      * SWOS2.s loc_10B2B6 against swos.asm SetCurrentPlayerName
      * @@set_picture_index. Kept as literals per mode. The DOS view simulates 320x200;
      * with widescreen on its picture is 272 lines, and the bottom corners follow the
-     * bottom edge down by RENDER_EXTRA_Y (display.h) -- 0 in every other view. */
+     * bottom edge down when drawn (Hud_PictureShiftY, below) -- never here: y is match
+     * state, and two peers' pictures may differ. */
     switch (_currentPlayerIndicatorPosition) {
     case 1:
         /* Bottom-left */
         spr->x.s.i += 10;
-        spr->y.s.i += (_gDosView ? 179 : 251) + RENDER_EXTRA_Y;   /* bottom-anchored */
+        spr->y.s.i += _gDosView ? 179 : 251;   /* bottom-anchored */
         return;
     case 2:
         /* Bottom-right */
         spr->x.s.i += HUD_WIDTH - 10;
         spr->x.s.i -= d2;
-        spr->y.s.i += (_gDosView ? 179 : 251) + RENDER_EXTRA_Y;   /* bottom-anchored */
+        spr->y.s.i += _gDosView ? 179 : 251;   /* bottom-anchored */
         return;
     case 3:
         /* Top-right */
@@ -338,4 +339,21 @@ hide_and_clear:
     spr->y.s.i      = 25000;
     spr->z.s.i      = 25000;
     _lastPlayerBeforeGoalkeeper = (Sprite *)0;
+}
+
+/* Where the HUD lands in the PICTURE (game_types.h): its y is placed against the game
+ * camera at its row in the simulation view, and a picture taller than that view (the
+ * DOS view with widescreen on: RENDER_EXTRA_Y, display.h) shows the ones anchored to
+ * the bottom edge that much lower. The bottom-anchored: the half-time / full-time result
+ * panel (its grid, names, digits, scorers and banners), and the controlled player's name
+ * in a bottom corner. The clock and the spinning S sit at the top. Drawing only. */
+int16_t Hud_PictureShiftY(const Sprite *spr)
+{
+    extern Sprite _currentTimeSprite, _big_S_Sprite;
+    const int16_t extra = RENDER_EXTRA_Y;
+    if (!extra || spr == &_currentTimeSprite || spr == &_big_S_Sprite)
+        return 0;
+    if (spr == &_currentPlayerNameSprite)
+        return (_currentPlayerIndicatorPosition == 1 || _currentPlayerIndicatorPosition == 2) ? extra : 0;
+    return extra;
 }

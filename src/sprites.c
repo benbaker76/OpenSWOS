@@ -2541,6 +2541,10 @@ void BuildSpriteBandAndGeneralRenderStacks(void)
          * (identical unless the picture is taller than the view: camera.c). */
         int16_t d2sim = a1->y.s.i - a0->centerY - _cameraY.s.i - a1->z.s.i;
         int16_t d2 = a1->y.s.i - a0->centerY - Render_CameraY();
+        /* The HUD is placed against the game camera (game_types.h, Hud_PictureShiftY):
+         * pinned to the picture from there, never through the render origin. */
+        if (a1->z.s.i >= HUD_LAYER_Z_MIN)
+            d2 = (int16_t)(d2sim + a1->z.s.i + Hud_PictureShiftY(a1));
         d2 -= a1->z.s.i;
 #if defined(AGA) && !defined(SWOS_SDL_BUILD)
         /* the FMODE=3 window's HUD layout (display.h): drawing only, after the cull */
