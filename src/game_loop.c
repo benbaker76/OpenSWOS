@@ -969,6 +969,7 @@ static void game_loop_body(void)
 #ifdef SWOS_SDL_BUILD
     /* Record the whole match (src/replay_v2.c): written to LATEST.SRP when it ends. */
     { extern void ReplayRec_MatchStart(void); ReplayRec_MatchStart(); }
+    { extern void FpsOverlay_MatchStart(void); FpsOverlay_MatchStart(); }   /* ([match] frames shown) */
 #endif
     /* The PC game's LoadSoundEffects, LoadIntroChant and PlayCrowdNoiseSample, here in its
      * GameLoop too -- and after the recorder is on, so that a recording has it. */
@@ -1019,6 +1020,7 @@ static void game_loop_body(void)
 end_of_match_flow:
 #ifdef SWOS_SDL_BUILD
     { extern void ReplayRec_MatchEnd(void); ReplayRec_MatchEnd(); }
+    { extern void FpsOverlay_MatchEnd(void); FpsOverlay_MatchEnd(); }
 #endif
     { extern void ModMatch_Ended(void); ModMatch_Ended(); }   /* the mods are told, before any menu */
     s_matchOver = 1;                                           /* (ModApi_InMatch: its frames are over) */
@@ -1079,6 +1081,7 @@ end_of_match_flow:
 cleanup_and_return:
 #ifdef SWOS_SDL_BUILD
     { extern void ReplayRec_MatchEnd(void); ReplayRec_MatchEnd(); }   /* quit mid-match: keep it */
+    { extern void FpsOverlay_MatchEnd(void); FpsOverlay_MatchEnd(); }
 #endif
     { extern void ModMatch_Ended(void); ModMatch_Ended(); }           /* (a quit: told here, once) */
 #ifdef SWOS_SDL_BUILD

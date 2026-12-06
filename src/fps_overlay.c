@@ -31,6 +31,49 @@ void FpsOverlay_Set(int32_t on)
 
 int32_t FpsOverlay_On(void) { return s_on; }
 
+/* A match's frames shown, counted whether SHOW FPS is on or not, for one line in SWOS.log when it
+ * ends: what a player's machine really showed, and the slowest whole second -- so a report of a
+ * slow game needs no number read off the screen (2026-12-07: a 60 Hz monitor held a 70 fps game
+ * at 60, and the logs could not say so). Called by src/game_loop.c. */
+static int32_t  s_mOn;
+static uint64_t s_mStart, s_mSec;
+static uint32_t s_mFrames, s_mSecFrames;
+static int32_t  s_mSlowest;
+
+void FpsOverlay_MatchStart(void)
+{
+    s_mOn = 1;
+    s_mStart = s_mSec = SDL_GetPerformanceCounter();
+    s_mFrames = s_mSecFrames = 0;
+    s_mSlowest = -1;
+}
+
+void FpsOverlay_MatchEnd(void)
+{
+    extern int DosGameplay_TargetFps(void);
+    const double secs = (double)(SDL_GetPerformanceCounter() - s_mStart) / (double)SDL_GetPerformanceFrequency();
+    if (!s_mOn)
+        return;
+    s_mOn = 0;
+    if (secs < 1.0)
+        return;
+    fprintf(stderr, "[match] frames shown: %.1f a second over %.0f s (slowest second %d); the game plays at %d\n",
+            s_mFrames / secs, secs, (int)s_mSlowest, DosGameplay_TargetFps());
+}
+
+static void match_count(void)
+{
+    const uint64_t now = SDL_GetPerformanceCounter(), hz = SDL_GetPerformanceFrequency();
+    s_mFrames++;
+    s_mSecFrames++;
+    if (now - s_mSec >= hz) {
+        if (s_mSlowest < 0 || (int32_t)s_mSecFrames < s_mSlowest)
+            s_mSlowest = (int32_t)s_mSecFrames;
+        s_mSecFrames = 0;
+        s_mSec += hz * ((now - s_mSec) / hz);
+    }
+}
+
 /* The last whole second's count (-1 none yet): SWOS_FPS_TEST. */
 int32_t FpsOverlay_Value(void) { return s_fps; }
 
@@ -54,6 +97,8 @@ void FpsOverlay_Draw(void)
     const uint32_t now = SDL_GetTicks();
     char text[16];
     int ow = 0, oh = 0;
+    if (s_mOn)
+        match_count();
     if (!s_on)
         return;
     if (!s_since)
