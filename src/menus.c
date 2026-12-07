@@ -41,9 +41,10 @@
 #include "world_supercup.h"   /* ... and slot 4's Super Cup */
 #ifdef SWOS_SDL_BUILD
 #include <SDL.h>              /* OPTIONS -> WORLD: its messages */
-#include "project_identity.h"
 #include "swos_io.h"            /* swos_data_path */
 #endif
+#include "project_identity.h"
+#include "build_info.h"
 #include "frontend.h"
 #include "test_rules.h"
 #include "display.h"            /* AGA: which Amiga display this build is */
@@ -6124,11 +6125,26 @@ void ExitOptions(void)
         SetExitMenuFlag();
         return;
     }
-    if (_controlMask == 0x30) {
+    if (_controlMask == 0x30) {         /* (fire pressed with DOWN held) */
+        /* The original's easter egg: the fifteenth such press shows the version under EXIT -- its
+         * "SWOS VERSION 152", here the project's own. The line is the
+         * entry after EXIT: the original's 14, 20 since GAMEPLAY, CONTROLS and PITCHES came in
+         * above it -- 14 stayed here until 2026-12-07 and un-hid GAMEPLAY's value, which was not
+         * hidden: the egg showed nothing. OpenSWOS has no version number: the build's commit. */
+        enum { kVersionEntry = 20 };
+        static char version[48];
         _showPrereleaseCounter++;
         if (_showPrereleaseCounter == 15) {
-            _menuEntries[14].isInvisible = 0;
-            CallDrawMenuItem(&_menuEntries[14]);
+            const char *id = Build_Id();
+            uint32_t n = 0;
+            for (const char *c = PROJECT_NAME_UPPER " "; *c && n < sizeof version - 1; c++)
+                version[n++] = *c;
+            for (; *id && n < sizeof version - 1; id++)        /* (the menu font has capitals alone) */
+                version[n++] = (*id >= 'a' && *id <= 'z') ? (char)(*id - 'a' + 'A') : *id;
+            version[n] = 0;
+            _menuEntries[kVersionEntry].fg = (uintptr_t)version;
+            _menuEntries[kVersionEntry].isInvisible = 0;
+            CallDrawMenuItem(&_menuEntries[kVersionEntry]);
         }
     }
 }
