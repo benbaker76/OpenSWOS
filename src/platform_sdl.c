@@ -1296,15 +1296,31 @@ void Platform_ToggleFullscreen(void)
         (flags & (SDL_WINDOW_FULLSCREEN | SDL_WINDOW_FULLSCREEN_DESKTOP)) != 0;
 
     if (currently_fullscreen) {
+        const int d = SDL_GetWindowDisplayIndex(s_window);     /* (asked while it still covers it) */
         SDL_SetWindowFullscreen(s_window, 0);
         /* Back to the size the window actually had: the one [video] resolution
          * named, or the scale when it said 'auto'. */
         if (s_pinned_w > 0 && s_pinned_h > 0)
             SDL_SetWindowSize(s_window, s_pinned_w, s_pinned_h);
-        else
+        else {
+            /* (no bigger than fits the monitor the game covered: a game started in fullscreen
+             *  had never sized a window, and SWOS.ini's scale could make one larger than the
+             *  screen, its options out of reach -- SWOS United 1406418e, 2026-12-07) */
+            SDL_Rect ub;
+            if (d >= 0 && SDL_GetDisplayUsableBounds(d, &ub) == 0)
+                while (s_win_scale_current > 1 &&
+                       ((int)_screen_width * s_win_scale_current > ub.w ||
+                        _screen_height * s_win_scale_current > ub.h))
+                    s_win_scale_current--;
             SDL_SetWindowSize(s_window,
                 _screen_width * s_win_scale_current,
                 _screen_height * s_win_scale_current);
+        }
+        /* The window in the middle of the monitor it covered: where SDL puts it back is where a
+         * window stood before the fullscreen -- for a game started in fullscreen nowhere it ever
+         * was, and it came out beyond the screen's edge (2026-12-07). */
+        if (d >= 0)
+            SDL_SetWindowPosition(s_window, SDL_WINDOWPOS_CENTERED_DISPLAY(d), SDL_WINDOWPOS_CENTERED_DISPLAY(d));
         SDL_ShowCursor(SDL_ENABLE);
     } else {
         /* Toggle into the flavour the user launched with. If they
