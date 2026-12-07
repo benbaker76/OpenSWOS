@@ -94,6 +94,10 @@ void LeaguePhase_StageStart(void);
 /* getCurrentFixtureTeamPtrs: ours -> the match's rows from the draw (1), else 0 (lp_pair). */
 int32_t LeaguePhase_Pair(uint8_t **team1, uint8_t **team2);
 
+/* Career_AutoSimulateLeagueFixturesUntilHumanTeam: ours with every match of its draw played (1),
+ * else 0 -- nothing left to simulate. */
+int32_t LeaguePhase_AllPlayed(void);
+
 /* DIY_PlayOrSimulateLeagueFixture, the result in the table: the away figures (lp_res). */
 void LeaguePhase_Result(uint8_t *team1, uint8_t *team2, uint16_t goals1, uint16_t goals2);
 

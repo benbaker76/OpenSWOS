@@ -62,6 +62,14 @@ void LeagueSplit_Walking(int32_t on);
 int32_t LeagueSplit_RestOfDayWithoutCareerClub(void);
 int32_t LeagueSplit_Pages(uint16_t *groups, uint16_t *perGroup);   /* a table of > 22: its zones as pages */
 
+/* The table screen (diy_competition.c) after a split of a league of 22 clubs at most: its
+ * groups, each under its heading, places counted from 1 in each. TableGroups: the groups
+ * (2..4), 0 when none are shown; TableGroupOf: the group (0..) of the club at the table's
+ * place (0-based), -1 none; TableGroupName: a group's heading (the league's own name). */
+int32_t     LeagueSplit_TableGroups(void);
+int32_t     LeagueSplit_TableGroupOf(int32_t place);
+const char *LeagueSplit_TableGroupName(int32_t g);
+
 /* 4.1.2 (the Mod's split.py ZP_ASM): a league in zones by membership (Argentina, Panama, the
  * MLS) judged on the career club's zone. For the career league's slot only (the callers'):
  *   ZoneFind      FindTeamInDIY's league place -> the place in its zone, scaled to the league

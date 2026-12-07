@@ -559,6 +559,15 @@ void LeaguePhase_StageStart(void)
     UefaCoef_StageStart((uint8_t)c->base.field_2E, words, N);
 }
 
+int32_t LeaguePhase_AllPlayed(void)
+{
+    if (!ours())
+        return 0;
+    const DIYCompetitionEx *c = &_diyCompetitionStart;
+    const int32_t m = 2 * c->leagueSectionState.sectionMatchesProgress + c->base.subRoundCounter;
+    return m >= (c->base.field_2E == CONFERENCE ? 108 : 144);
+}
+
 int32_t LeaguePhase_Pair(uint8_t **team1, uint8_t **team2)
 {
     if (!ours())

@@ -2442,6 +2442,12 @@ void Career_AutoSimulateLeagueFixturesUntilHumanTeam(void)
          * the day only (else the next day's matches up to its own, include/league_split.h). */
         if (LeagueSplit_RestOfDayWithoutCareerClub())
             return;
+        /* A world's league phase with all its matches played: no fixture left to look for (the
+         * engine's own pairing, past its draw, gave a club against itself, then an address past
+         * the table -- a crash when no human club was in the rest of the draw, the golden
+         * autopilot's computer-run career club: 2026-12-07). */
+        if (LeaguePhase_AllPlayed())
+            return;
         DIY_GetCurrentFixtureTeamPtrs();
         uint8_t *comp1 = _fixtureTeam1CompPtr;
         uint8_t *comp2 = _fixtureTeam2CompPtr;

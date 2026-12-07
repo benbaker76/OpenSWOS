@@ -29,6 +29,7 @@
 #include "endian_helpers.h"
 #include "league_playoffs.h"
 #include "world_playoff.h"
+#include "world.h"
 
 extern DIYCompetitionEx _diyCompetitionStart;
 extern uint8_t  _teamSelectionKeyCache[];
@@ -485,6 +486,83 @@ int32_t LeagueSplit_Pages(uint16_t *groups, uint16_t *perGroup)
     *groups = g;
     *perGroup = (uint16_t)((t[3] + g - 1) / g);
     return 1;
+}
+
+/* ---- the table screen's headed groups (diy_competition.c) ---- */
+
+/* The split stage on the table now with its groups headed, or 0: two groups or more, the
+ * table on one page (22 clubs at most -- more are LeagueSplit_Pages'). */
+static const uint8_t *headed_stage(int32_t *groups)
+{
+    const uint8_t *t = active();
+    const LeagueSplitState *st = &_diyCompetitionStart.leagueSplit;
+    if (!t || t[3] > 22 || !st->frozen || st->frozen > t[7])
+        return 0;
+    const uint8_t *rec = t + 16 + SR * (st->frozen - 1);
+    if (rec[1] < 2 || rec[1] > 4)
+        return 0;
+    *groups = rec[1];
+    return t;
+}
+
+int32_t LeagueSplit_TableGroups(void)
+{
+    int32_t g = 0;
+    return headed_stage(&g) ? g : 0;
+}
+
+int32_t LeagueSplit_TableGroupOf(int32_t place)
+{
+    int32_t g = 0;
+    const uint8_t *t = headed_stage(&g);
+    if (!t || place < 0 || place >= t[3])
+        return -1;
+    const DIYCompetitionEx *c = &_diyCompetitionStart;
+    const uint8_t grp = c->leagueSplit.group[c->matchData.league.teamEntryOffsets[place] / ROW];
+    return grp < g ? grp : -1;
+}
+
+/* The groups' real names (the leagues' own, looked up 2026-12-07 -- Playa), short enough for
+ * the club names' column; by World 2026-27's country numbers (its split tables'). Any other
+ * league: the championship group, the middle one, the relegation group. */
+typedef struct {
+    uint8_t     country;
+    const char *name[3];        /* top, middle (three groups), bottom */
+} SplitNames;
+
+static const SplitNames kNames2627[] = {
+    {  1, { "CHAMPIONSHIP ROUND", 0, "RELEGATION ROUND" } },                       /* Austria */
+    {  3, { "CHAMPIONSHIP GROUP", "EUROPEAN GROUP", "RELEGATION GROUP" } },        /* Bulgaria */
+    {  5, { "CHAMPIONSHIP ROUND", 0, "RELEGATION ROUND" } },                       /* Cyprus */
+    {  6, { "CHAMPIONSHIP GROUP", "PLAY-OFF GROUP", "RELEGATION GROUP" } },        /* Czech Republic */
+    { 15, { "CHAMPIONSHIP GROUP", "PLACES 5-8", "RELEGATION GROUP" } },            /* Greece */
+    { 19, { "CHAMPIONSHIP ROUND", 0, "RELEGATION ROUND" } },                       /* Israel */
+    { 24, { "CHAMPIONSHIP POOL", 0, "RELEGATION POOL" } },                         /* Malta */
+    { 26, { "SECTION A", 0, "SECTION B" } },                                       /* Northern Ireland */
+    { 30, { "PLAY-OFF", 0, "PLAY-OUT" } },                                         /* Romania */
+    { 33, { "TOP SIX", 0, "BOTTOM SIX" } },                                        /* Scotland */
+    { 40, { "CHAMPIONSHIP CONF.", "PLAY-OFF CONF.", "RELEGATION CONF." } },        /* Wales */
+    { 41, { "CHAMPIONSHIP ROUND", 0, "RELEGATION ROUND" } },                       /* Serbia */
+    { 50, { "TITLE HEXAGONAL", "SECOND HEXAGONAL", "RELEGATION GROUP" } },         /* Ecuador */
+    { 63, { "CHAMPIONSHIP GROUP", 0, "CHALLENGE GROUP" } },                        /* Gibraltar */
+    { 71, { "SERIE A", 0, "SERIE B" } },                                           /* Uruguay's Intermedio */
+    { 87, { "FINAL A", 0, "FINAL B" } },                                           /* Korea */
+    { 95, { "CONFERENCIA ESTE", 0, "CONFERENCIA OESTE" } },                        /* Panama */
+};
+
+const char *LeagueSplit_TableGroupName(int32_t g)
+{
+    static const char *const kDefault[3] = { "CHAMPIONSHIP GROUP", "MIDDLE GROUP", "RELEGATION GROUP" };
+    int32_t groups = 0;
+    const uint8_t *t = headed_stage(&groups);
+    if (!t || g < 0 || g >= groups)
+        return "";
+    const int32_t k = g == 0 ? 0 : g == groups - 1 ? 2 : 1;
+    if (World_Current() == WORLD_2627)
+        for (uint32_t i = 0; i < sizeof kNames2627 / sizeof kNames2627[0]; i++)
+            if (kNames2627[i].country == t[1] && kNames2627[i].name[k])
+                return kNames2627[i].name[k];
+    return kDefault[k];
 }
 
 int32_t LeagueSplit_RestOfDayWithoutCareerClub(void)
