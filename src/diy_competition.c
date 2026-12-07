@@ -7575,15 +7575,19 @@ void DIYLeagueTournamentOnRestore(void)
         {
             const int32_t g = table_groups() == 1 && !LeaguePhase_Showing() ? LeagueSplit_TableGroups() : 0;
             const uint16_t step = _diyLeagueTournament_fixtureRowYStep;
+            /* (a later heading's line as the first's: the column headings' height and a line,
+             *  then the rows -- one row's step put its rows straight under it: Playa, 2026-12-07) */
+            const uint16_t headStep = (uint16_t)(_menuEntries[24].dwHeight + 1);
             /* (room for the zones' legend above the table first, 9 lines: three groups and their
              *  empty lines squeezed it to half its height -- then without it) */
             for (int32_t room = 9; g >= 2 && d1 > 0 && !s_splitHead && room >= 0; room -= 9) {
-                if (d3 + 2 * (g - 1) * step + room <= d1)
+                if (d3 + (g - 1) * (step + headStep) + room <= d1)
                     s_splitHead = 2;
-                else if (d3 + (g - 1) * step + room <= d1)
+                else if (d3 + (g - 1) * headStep + room <= d1)
                     s_splitHead = 1;
             }
-            d3 += (uint16_t)(s_splitHead * (g - 1) * step);
+            if (s_splitHead)
+                d3 += (uint16_t)((g - 1) * (headStep + (s_splitHead == 2 ? step : 0)));
         }
 
         uint16_t d0 = (uint16_t)((uint32_t)(uint16_t)d1 / d3);
@@ -7780,7 +7784,7 @@ void DIYLeagueTournament16BeforeDraw(MenuEntry *entry)
                     if (s_head16Bg)
                         head.bgColor = s_head16Bg;
                     DrawMultipleItems(1, &head);
-                    d2 += _diyLeagueTournament_fixtureRowYStep;
+                    d2 += _menuEntries[24].dwHeight + 1;    /* (as the first heading's rows: d2 above) */
                 }
                 headGroup = g;
                 headFirst = d5;
