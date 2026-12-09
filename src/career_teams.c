@@ -614,6 +614,12 @@ void Career_AppendTeamToTmdTeamPool(TeamFileEx *team)
     for (int16_t i = 0x155; i >= 0; i--) {
         *dst++ = *src++;
     }
+    /* (the career's changes to the club on it, as GetTeamPointer gives a team-file record: a record
+     *  added here is often its team file's as it is -- a World season end's standings grids, the
+     *  European lists, the first season's league phases -- and without them a player the career
+     *  club bought was back at his old club the next season, in two squads at once: Playa's
+     *  Camarda, AC Milan -> Taipei, World 2026-27, 2026-12-08) */
+    Career_PatchTeamWithForeignMarketPlayers(dest);
     _careerFileBuffer++;
 }
 
