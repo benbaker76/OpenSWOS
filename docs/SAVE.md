@@ -20,6 +20,11 @@ wrong: saves would be lost on reinstall and can break a signed bundle.
 `SWOS.ini` sits in the parent of that folder (e.g. `Documents\SWOS\SWOS.ini`,
 `swos_ini_path()`); the Switch uses the flat `save:/` mount for both.
 
+**Portable (Windows, Linux):** a folder `userdata` beside the game is used instead of the
+per-user place above -- `SWOS.ini`, `save`, `mods`, `assets` and `shaders` all in it. The folder is the
+flag: the unzipped `SWOS-portable.zip` brings it, an installed game has none. The setup follows
+the same rule (it sits beside the game).
+
 The directory is created automatically on first launch (including any missing
 parent folders). If the per-user location can't be determined or created, SWOS
 falls back to a relative `save/` folder next to the binary — this keeps a

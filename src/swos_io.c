@@ -261,6 +261,33 @@ static int swos_make_dirs(const char *path)
 }
 #endif  /* !SWOS_WASM_BUILD */
 
+#if !defined(SWOS_WASM_BUILD) && !defined(SWOS_SWITCH_BUILD) && !defined(SWOS_ANDROID_BUILD) && \
+    !defined(SWOS_IOS_BUILD) && !defined(__APPLE__)
+#include <sys/stat.h>
+#define SWOS_PORTABLE_DIR "userdata"
+/* A portable copy (Windows, Linux): a folder `userdata` beside the game is the player's folder --
+ * SWOS.ini, save/, mods/, assets/, shaders/ in it, nothing on the machine. The folder is the
+ * flag: there, it is used; not there, the per-user place as ever (an installed game). A folder
+ * of its own and not the game's: the game's folder holds the mods that come with it, and an
+ * update's files. The setup (tools/swosdata/lib/swosdata.c) looks for the same folder beside
+ * itself. */
+static int portable_user_dir(char *user, size_t cap)
+{
+    char *base = SDL_GetBasePath();
+    struct stat st;
+    int found = 0;
+    if (base && *base) {
+        snprintf(user, cap, "%s" SWOS_PORTABLE_DIR, base);     /* (the base path ends in a separator) */
+        for (char *p = user; *p; p++)
+            if (*p == '\\') *p = '/';
+        found = stat(user, &st) == 0 && S_ISDIR(st.st_mode);
+    }
+    if (base)
+        SDL_free(base);
+    return found;
+}
+#endif
+
 void swos_save_dir_init(void)
 {
 #if defined(SWOS_SWITCH_BUILD)
@@ -319,6 +346,13 @@ void swos_save_dir_init(void)
      * truncation (a home path this long can't happen in practice). */
     char user[512];
 
+# ifdef SWOS_PORTABLE_DIR
+    const int portable = portable_user_dir(user, sizeof user);
+    if (portable)
+        fprintf(stderr, "[settings] portable: the player's folder is %s (beside the game)\n", user);
+    else
+# endif
+    {
 # if defined(SWOS_ANDROID_BUILD)
     /* Android: the app's own folder on shared storage, Android/data/<app id>/files -- a PC
      * reaches it over USB, so it is where the player copies the assets folder OpenSWOS Setup
@@ -410,6 +444,7 @@ void swos_save_dir_init(void)
                         "path: %s\n", user);
     }
 # endif
+    }   /* (not portable) */
 
     char save[1024];
     snprintf(save, sizeof save, "%s/save", user);

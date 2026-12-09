@@ -1036,6 +1036,35 @@ void SwosData_ListFiles(const char *assetsDir,
     s_listFile = NULL;
 }
 
+/* A portable copy (Windows, Linux): a folder `userdata` beside the game -- and so beside this
+ * program -- is the player's folder, as the game has it (src/swos_io.c portable_user_dir). The
+ * folder is the flag. 1 and its path when it is there. */
+#ifndef __APPLE__
+static int portable_user_dir(char *user, size_t cap)
+{
+    char exe[1000];             /* (and "/userdata": within the caller's 1024) */
+    size_t n = 0;
+#ifdef _WIN32
+    const DWORD got = GetModuleFileNameA(NULL, exe, (DWORD)sizeof exe);
+    n = got < sizeof exe ? got : 0;
+#else
+    extern long readlink(const char *path, char *buf, unsigned long cap);   /* (unistd.h's, hidden by -std=c99) */
+    const long got = readlink("/proc/self/exe", exe, sizeof exe - 1);
+    n = got > 0 ? (size_t)got : 0;
+#endif
+    exe[n] = 0;
+    for (char *p = exe; *p; p++)
+        if (*p == '\\')
+            *p = '/';
+    char *slash = strrchr(exe, '/');
+    if (!slash)
+        return 0;
+    *slash = 0;
+    snprintf(user, cap, "%s/userdata", exe);
+    return Sg_IsDir(user);
+}
+#endif
+
 void SwosData_DefaultAssetsDir(char *out, uint32_t cap)
 {
     const char *env = getenv("SWOS_ASSETS");
@@ -1043,6 +1072,15 @@ void SwosData_DefaultAssetsDir(char *out, uint32_t cap)
         snprintf(out, cap, "%s", env);
         return;
     }
+#ifndef __APPLE__
+    {
+        char portable[1024];
+        if (portable_user_dir(portable, sizeof portable)) {
+            snprintf(out, cap, "%s/assets", portable);
+            return;
+        }
+    }
+#endif
 #ifdef _WIN32
     const char *profile = getenv("USERPROFILE");
     snprintf(out, cap, "%s/Documents/" PROJECT_USER_DIR "/assets", profile ? profile : ".");

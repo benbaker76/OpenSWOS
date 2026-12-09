@@ -20,8 +20,9 @@
 # Three archives and a Windows installer are written:
 #   dist/SWOS.zip       binaries only (~10 MB) — for someone who already has bin/
 #   dist/SWOS-portable.zip  binaries + game data + the Cygwin runtime for SWOS.exe:
-#                       unzip and play. Excludes save/ (per-user dir, and 24 MB
-#                       of test careers here).
+#                       unzip and play. Excludes save/ (24 MB of test careers
+#                       here); brings an empty userdata/, which makes the copy
+#                       keep the player's files in it, not in Documents.
 #   dist/SWOS-Amiga.zip the m68k binary + ONLY the trees it actually opens
 #                       (data grafs grafs_aga sound), as a SWOS drawer with its
 #                       icon: drop it onto a hard drive and double-click SWOS.
@@ -722,6 +723,16 @@ if [ "$DO_FULL" = 1 ] && [ -n "$ZIPPED" ] && command -v zip >/dev/null 2>&1; the
         ( cd bin && zip -j -q "$ROOT/$FULL_ZIP_PATH" $ZIPPED ) &&
         ( cd "$FULL_TMP" && zip -r -q "$ROOT/$FULL_ZIP_PATH" $FULL_DIRS -x '*/.DS_Store' ) &&
             echo "-- data:     $FULL_DIRS"
+        # Portable for real: a folder `userdata` beside the game is the player's folder (the game:
+        # src/swos_io.c portable_user_dir; the setup looks beside itself too) -- settings, saves,
+        # mods and the game data stay in the unzipped folder, nothing in Documents. The folder is the flag, so the zip brings it; the installer does not.
+        ( cd "$FULL_TMP" && mkdir -p userdata &&
+          printf '%s\n' "This folder makes the copy portable: the game and the setup keep everything of" \
+                        "yours in here -- SWOS.ini, save, mods, assets, shaders -- and nothing" \
+                        "in Documents. Delete the folder (when it is empty of what you want to keep) and" \
+                        "the game uses Documents/SWOS again, as an installed game does." > userdata/README.txt &&
+          zip -r -q "$ROOT/$FULL_ZIP_PATH" userdata ) && echo "-- portable: userdata/" ||
+            { echo "-- FAIL: userdata/ not added"; exit 1; }
         # The data setup beside the game: the window on Windows, the command
         # line elsewhere. Without them the drop cannot be played at all.
         SETUP_IN=""
