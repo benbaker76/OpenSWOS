@@ -16,6 +16,7 @@
 #include "world.h"
 #include "league_playoffs.h"
 #include "comp_identity.h"
+#include "career_teams.h"
 #ifdef SWOS_SDL_BUILD
 #include <stdlib.h>              /* (getenv: SWOS_UEFAQ_FORCE) */
 #endif
@@ -302,11 +303,13 @@ static void close_season(void)
 }
 
 #if SWOS_WORLDS
-static TeamFileEx s_rec[550];           /* (UQREC: the clubs seen, their records) */
+static TeamFileEx s_rec[NC];            /* (UQREC: the clubs seen, their records; 550-552 the holders
+                                           not seen, 553 on a play-off's places past 9th) */
 #else
 static TeamFileEx s_rec[1];
 #endif
 static uint8_t s_on, s_keepUecl, s_pend;
+static uint16_t s_deep;                 /* (the clubs from 553 on: places past 9th, uq_deep) */
 static uint16_t s_listed;
 
 static void clear_tie(int32_t c);
@@ -338,6 +341,72 @@ static void copyRecord(int32_t idx, const uint8_t *grid)
 #endif
 }
 
+/* The deepest league place a country's European play-off may reach: its entrants' places, and
+ * three more for the places above them already taken (a taken place passes down). 0: none. */
+static int32_t eplay_depth(const u8 *s)
+{
+    int32_t deepest = 0;
+    while (s && *s) {
+        const int32_t kind = s[0], n = s[1], nr = s[2];
+        const u8 *e = s + 6, *r = e + 4 * n;
+        if (kind == 2)
+            for (int32_t i = 0; i < n; i++)
+                if (e[4 * i] == 0 && e[4 * i + 2] > deepest)
+                    deepest = e[4 * i + 2];
+        if (kind == 7) {                /* (promedio: no entrants, no rounds) */
+            s += 6;
+            continue;
+        }
+        for (int32_t k = 0; k < nr; k++)
+            r += 6 + 2 * r[0];
+        s = r;
+    }
+    return deepest ? deepest + 3 : 0;
+}
+
+/* uq_deep (ours; the Mod's input stops at the top 9): a play-off that reaches past 9th -- San
+ * Marino's 10th and 11th -- gets the league's places after the 9 from the final table (as the
+ * grid's top 9 are read, DIY_CachePrimaryQualifiedTeamsGrid), up to NLP, from club 553 on; a club
+ * that is the cup winner already seen keeps its index. */
+static void uq_deep(int32_t rk, int32_t n)
+{
+#if SWOS_WORLDS
+    int32_t want = eplay_depth(UQ_IN.eplay[rk]);
+    const DIYCompetitionEx *comp = &_diyCompetitionStart;
+    const int32_t teams = comp->base.numTeams;
+    if (want > NLP)
+        want = NLP;
+    const uint8_t *ids = (const uint8_t *)comp->matchData.league.leagueTeamIds;
+    __asm__("" : "+r"(ids));            /* (one id a place, past the field's 14: game_types.h) */
+    if (n < 9 || want <= n)
+        return;
+    for (int32_t k = 0; k < teams && n < want; k++) {
+        const uint16_t pos = comp->matchData.league.teamEntryOffsets[k];
+        const uint16_t slot = (uint16_t)(((uint32_t)(int32_t)(int16_t)pos / 18) << 1);
+        const uint16_t t = BE_READ_U16(ids + slot);
+        int32_t j = 0;
+        if (!t || t == 0xFFFF)
+            continue;
+        while (j < n && UQ_IN.club[UQ_IN.league[rk][j] - 1].id != modId(t))
+            j++;
+        if (j < n)
+            continue;                   /* (one of the top 9) */
+        if (UQ_IN.cup[rk] && UQ_IN.club[UQ_IN.cup[rk] - 1].id == modId(t)) {
+            UQ_IN.league[rk][n++] = UQ_IN.cup[rk];
+            continue;
+        }
+        if (553 + s_deep >= NC)
+            return;
+        const int32_t idx = 553 + s_deep++;
+        copyRecord(idx, (const uint8_t *)VerifyTeamLoaded(t));
+        UQ_IN.league[rk][n++] = seen(t, idx, rk);
+    }
+#else
+    (void)rk;
+    (void)n;
+#endif
+}
+
 /* uq_country: a country's top 9 (the standings' records) and its cup winner into the input;
  * the first one of a season end closes the season's coefficients and starts a fresh input. */
 void UefaQual_Country(void)
@@ -352,6 +421,7 @@ void UefaQual_Country(void)
         uint8_t *p = (uint8_t *)&UQ_IN;
         for (uint32_t i = 0; i < sizeof UQ_IN; i++)
             p[i] = 0;
+        s_deep = 0;
     }
     const uint8_t *g0 = _primaryQualifiedTeamGrids;
     int32_t first = -1;
@@ -400,6 +470,7 @@ void UefaQual_Country(void)
     for (int32_t i = 0; i < np && !UQ_IN.eplay[rk]; i++)
         if (po[i].country == first && po[i].spec)
             UQ_IN.eplay[rk] = po[i].spec;       /* (the first of its file, as the Mod's table) */
+    uq_deep(rk, n);
 }
 
 /* uq_fill: the holders, the 2 European Performance Spots, the seed, the rounds, the lists. */
@@ -412,7 +483,7 @@ void UefaQual_Fill(void)
     s_on = 0;
     const WorldUefaSeeds *sd = World_UefaSeeds();
     UQ_CUPONLY_FILE[0] = sd->cupOnly;
-    UQ_IN.nclub = 553;
+    UQ_IN.nclub = (u16)(553 + s_deep);
     const uint16_t hold[3] = { _euroCupTitleHolderTeamId, _cupWinnersCupTitleHolderTeamId, _uefaCupTitleHolderTeamId };
     for (int32_t k = 0; k < 3; k++) {
         if (!hold[k] || hold[k] == 0xFFFF)
@@ -445,13 +516,13 @@ void UefaQual_Fill(void)
         }
     }
     u32 seed = 0;                       /* (the clubs seen: a save gives the same draws) */
-    for (int32_t i = 0; i < 553; i++)
+    for (int32_t i = 0; i < UQ_IN.nclub; i++)
         seed = seed * 31u + UQ_IN.club[i].id + UQ_IN.club[i].str;
     UQ_IN.seed = seed;
     UQ_IN.manager = 0;                  /* (the career club: its ties are its own to play) */
     if (!_isNationalSelector)
-        for (int32_t i = 0; i < 550; i++)
-            if (UQ_IN.club[i].id && UQ_IN.club[i].id == modId(_selTeamNumber))
+        for (int32_t i = 0; i < UQ_IN.nclub; i++)
+            if ((i < 550 || i >= 553) && UQ_IN.club[i].id && UQ_IN.club[i].id == modId(_selTeamNumber))
                 UQ_IN.manager = (u16)(i + 1);
     UQ_IN.force = 0;
 #ifdef SWOS_SDL_BUILD
@@ -473,7 +544,7 @@ void UefaQual_Fill(void)
     for (int32_t k = 0; k < 3; k++)
         for (int32_t j = 0; j < UQ_OUT.gn[k]; j++) {
             int32_t idx = UQ_OUT.gl[k][j] - 1;
-            if (idx >= 550)
+            if (idx >= 550 && idx < 553)
                 continue;               /* (a holder not seen: it joins with the holders) */
             uint16_t t = ourId(UQ_IN.club[idx].id);
             if (t == hold[0] || t == hold[1] || (t == hold[2] && !UQ_OUT.hkeep[2]))
@@ -560,8 +631,8 @@ void UefaQual_Post(void)
             for (int32_t i = 0; i < UQ_OUT.gn[c]; i++)
                 if (UQ_IN.club[UQ_OUT.gl[c][i] - 1].id == id)
                     listed = 1;
-        for (int32_t i = 0; i < 550 && !listed; i++)
-            if (UQ_IN.club[i].id == id) {
+        for (int32_t i = 0; i < UQ_IN.nclub && !listed; i++)
+            if ((i < 550 || i >= 553) && UQ_IN.club[i].id == id) {
                 Career_AppendTeamToTmdTeamPool(&s_rec[i]);
                 break;
             }

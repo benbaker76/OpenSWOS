@@ -849,8 +849,30 @@ def world_lists(news):
 
 
 
+# Our corrections of a pack's knockout play-offs, where the Mod's format is not the real one: per
+# world, (pack, kind) -> the play-off's entrants and rounds (its other members kept). Austria 2026-27
+# (Playa, 2026-12-09, from Liquipedia): the qualification round's winner (7th) v the championship
+# round's 5th, one match at the 5th's; the winner v the 4th, two legs -- the Mod had 7th v 8th,
+# the winner v the 5th. The table's colours: world_zones.py ZONE_FIXES.
+PLAYOFF_FIXES = {
+    "2627": {
+        ("aut", "europe"): {"entrants": [[0, 4], [0, 5], [0, 7]],     # (by place: a taken place passes down)
+                            "rounds": [{"ties": [[1, 2]], "legs": 1, "level": "et_pens"},
+                                       {"ties": [["W0", 0]], "legs": 2, "level": "et_pens"}]},
+    },
+}
+
+
 def mod_pack(code):
-    return json.load(open(os.path.join(MOD, "packs", code.lower(), "pack.json"), encoding="utf-8"))
+    pk = json.load(open(os.path.join(MOD, "packs", code.lower(), "pack.json"), encoding="utf-8"))
+    for (pc, kind), fix in PLAYOFF_FIXES.get(TAG, {}).items():
+        if pc != code.lower():
+            continue
+        for c in pk.get("competitions", []):
+            if c.get("key") == "league":
+                c["ko_playoffs"] = [dict(po, **fix) if po.get("kind") == kind else po
+                                    for po in c.get("ko_playoffs") or []]
+    return pk
 
 
 def pack_league(pk):

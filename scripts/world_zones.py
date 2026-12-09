@@ -36,6 +36,14 @@ WORLD_FILE = {"2627": ("ZONEN5.DAT", "world_competition_names_2627.csv"),
               "8485": ("ZONEN4.DAT", "world_competition_names_8485.csv")}
 
 
+# Our corrections of a record's colours, where the Mod's play-off is not the real one (world_import.py
+# PLAYOFF_FIXES): per world, title -> its ranges / legend. Austria 2026-27: the European play-off is
+# the 4th, the 5th and the qualification round's winner (7th) -- the Mod marked the 5th and 7th-8th.
+ZONE_FIXES = {
+    "2627": {"AUSTRIA BUNDESLIGA": {"ranges": [[4, 5, 14], [7, 7, 14]]}},
+}
+
+
 def norm(s):
     return re.sub(r'[^A-Z0-9]', '', s.upper())
 
@@ -147,8 +155,10 @@ def main():
             continue
         for k, i in sorted(hits.items()):
             z = zon[i]
+            fix = ZONE_FIXES.get(args.tag, {}).get(z["title"], {})
             out.append({"comp_id": lg["comp"]["comp_id"], "division": k, "title": z["title"],
-                        "europe": z["europe"], "ranges": z["ranges"], "legend": z["legend"]})
+                        "europe": z["europe"], "ranges": fix.get("ranges", z["ranges"]),
+                        "legend": fix.get("legend", z["legend"])})
         for k in divs:
             if k not in hits:
                 unmatched.append("%s division %d (%s): no record under %r" % (iso, k, divs[k][0], prefix))

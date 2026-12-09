@@ -23,7 +23,7 @@
     {"comp_id": 87, "division": 2, "title": "ARGENTINA PRIMERA NAC. ZONA B", "europe": 0, "ranges": [[1, 8, 14]], "legend": [[14, "P.OFF"]]},
     {"comp_id": 175, "division": 0, "title": "ARMENIA PREMIER LEAGUE", "europe": 1, "ranges": [], "legend": []},
     {"comp_id": 88, "division": 0, "title": "AUSTRALIA A-LEAGUE MEN", "europe": 0, "ranges": [[1, 1, 13], [2, 2, 14], [3, 6, 14]], "legend": [[13, "ACLE"], [14, "ACL2"], [14, "P.OFF"]]},
-    {"comp_id": 38, "division": 0, "title": "AUSTRIA BUNDESLIGA", "europe": 1, "ranges": [[5, 5, 14], [7, 8, 14]], "legend": [[14, "P.OFF"]]},
+    {"comp_id": 38, "division": 0, "title": "AUSTRIA BUNDESLIGA", "europe": 1, "ranges": [[4, 5, 14], [7, 7, 14]], "legend": [[14, "P.OFF"]]},
     {"comp_id": 176, "division": 0, "title": "AZERBAIJAN PREMYER LIQA", "europe": 1, "ranges": [], "legend": []},
     {"comp_id": 40, "division": 0, "title": "BELGIUM BELGIAN PRO LEAGUE", "europe": 1, "ranges": [], "legend": []},
     {"comp_id": 177, "division": 0, "title": "BOSNIA-HERZ. PREMIJER LIGA BIH", "europe": 1, "ranges": [], "legend": []},

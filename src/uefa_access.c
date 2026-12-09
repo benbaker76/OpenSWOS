@@ -311,8 +311,8 @@ static u32 erng;
 static u32 ebelow(u32 n) { erng = erng * 1103515245u + 12345u; return ((erng >> 16) * n) >> 16; }
 static u32 sq(int c);
 static int lpos(const u16 *lg, int c) {  /* a club's league place (0 = the champion) */
-    for (int l = 0; l < NL; l++) if (lg[l] == c) return l;
-    return NL;
+    for (int l = 0; l < NLP; l++) if (lg[l] == c) return l;
+    return NLP;
 }
 
 static int ep_run(int rk, const u8 *taken) {
@@ -322,15 +322,15 @@ static int ep_run(int rk, const u8 *taken) {
         int kind = s[0], n = s[1], nr = s[2];
         const u8 *e = s + 6, *r = e + 4 * n;
         if (kind == 2 && n <= 16) {
-            int club[16], used[NL] = {0}, W[32], nt = 0, last = -1;
+            int club[16], used[NLP] = {0}, W[32], nt = 0, last = -1;
             erng = 0x45504C59u + rk * 7919u;
             for (int i = 0; i < n; i++) {
                 int t = e[4 * i], from = t == 0 ? e[4 * i + 2] - 1 : 0, c = 0;
                 if (t == 2 && UQ_IN.lcup[rk])
-                    for (int l = 0; l < NL - 1; l++)
+                    for (int l = 0; l < NLP; l++)
                         if (lg[l] == UQ_IN.lcup[rk] && l >= e[4 * i + 2] - 1 && l <= e[4 * i + 3] - 1 && !taken[lg[l]])
                             { c = lg[l]; used[l] = 1; }
-                for (int l = from < 0 ? 0 : from; !c && l < NL - 1; l++)
+                for (int l = from < 0 ? 0 : from; !c && l < NLP; l++)
                     if (lg[l] && !taken[lg[l]] && !used[l]) { c = lg[l]; used[l] = 1; }
                 club[i] = c;
                 erng = erng * 31 + c;
@@ -408,7 +408,7 @@ static void assign(const u16 *skip) {
             else if (i == lce && UQ_IN.lcup[rk] && !taken[UQ_IN.lcup[rk]])  /* (already qualified: the next league club) */
                 club = UQ_IN.lcup[rk];
             else
-                for (int l = 0; l < NL - 1; l++)
+                for (int l = 0; l < NLP; l++)
                     if (lg[l] && !taken[lg[l]]) { club = lg[l]; break; }
             if (club) { CLUB[i] = club; taken[club] = 1; }
         }

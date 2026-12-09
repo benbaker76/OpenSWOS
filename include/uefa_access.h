@@ -24,6 +24,8 @@ enum { CL_LS, CL_PO, CL_POnc, CL_Q3, CL_Q3nc, CL_Q2, CL_Q2nc, CL_Q1, EL_LS, EL_P
 #define COMP(r) ((r) < EL_LS ? 0 : (r) < CO_LS ? 1 : 2)
 #define NA 56                           /* ranks 1..55 */
 #define NL 10                           /* clubs per association: the top 9 of the league + the cup winner */
+#define NLP 16                          /* league places kept: the top 9, and deeper ones where a European
+                                           play-off reaches past 9th (San Marino's 10th and 11th: uefa_coef.c) */
 #define NC 600
 #define NE 400
 
@@ -34,7 +36,7 @@ struct uq_in {
     u8 eps[2];                          /* ranks of the 2 European Performance Spots (0 = none) */
     u16 hold[3];                        /* title holders CL, EL, UECL: club indices + 1 (0 = none) */
     u16 nclub;
-    u16 league[NA][NL - 1];             /* club indices + 1, league order (0 = none) */
+    u16 league[NA][NLP];                /* club indices + 1, league order (0 = none) */
     u16 cup[NA];                        /* the cup winner: club index + 1 (0 = none) */
     struct { u16 id; u8 rank; u8 pad; u32 coef; u32 str; } club[NC];
     u16 manager;                        /* the manager's club: index + 1 (0 = none / not seen) */
