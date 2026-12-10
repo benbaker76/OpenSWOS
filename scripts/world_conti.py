@@ -16,8 +16,11 @@ DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "bin", "da
 
 
 FIXES = {('conmebol', 'rec'): {'month': 2, 'level': 'et_pens'},   # 4.0.6: the real editions (Recopa 2026: February,
-         ('caf', 'sc'): {'month': 10}}  # extra time then pens; CAF Super Cup 2025: October) - the data's month 8 / 9
+         ('caf', 'sc'): {'month': 10},  # extra time then pens; CAF Super Cup 2025: October) - the data's month 8 / 9
                                         # and 'pens' kept for older branches (the Mod's conti.py)
+         # (ours: the CONCACAF Champions Cup's round one seeded, best half v the rest drawn, clubs of one country
+         #  kept apart -- the data's draw in order paired two Canadian clubs: Playa, 2026-12-09)
+         ('concacaf', 'ccc'): {'draw': {'kind': 'pots2', 'same_assoc': 'no'}}}
 
 
 def _read(conf, kind):
