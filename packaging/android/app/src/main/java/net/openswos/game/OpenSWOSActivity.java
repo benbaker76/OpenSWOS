@@ -68,6 +68,18 @@ public class OpenSWOSActivity extends SDLActivity {
             .show();
     }
 
+    // QUIT TO ANDROID (or the system closing the activity) must end the PROCESS too. SDL 2.30 only
+    // finish()es the activity when the game's main() returns, and leaves the process -- libmain.so
+    // and every one of the game's globals -- alive; the next start from the launcher then ran main()
+    // a second time over the first run's state and crashed at once (issue #15). SDL's onDestroy has
+    // already stopped and joined the game's thread, and the manifest handles every configuration
+    // change itself (no recreate on rotation), so nothing of the game is left to lose here.
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        Runtime.getRuntime().exit(0);
+    }
+
     @Override
     protected String[] getLibraries() {
         return new String[] { "SDL2", "main" };
