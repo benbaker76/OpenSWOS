@@ -563,9 +563,13 @@ void Conti_Daily(void)
         const DIYCompetition *s3 = (const DIYCompetition *)_careerCompetitionSlotPtrTable[3];
         if (!s3)
             return;
+        /* (the tie was the main round's contest's -- s_mainTie is set for no other -- so its cup's id: ours
+           is one id for every cup's contest, the Mod's its own. Slot 3's record read 0 here, ct_gamein
+           took none of the club's games, and the edition's replay simulated them: the view stuck at the
+           round of 16 and the cup's holder another club, a CONCACAF Champions Cup won: Playa, 2026-12-09) */
         u32 id = s3->field_2E;
-        if (id == CONTI_MAIN_ID && g_contiMainCup == CT_SEG.cup)
-            id = ct_contest_id(CT_SEG.cup);     /* (ours: one id for every cup's contest; the Mod's its own) */
+        if (g_contiMainCup == CT_SEG.cup)
+            id = ct_contest_id(CT_SEG.cup);
         /* (the Mod reads it from the club's next slot-3 calendar entry, ct_gscan: ours has no matches in the
            calendar of a type-2 contest -- the tie's result as the game decided it: won, the round after it in
            the contest's numbering; lost, or the cup's last round won, none left) */

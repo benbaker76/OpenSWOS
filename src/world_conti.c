@@ -1059,7 +1059,10 @@ u32 ct_gamein(u32 id, u32 nx, u32 won) {
 #ifdef NATIVE
     if (id == 0xFFFF) id = gid[c];      /* (conti.py --test: the cup's own) */
 #endif
-    if (mr < 0 || !gid[c] || gid[c] != (u8)id) return 0;
+    /* (ours: a knockout main round -- the CONCACAF Champions Cup's -- has no group contest id, 0: its results were
+       refused, the edition simulated the club's games and gave the cup to another club: Playa, 2026-12-09. The
+       caller passes only the main round's contest, with its id, 0 or not) */
+    if (mr < 0 || gid[c] != (u8)id) return 0;
     int k = CT_SEG.round, g = nx == 0xFFFF ? -1 : GAME_RB(c, mr, (int)nx);
     if (g == k || (g >= 0 && g < k) || g >= nrd[c]) return 0;    /* (its other leg / not this contest's) */
     int grp = RND(c, k)[0] == K_GROUPS;  /* (its group stage unreported - a 4.1 save, ct_gpre's miss: past it, 1st;
