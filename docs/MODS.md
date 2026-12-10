@@ -304,7 +304,8 @@ start-up while the mod is on. The mod carries:
   "promoted_po", "relegated", "relegated_po"}]}}}`.
 
 What it does, as SWOS 2020's init.cpp fixupLeague did per database: each country's league
-(team files 0..79) sized by its teams' `league` byte; when a division grew, the season a month
+(team files 0..79) sized by its teams' `league` byte (bottom divisions with none of its clubs not
+played: the league ends at its last with clubs, which relegates no one); when a division grew, the season a month
 longer and, past 12 clubs, played twice; the Greek / Israeli / Italian / Scottish rules by the
 `fixes` switches (career.opt's first line: team, month, each-match, greek, israel, italia, scotch);
 El Salvador without moves from 2021; `points_for_win`; then `leagues`, explicit overrides by

@@ -122,6 +122,20 @@ static void fixup_league(CompetitionLeague *lg, int32_t file, const char *fixes,
                 lg->divisions[i].teams = (int8_t)count[i];
             }
         }
+        /* Bottom divisions the file has no clubs for are not played: the league ends at its last
+         * with clubs (the MOON demo's England and Scotland, two of four), which relegates no one --
+         * as league_overrides' "divisions_count" -- and the team pickers list only those. */
+        if (fixTeam) {
+            int32_t last = divisions < LEAGUE_MAX_DIVISIONS ? divisions : LEAGUE_MAX_DIVISIONS;
+            while (last > 1 && count[last - 1] == 0)
+                last--;
+            if (last < divisions) {
+                fprintf(stderr, "[teamdb] file %d: %d division(s), the file's clubs in no more (was %d)\n",
+                        (int)file, (int)last, (int)divisions);
+                lg->header.divisionsCount = (int8_t)last;
+                lg->divisions[last - 1].relegated = lg->divisions[last - 1].relegatedPo = 0;
+            }
+        }
     }
     if (grew && fixMonth) {                             /* #2 month_fix: the season a month longer */
         int32_t b = (uint8_t)lg->header.comp.beginMonth / 8, e = (uint8_t)lg->header.comp.endMonth / 8;
