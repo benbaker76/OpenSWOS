@@ -679,7 +679,15 @@ void Recorder::WriteReplay(Match& m, bool last)
     }
     else
     {
-        std::cout << Tag() << Hex64(m.id) << " cannot write " << path << "\n";
+        // Counted as written all the same: the next try is the next checkpoint's, 3000 frames
+        // on. Left behind, every batch of the writer's stream retried it -- the whole file
+        // rebuilt and deflated on the main loop many times a second for the rest of the match
+        // (a full disk, a folder it may not write): the matchmaker stopped answering, logins
+        // timed out (2026-12-10, online.swos.eu).
+        const int err = errno;
+        s->writtenFrames = c.frameCount;
+        std::cout << Tag() << Hex64(m.id) << " cannot write " << path << ": " << strerror(err)
+                  << (last ? "" : " (again at the next checkpoint)") << "\n";
         remove(tmp.c_str());
     }
 }
