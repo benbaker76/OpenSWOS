@@ -364,29 +364,53 @@ static int32_t eplay_depth(const u8 *s)
     return deepest ? deepest + 3 : 0;
 }
 
+/* The top division's places from the 9th to NLP, with their clubs' records, kept as the grid keeps
+ * the top 9 (DIY_CachePrimaryQualifiedTeamsGrid calls this) -- while the final table is the active
+ * competition and its clubs are the loaded ones. UefaQual_Country runs after the country's other
+ * divisions and its cup, when both are the cup's: read there, the "table" was the cup's data and
+ * its clubs were not loaded (Ajax's first season end stopped in VerifyTeamLoaded, 2026-12-11).
+ * From the 9th: a title play-off's winner from below the top 9 pushes the 9th out of the grid. */
+enum { DEEP_FROM = 8, DEEP_PLACES = NLP - DEEP_FROM };
+#if SWOS_WORLDS
+static TeamFileEx s_below[DEEP_PLACES];
+static int32_t s_nBelow;
+#endif
+
+void UefaQual_KeepTable(void)
+{
+#if SWOS_WORLDS
+    s_nBelow = 0;
+    if (!UefaCoef_On())
+        return;
+    const DIYCompetitionEx *comp = &_diyCompetitionStart;
+    const int32_t teams = comp->base.numTeams;
+    const uint16_t *places = comp->matchData.league.teamEntryOffsets;
+    const uint8_t *ids = (const uint8_t *)comp->matchData.league.leagueTeamIds;
+    __asm__("" : "+r"(places), "+r"(ids));  /* (one a place, past the fields' own sizes: game_types.h) */
+    for (int32_t k = DEEP_FROM; k < teams && k < NLP; k++) {
+        const uint16_t slot = (uint16_t)(((uint32_t)(int32_t)(int16_t)places[k] / 18) << 1);
+        s_below[s_nBelow++] = *VerifyTeamLoaded(BE_READ_U16(ids + slot));
+    }
+#endif
+}
+
 /* uq_deep (ours; the Mod's input stops at the top 9): a play-off that reaches past 9th -- San
- * Marino's 10th and 11th -- gets the league's places after the 9 from the final table (as the
- * grid's top 9 are read, DIY_CachePrimaryQualifiedTeamsGrid), up to NLP, from club 553 on; a club
- * that is the cup winner already seen keeps its index. */
+ * Marino's 10th and 11th -- gets the league's places after the 9 (UefaQual_KeepTable), up to NLP,
+ * from club 553 on; a club that is the cup winner already seen keeps its index. */
 static void uq_deep(int32_t rk, int32_t n)
 {
 #if SWOS_WORLDS
     int32_t want = eplay_depth(UQ_IN.eplay[rk]);
-    const DIYCompetitionEx *comp = &_diyCompetitionStart;
-    const int32_t teams = comp->base.numTeams;
+    const int32_t below = s_nBelow;
+    s_nBelow = 0;                       /* (this country's: never the next one's) */
     if (want > NLP)
         want = NLP;
-    const uint8_t *ids = (const uint8_t *)comp->matchData.league.leagueTeamIds;
-    __asm__("" : "+r"(ids));            /* (one id a place, past the field's 14: game_types.h) */
-    if (n < 9 || want <= n)
+    if (n < 9)
         return;
-    for (int32_t k = 0; k < teams && n < want; k++) {
-        const uint16_t pos = comp->matchData.league.teamEntryOffsets[k];
-        const uint16_t slot = (uint16_t)(((uint32_t)(int32_t)(int16_t)pos / 18) << 1);
-        const uint16_t t = BE_READ_U16(ids + slot);
+    for (int32_t k = 0; k < below && n < want; k++) {
+        const uint8_t *rec = (const uint8_t *)&s_below[k];
+        const uint16_t t = BE_READ_U16(rec);
         int32_t j = 0;
-        if (!t || t == 0xFFFF)
-            continue;
         while (j < n && UQ_IN.club[UQ_IN.league[rk][j] - 1].id != modId(t))
             j++;
         if (j < n)
@@ -398,8 +422,10 @@ static void uq_deep(int32_t rk, int32_t n)
         if (553 + s_deep >= NC)
             return;
         const int32_t idx = 553 + s_deep++;
-        copyRecord(idx, (const uint8_t *)VerifyTeamLoaded(t));
+        copyRecord(idx, rec);
         UQ_IN.league[rk][n++] = seen(t, idx, rk);
+        SWOS_DBG("[uefa] country %d: place %d of the league is %04X, for its European play-off\n",
+                 (int)(t >> 8), (int)n, (unsigned)t);
     }
 #else
     (void)rk;

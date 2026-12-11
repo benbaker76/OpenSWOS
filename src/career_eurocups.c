@@ -403,6 +403,7 @@ void DIY_CachePrimaryQualifiedTeamsGrid(void)
         copyTeamGridWords((uint8_t *)teamData, dst, 0x155);
         dst += sizeof(TeamFileEx);
     }
+    UefaQual_KeepTable();       /* (a world's European play-offs: the places below, uefa_coef.c) */
 }
 
 __attribute__((used, externally_visible))

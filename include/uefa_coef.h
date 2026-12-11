@@ -75,6 +75,7 @@ uint32_t UefaCoef_Club(uint16_t team);  /* units, 5 seasons, the association flo
 int32_t UefaCoef_On(void);              /* the world's cups are league phases with seeds */
 
 /* The season end (src/career_eurocups.c, src/career_season.c). */
+void UefaQual_KeepTable(void);          /* its places below the grid's, as the grid is filled */
 void UefaQual_Country(void);            /* a country's top 9 + cup winner (_primaryQualifiedTeamGrids) */
 void UefaQual_Fill(void);               /* the qualifying rounds, the three lists */
 int32_t UefaQual_KeepsUeclHolder(void); /* the UECL holder is in the Champions League list already */
