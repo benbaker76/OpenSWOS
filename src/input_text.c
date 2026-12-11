@@ -310,12 +310,20 @@ static uint16_t inputTextBody(uint16_t maxLenPlus1, uint8_t *entryRaw);
 __attribute__((used, externally_visible))
 uint16_t InputText(uint16_t maxLenPlus1, uint8_t *entryRaw)
 {
+    extern uint16_t _fireResetFlag;
+    extern volatile uint16_t _keyCount;
     uint16_t r;
+    /* (the fire that opened the field does not end it, held; nor is the ENTER or fire that ends
+     *  it the next screen's, until it is let go: Playa, 2026-12-10) */
+    _fireResetFlag = 1;
     _gTextInputActive = 1;
     web_text_field(1);
     r = inputTextBody(maxLenPlus1, entryRaw);
     web_text_field(0);
     _gTextInputActive = 0;
+    _fireResetFlag = 1;
+    _keyCount = 0;
+    _currentKey = 0;
     return r;
 }
 
