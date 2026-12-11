@@ -839,19 +839,21 @@ the host and the top team.
 | GAME LENGTH, PITCH TYPE, SUBSTITUTES | host | the friendly menu's own cycles; the joiner sees them change |
 | START | host | lit when both are ready on the current rules |
 | FRAME DELAY | each player | **never below AUTO** -- the delay the link agreed from the ping (Playa's table, `propose_delay`) -- but **-** and **+** add a player's own extra frames (up to 4), against a stutter. Both play the same delay: AUTO plus the larger of the two extras, put in the START by the host (`NetplayLobby_SetExtraDelay`). Shown `AUTO (n)`, or `n+x` with frames added; a change takes both GOs down |
-| CHAT / SWITCHES | everyone | the left half under the players: **the chat** (below), or, after SWITCHES (where SWOS 2020 has LIVE CAST URL), **the host's switches**; the button then says CHAT and brings the chat back |
-| SHORT PRESSES, KICK-OFF SYNC, CARDS/INJURIES | host | the host's switches, ON/OFF, behind SWITCHES; below |
+| CHAT | everyone | the left half under the players: **the chat** (below). Its title runs across where SWOS 2020 has LIVE CAST URL |
 
 **The host's switches** (`NETPLAY_SW_*`, `include/netplay_match.h`). Report 0042 said online
 play changed after 7d9d6d9; each netplay change since then that can be turned off is a
 switch, so a host can A/B them in real matches. **Only the host's count**: they travel in
 the host's rules like the game length (a change takes the joiner's GO down), the joiner sees
 them greyed, and at kick-off both machines put them in force (`NetplayLobby_ApplyMatch`) and
-take them back after (`NetplayLobby_RestoreTactics`). ON is how this build plays.
+take them back after (`NetplayLobby_RestoreTactics`). ON is how this build plays. Since
+2026-12-11 the lobby no longer shows them (SWOS United's 747a9dbe; the issues they were for are
+fixed): the host always sends all of them ON, and only `SWOS_LOBBY_SWITCHES` (below) still sets
+others, for tests.
 
 | Switch | Default | OFF means |
 |---|---|---|
-| SHORT PRESSES | the host's own `[input] latch_presses` | a fire tap shorter than a frame is lost, as before 6976feaf (`input_sdl.c`, the press latch) |
+| SHORT PRESSES | ON (before 2026-12-11: the host's own `[input] latch_presses`) | a fire tap shorter than a frame is lost, as before 6976feaf (`input_sdl.c`, the press latch) |
 | KICK-OFF SYNC | ON | GGPO-X predicts the whole window from frame 0, as before 4e7553f3 (`ggpo_set_kickoff_prediction`) |
 | CARDS/INJURIES | ON | nobody booked or injured: the old tester builds' online game (`TestRules_Force`); the recording's rules say 0xD8 and `--srp-resim` replays it by that rule. Hidden in a `--release` build, which has the rule compiled out: as host it always plays with cards, and as joiner it will not ready up for a host with them off ("HOST PLAYS WITHOUT CARDS: NOT IN YOUR BUILD") |
 

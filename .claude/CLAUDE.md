@@ -474,9 +474,9 @@ real rules whatever either file says -- unless the HOST switches CARDS/INJURIES 
 lobby (the host's switches, below) -- and so do the rigs (replay corpus, rollback, netplay
 tests); `--srp-resim` plays a recording by the rule it was recorded under.
 **The host's switches** (`include/netplay_match.h`, report 0042, docs/NETPLAY.md "The lobby"):
-SHORT PRESSES, KICK-OFF SYNC and CARDS/INJURIES, ON/OFF on the left of
-the lobby -- each a netplay change since 7d9d6d9 -- decided by the host ALONE and played by
-both (they travel in the host's rules; `NetplayLobby_ApplyMatch` puts them in force,
+SHORT PRESSES, KICK-OFF SYNC and CARDS/INJURIES -- each a netplay change since 7d9d6d9 --
+decided by the host ALONE and played by both; since 2026-12-11 no longer shown in the lobby, the
+host always sends them all ON (only `SWOS_LOBBY_SWITCHES` sets others, for tests) (they travel in the host's rules; `NetplayLobby_ApplyMatch` puts them in force,
 `NetplayLobby_RestoreTactics` takes them back). The rows are entries OpenSWOS adds to SWOS
 2020's menu through `EXTRA_ENTRIES` in `scripts/import_swos2020_menus.py`, never by hand.
 `SWOS_LOBBY_SWITCHES=<hex>` sets them for a test (`HOST_ENV=` of the lobby/relay tests).

@@ -200,8 +200,9 @@ NAV_FIXUPS = {
 #
 # mpGameSetup: the HOST'S SWITCHES (include/netplay_match.h, report 0042), on the left
 # where SWOS 2020 has the chat this lobby hides -- one row each, level with the rules
-# column, a label and an ON/OFF value the host selects. Navigation is set in code
-# (online_menus.c lobby_layout), as for the rest of this screen.
+# column, a label and an ON/OFF value. Hidden since 2026-12-11 (online_menus.c
+# lobby_layout: the host always plays with all of them on), so no handler; kept so the
+# entries' ordinals stay what they were.
 def _switch_rows():
     rows = []
     # (CATCH UP and BALANCE were rows too, until 2026-10-30: removed, netplay problems)
@@ -216,8 +217,7 @@ def _switch_rows():
         rows.append({"kind": "entry", "name": "switch%s" % name,
                      "coords": {"x": 113, "y": y, "w": 48, "h": 12},
                      "commands": [{"op": "text_no_ptr", "flags": "0x0"},
-                                  {"op": "colors", "frame_color": 0, "background_color": 13},
-                                  {"op": "onselect_fire", "func": "selectSwitch%s" % name}]})
+                                  {"op": "colors", "frame_color": 0, "background_color": 13}]})
     return rows
 
 
@@ -250,6 +250,24 @@ def apply_extra_entries(stem, items, entries, functions):
             if c.get("func"):
                 functions.add(c["func"])
     return len(extra)
+
+
+# Handlers of SWOS 2020's that this game no longer has, taken off the entries that named
+# them (keyed by menu stem, then entry name): mpGameSetup's LIVE CAST URL showed the host's
+# switches until 2026-12-11, and is hidden now (online_menus.c lobby_layout).
+DROPPED_HANDLERS = {
+    "mpGameSetup": {"liveCastUrlBtn": "selectLiveCastUrl"},
+}
+
+
+def apply_dropped_handlers(stem, items, functions):
+    """Take DROPPED_HANDLERS' functions off their entries."""
+    for name, func in DROPPED_HANDLERS.get(stem, {}).items():
+        item = next((it for it in items if it.get("kind") == "entry" and it.get("name") == name), None)
+        if item is None:
+            die("%s: a dropped handler names %s, which the menu does not have" % (stem, name))
+        item["commands"] = [c for c in item["commands"] if c.get("func") != func]
+        functions.discard(func)
 
 
 def apply_nav_fixups(stem, items, entries):
@@ -452,6 +470,7 @@ class MenuImporter:
         if len(entries) > 255:
             die("%s: %d entries with ours; ordinals are a byte" % (self.name, len(entries)))
         apply_nav_fixups(stem, items, entries)
+        apply_dropped_handlers(stem, items, self.functions)
 
         doc = {
             "name": self.name,

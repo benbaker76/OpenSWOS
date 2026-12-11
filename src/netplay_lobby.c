@@ -949,13 +949,10 @@ void NetplayLobby_Begin(int32_t localPlayer, const char *localName)
         s_lobby.rules.pitchType  = _pitchType <= 6 ? _pitchType : RANDOM_PITCH;
         s_lobby.rules.minSubs    = 2;
         s_lobby.rules.maxSubs    = 5;
-        /* The switches as this build plays, with the host's own SHORT PRESSES setting:
-         * what the host played by before there were switches. */
+        /* The switches: all on (the lobby no longer shows them, 2026-12-11), SHORT PRESSES
+         * too, whatever the host's own [input] latch_presses says. */
         {
-            extern int InputSDL_PressLatch(void);
-            uint16_t sw = NETPLAY_SW_DEFAULT & ~NETPLAY_SW_SHORT_PRESSES;
-            if (InputSDL_PressLatch())
-                sw |= NETPLAY_SW_SHORT_PRESSES;
+            uint16_t sw = NETPLAY_SW_DEFAULT;
             if (WorldRules_On(WRULE_STOPPAGE))     /* (a world's stoppage time, as the host has it) */
                 sw |= NETPLAY_SW_STOPPAGE;
             s_lobby.rules.switches = sw;

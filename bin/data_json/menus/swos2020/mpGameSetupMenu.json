@@ -1226,10 +1226,6 @@
           "right": -1,
           "up": 47,
           "down": 60
-        },
-        {
-          "op": "onselect_fire",
-          "func": "selectLiveCastUrl"
         }
       ]
     },
@@ -1537,10 +1533,6 @@
           "op": "colors",
           "frame_color": 0,
           "background_color": 13
-        },
-        {
-          "op": "onselect_fire",
-          "func": "selectSwitchShortPresses"
         }
       ]
     },
@@ -1584,10 +1576,6 @@
           "op": "colors",
           "frame_color": 0,
           "background_color": 13
-        },
-        {
-          "op": "onselect_fire",
-          "func": "selectSwitchKickoffSync"
         }
       ]
     },
@@ -1631,10 +1619,6 @@
           "op": "colors",
           "frame_color": 0,
           "background_color": 13
-        },
-        {
-          "op": "onselect_fire",
-          "func": "selectSwitchCardsInjuries"
         }
       ]
     }

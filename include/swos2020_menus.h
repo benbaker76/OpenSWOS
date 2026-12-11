@@ -42,7 +42,7 @@
     X(selectUniformMenu, "swos2020/selectUniformMenu", SelectUniformMenu, 39) \
     X(customTacticsWarningMenu, "swos2020/customTacticsWarningMenu", CustomTacticsWarningMenu, 10) \
 
-/* Every handler name the imported menus reference (264), sorted. */
+/* Every handler name the imported menus reference (260), sorted. */
 #define SWOS2020_MENU_CALLBACKS(X) \
     X(LeftBasicColor_Dec_onSelect) \
     X(LeftBasicColor_Inc_onSelect) \
@@ -269,7 +269,6 @@
     X(selectInputChatMsg) \
     X(selectLeagueAndTournament) \
     X(selectLegOpt1) \
-    X(selectLiveCastUrl) \
     X(selectMPSettingExit) \
     X(selectMPSettingStart) \
     X(selectMatchInfo) \
@@ -286,9 +285,6 @@
     X(selectPlayer) \
     X(selectRanked) \
     X(selectRankedModeOption1) \
-    X(selectSwitchCardsInjuries) \
-    X(selectSwitchKickoffSync) \
-    X(selectSwitchShortPresses) \
     X(selectTeamDB1) \
     X(selectTournament) \
     X(selectUniformMenuOnDraw) \
