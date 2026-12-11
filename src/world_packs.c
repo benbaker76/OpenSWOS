@@ -491,6 +491,70 @@ static int32_t       s_indexCount;
 static SDL_Thread   *s_indexThread;
 static int32_t       s_indexDone;
 
+/* The next club of a team file (file: its start, p: file or what the last call gave): its
+ * "checksum" into `sum` ("" without one), and where to go on from; NULL when there are no more.
+ * One pass over the text, counting the braces: mjson finds a club by parsing it whole, and again
+ * for each thing asked of it -- 10 seconds of a browser's start for these 56 MB (2026-12-10).
+ * A club is an object in the file's "teams" array; its checksum a string of its own. */
+static const char *next_team_checksum(const char *p, const char *end, const char *file, char *sum)
+{
+    static const char kTeams[] = "\"teams\"", kSum[] = "\"checksum\"";
+    int32_t depth = 0;
+    sum[0] = '\0';
+    if (p == file) {                    /* into the file's own "teams": [ */
+        for (; p < end; p++) {
+            if (*p == '{' || *p == '[') {
+                depth++;
+            } else if (*p == '}' || *p == ']') {
+                depth--;
+            } else if (*p == '"') {
+                const char *at = p;
+                for (p++; p < end && *p != '"'; p++)
+                    if (*p == '\\')
+                        p++;
+                if (depth != 1 || p - at + 1 != (int32_t)sizeof kTeams - 1 || memcmp(at, kTeams, sizeof kTeams - 1) != 0)
+                    continue;
+                for (p++; p < end && (*p == ' ' || *p == '\n' || *p == '\r' || *p == '\t' || *p == ':'); p++)
+                    ;
+                if (p < end && *p == '[') {
+                    p++;
+                    break;
+                }
+                p--;                    /* (its value, or a value that says "teams") */
+            }
+        }
+        depth = 0;
+    }
+    for (; p < end; p++) {
+        if (*p == '{' || *p == '[') {
+            depth++;
+        } else if (*p == '}' || *p == ']') {
+            if (--depth < 0)
+                return NULL;            /* (the array's end) */
+            if (depth == 0 && *p == '}')
+                return p + 1;
+        } else if (*p == '"') {
+            const char *at = p;
+            for (p++; p < end && *p != '"'; p++)
+                if (*p == '\\')
+                    p++;
+            if (depth != 1 || p - at + 1 != (int32_t)sizeof kSum - 1 || memcmp(at, kSum, sizeof kSum - 1) != 0)
+                continue;
+            const char *v = p + 1;
+            while (v < end && (*v == ' ' || *v == '\n' || *v == '\r' || *v == '\t' || *v == ':'))
+                v++;
+            if (v < end && *v == '"') {
+                int32_t k = 0;
+                for (v++; v < end && *v != '"' && k < TEAM_CHECKSUM_TEXT - 1; v++)
+                    sum[k++] = *v;
+                sum[k] = '\0';
+                p = v;
+            }
+        }
+    }
+    return NULL;
+}
+
 static int index_build(void *unused)
 {
     (void)unused;
@@ -500,31 +564,25 @@ static int index_build(void *unused)
         if (!s_worlds[w].read)
             continue;
         for (int32_t c = 0; c < s_worlds[w].count && c < 256; c++) {
-            char rel[128];
+            char rel[128], sum[TEAM_CHECKSUM_TEXT];
             int len = 0;
             file_path(w, s_worlds[w].c[c].file, rel, sizeof rel);
             char *j = slurp(rel, &len);
-            const char *arr;
-            int alen, i = 0;
-            if (j && mjson_find(j, len, "$.teams", &arr, &alen) == MJSON_TOK_ARRAY) {
-                int koff, klen, voff, vlen, vt, off = 0;
-                while ((off = mjson_next(arr, alen, off, &koff, &klen, &voff, &vlen, &vt)) != 0) {
-                    if (vt != MJSON_TOK_OBJECT)
-                        continue;
-                    if (n == cap) {
-                        WpIndexEntry *g = (WpIndexEntry *)realloc(ix, sizeof *ix * (size_t)(cap *= 2));
-                        if (!g)
-                            break;
-                        ix = g;
-                    }
-                    ix[n].sum[0] = '\0';
-                    mjson_get_string(arr + voff, vlen, "$.checksum", ix[n].sum, (int)sizeof ix[n].sum);
-                    ix[n].world = (uint8_t)w;
-                    ix[n].country = (uint8_t)c;
-                    ix[n].ordinal = (uint8_t)i++;
-                    if (ix[n].sum[0])
-                        n++;
+            int32_t i = 0;
+            const char *p = j, *end = j ? j + len : NULL;
+            while (p && (p = next_team_checksum(p, end, j, sum)) != NULL) {
+                if (n == cap) {
+                    WpIndexEntry *g = (WpIndexEntry *)realloc(ix, sizeof *ix * (size_t)(cap *= 2));
+                    if (!g)
+                        break;
+                    ix = g;
                 }
+                memcpy(ix[n].sum, sum, sizeof sum);
+                ix[n].world = (uint8_t)w;
+                ix[n].country = (uint8_t)c;
+                ix[n].ordinal = (uint8_t)i++;
+                if (sum[0])
+                    n++;
             }
             free(j);
         }
@@ -546,10 +604,8 @@ void WorldPacks_IndexStart(void)
         read_world(w);
     }
     s_indexThread = SDL_CreateThread(index_build, "world-packs index", NULL);
-    if (!s_indexThread) {           /* (no threads: made at the first ask) */
-        index_build(NULL);
-        s_indexDone = 1;
-    }
+    /* (no threads -- the browser: made at the first ask, index_ready. Made here it held the start
+     *  up on a black page, ten seconds and more: 2026-12-10) */
 }
 
 static void index_ready(void)
@@ -560,8 +616,13 @@ static void index_ready(void)
         SDL_WaitThread(s_indexThread, NULL);
         s_indexThread = NULL;
         s_indexDone = 1;
-        fprintf(stderr, "[world-packs] the other worlds' clubs by checksum: %d\n", (int)s_indexCount);
+    } else if (!s_indexDone && WorldPacks_WorldCount() > 0) {
+        index_build(NULL);
+        s_indexDone = 1;
+    } else {
+        return;
     }
+    fprintf(stderr, "[world-packs] the other worlds' clubs by checksum: %d\n", (int)s_indexCount);
 }
 
 int32_t WorldPacks_FindTeam(const char *checksum, int32_t *number, int32_t *ordinal)
