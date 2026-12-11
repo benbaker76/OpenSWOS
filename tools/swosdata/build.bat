@@ -28,6 +28,11 @@ if /i "%~1"=="clean" (
   goto :eof
 )
 
+rem The static Slint needs patches\slint-1.17.1-windows-1511.patch: Slint 1.17 imports
+rem SystemParametersInfoForDpi (Windows 10 1607+), and Windows refuses to start the .exe
+rem before that ("entry point not found", a tester on 1511); patched, it is looked up at run
+rem time. How to build it: docs\SLINT_STATIC.md.
+rem
 rem Static gets its own tree: Slint_DIR is cached, so a new SLINT_ROOT in a
 rem configured tree would be ignored in silence.
 if /i "%~1"=="static" (
@@ -35,8 +40,8 @@ if /i "%~1"=="static" (
   if "%SLINT_STATIC_ROOT%"=="" set SLINT_STATIC_ROOT=D:\Projects\GitHub\slint\install\windows-x64-static
   if not exist "!SLINT_STATIC_ROOT!\lib\slint_cpp.lib" (
     echo No static Slint at !SLINT_STATIC_ROOT!.
-    echo Build one from a Slint 1.17.1 checkout with BUILD_SHARED_LIBS=OFF ^(see
-    echo StorageAgent's docs\SLINT_STATIC.md^), or set SLINT_STATIC_ROOT.
+    echo Build one from a Slint 1.17.1 checkout, patched: docs\SLINT_STATIC.md.
+    echo Or set SLINT_STATIC_ROOT to where yours is.
     exit /b 1
   )
   set SLINT_ROOT=!SLINT_STATIC_ROOT!
@@ -74,6 +79,13 @@ cmake -S . -B %BUILD_DIR% -A %CMAKE_ARCH% %ARGS%
 if errorlevel 1 exit /b 1
 cmake --build %BUILD_DIR% --config Release --parallel
 if errorlevel 1 exit /b 1
+rem The static build ships to players: refuse an .exe that would not start on Windows 10 before 1607.
+if /i "%BUILD_DIR%"=="build_win_static" (
+  for %%E in (%BUILD_DIR%\bin\Release\*.exe) do (
+    call "%~dp0..\..\scripts\check_slint_imports.bat" "%%~fE"
+    if errorlevel 1 exit /b 1
+  )
+)
 
 echo.
 echo Built:

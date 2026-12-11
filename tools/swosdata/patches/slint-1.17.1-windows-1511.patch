@@ -1,0 +1,65 @@
+--- a/internal/backends/winit/lib.rs
++++ b/internal/backends/winit/lib.rs
+@@ -731,24 +731,51 @@
+         }
+         #[cfg(target_os = "windows")]
+         if let Some(ctx) = _ctx.upgrade() {
+-            use windows::Win32::UI::HiDpi::SystemParametersInfoForDpi;
++            use core::ffi::{c_char, c_void};
+             use windows::Win32::UI::WindowsAndMessaging::{
+                 NONCLIENTMETRICSW, SPI_GETNONCLIENTMETRICS,
+             };
++
++            #[link(name = "kernel32")]
++            unsafe extern "system" {
++                fn GetModuleHandleW(name: *const u16) -> *mut c_void;
++                fn GetProcAddress(module: *mut c_void, name: *const c_char) -> *mut c_void;
++            }
++
++            type SystemParametersInfoForDpiFn =
++                unsafe extern "system" fn(u32, u32, *mut c_void, u32, u32) -> i32;
++
++            // SystemParametersInfoForDpi is available starting with Windows 10 version 1607.
++            // Look it up dynamically so older systems don't fail to load because of a strong
++            // import. On older systems it is missing, so the platform's default font size is
++            // not set and Slint's own default is kept.
++            let user32: Vec<u16> = "user32.dll\0".encode_utf16().collect();
++            let symbol = unsafe {
++                let module = GetModuleHandleW(user32.as_ptr());
++                if module.is_null() {
++                    core::ptr::null_mut()
++                } else {
++                    GetProcAddress(module, c"SystemParametersInfoForDpi".as_ptr())
++                }
++            };
+             let mut metrics = NONCLIENTMETRICSW {
+                 cbSize: core::mem::size_of::<NONCLIENTMETRICSW>() as u32,
+                 ..NONCLIENTMETRICSW::default()
+             };
+-            let ok = unsafe {
+-                SystemParametersInfoForDpi(
+-                    SPI_GETNONCLIENTMETRICS.0,
+-                    metrics.cbSize,
+-                    Some(&mut metrics as *mut _ as *mut core::ffi::c_void),
+-                    0,
+-                    96,
+-                )
+-            }
+-            .is_ok();
++            let ok = !symbol.is_null() && {
++                let function: SystemParametersInfoForDpiFn =
++                    unsafe { core::mem::transmute(symbol) };
++                let result = unsafe {
++                    function(
++                        SPI_GETNONCLIENTMETRICS.0,
++                        metrics.cbSize,
++                        &mut metrics as *mut _ as *mut c_void,
++                        0,
++                        96,
++                    )
++                };
++                result != 0
++            };
+             // `lfMessageFont.lfHeight` is in pixels at 96 DPI = Slint logical pixels;
+             // negative means em height, positive means cell height — magnitude is fine here.
+             let height = metrics.lfMessageFont.lfHeight.unsigned_abs();
