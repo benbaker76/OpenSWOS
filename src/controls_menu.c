@@ -180,7 +180,8 @@ static void choose(int32_t which)
         sc = (SDL_Scancode)InputSDL_CapturedKey();
         if (sc != SDL_SCANCODE_UNKNOWN)
             break;
-        if (_shortFire != 0) {          /* a pad's fire: nothing chosen */
+        extern uint16_t _quitToDos;     /* (the window closed: no more waiting) */
+        if (_shortFire != 0 || _quitToDos) {    /* a pad's fire: nothing chosen */
             sc = SDL_SCANCODE_ESCAPE;
             break;
         }

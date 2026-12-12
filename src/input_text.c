@@ -414,6 +414,12 @@ static uint16_t inputTextBody(uint16_t maxLenPlus1, uint8_t *entryRaw)
 #ifdef SWOS_SDL_BUILD
         if (key >= 0x20 && key < 0x7E)
             key = 0;                    /* (the game's own keys give the capitals: typed above) */
+        {   /* The window closed with the field open: it is cancelled, so the menus can end (the
+             * window went and the game ran on behind it, for good). */
+            extern uint16_t _quitToDos;
+            if (_quitToDos)
+                key = 27;
+        }
 #endif
 
         if (key == 0) {
