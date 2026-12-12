@@ -489,7 +489,7 @@ int Video_ResolutionChanged(const PlatformInitOptions *o, int dw, int dh)
 }
 
 /* --mods=a,b: the mods for this run, over SWOS.ini (include/mods.h); never saved. */
-static char s_modsArg[256];          /* --mods=, for this run only */
+static char s_modsArg[MODS_LIST_MAX];          /* --mods=, for this run only */
 static int  s_modsArgSet;
 
 static int32_t s_rigRun;      /* --replay-test, --srp-resim, --career-golden (Mods_SetRig) */

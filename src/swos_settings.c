@@ -528,7 +528,8 @@ static char                s_baselinePath[1024];   /* (it is that file's: a save
  * settings_build's order): the baseline from then on. Compared with the values at the start
  * instead, a setting changed and changed back (AUTO -> 32:9 -> AUTO, AMIGA -> .. MOON -> AMIGA)
  * counted as untouched and the file kept the last value saved in between (2026-11-25). */
-static char                s_savedVal[192][300];   /* (SETTINGS_MAX, below) */
+#define SETTINGS_VALUE_MAX MODS_LIST_MAX   /* (a value as long as [mods] enabled may be) */
+static char                s_savedVal[192][SETTINGS_VALUE_MAX];   /* (SETTINGS_MAX, below) */
 static int                 s_haveSaved;
 
 void Settings_Load(PlatformInitOptions *opts, const char *path)
@@ -1266,7 +1267,7 @@ void Settings_Save(const PlatformInitOptions *opts, const char *path)
      * settings_build's static buffers (the volumes, menu_opacity, the chat's), and
      * the second build wrote the baseline's into them -- the change then read as none and was
      * never saved (AUDIO OPTIONS' volumes, Playa 2026-11-26). */
-    static char curVal[SETTINGS_MAX][300];
+    static char curVal[SETTINGS_MAX][SETTINGS_VALUE_MAX];
     for (int k = 0; k < n; k++) {
         snprintf(curVal[k], sizeof curVal[k], "%s", items[k].value ? items[k].value : "");
         items[k].value = curVal[k];
@@ -1333,7 +1334,7 @@ void Settings_Save(const PlatformInitOptions *opts, const char *path)
                 if (eqi(cur_sec, items[k].section) && eqi(key, items[k].key)) {
                     if (seen[k]) { dirty = 1; break; }  /* duplicate known key -> clean it */
                     seen[k] = 1;
-                    char fileval[300];
+                    char fileval[SETTINGS_VALUE_MAX];
                     copy_value(eq + 1, fileval, sizeof fileval);
                     if (!keep[k] && strcmp(fileval, items[k].value) != 0) dirty = 1;
                     break;
@@ -1346,7 +1347,7 @@ void Settings_Save(const PlatformInitOptions *opts, const char *path)
         Settings_FreeLines(lines, n_lines);
         return;
     }
-    char (*finalVal)[300] = (char (*)[300])calloc((size_t)SETTINGS_MAX, 300);  /* (each key's, as written) */
+    char (*finalVal)[SETTINGS_VALUE_MAX] = (char (*)[SETTINGS_VALUE_MAX])calloc((size_t)SETTINGS_MAX, SETTINGS_VALUE_MAX);  /* (each key's, as written) */
 
     /* Pass 2: rewrite, updating changed values and preserving everything else. */
     memset(seen, 0, sizeof seen);
@@ -1396,10 +1397,10 @@ void Settings_Save(const PlatformInitOptions *opts, const char *path)
         if (seen[idx]) continue;    /* duplicate of a known key already written -> drop it */
 
         seen[idx] = 1;
-        char fileval[300];
+        char fileval[SETTINGS_VALUE_MAX];
         copy_value(eq + 1, fileval, sizeof fileval);
         if (finalVal)
-            snprintf(finalVal[idx], 300, "%s", keep[idx] ? fileval : items[idx].value);
+            snprintf(finalVal[idx], SETTINGS_VALUE_MAX, "%s", keep[idx] ? fileval : items[idx].value);
         if (keep[idx] || strcmp(fileval, items[idx].value) == 0) {
             fputs(ln, out);                                /* unchanged (or not ours) -> verbatim */
         } else {

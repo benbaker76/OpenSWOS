@@ -67,6 +67,8 @@ typedef enum {
 
 enum { VIEW_STYLE_AUTO = 0, VIEW_STYLE_AMIGA = 1, VIEW_STYLE_DOS = 2 };
 
+#include "mods.h"   /* (MODS_LIST_MAX) */
+
 typedef struct {
     int                    win_scale;        /* 1, 2, 3, 4 */
     PlatformFullscreenMode fullscreen;       /* none / desktop / exclusive */
@@ -192,8 +194,8 @@ typedef struct {
                                               * friendly (src/quick_access.c), 0 off (default) */
     char                   world[8];         /* [general] world: the football world (include/world.h), "" = 9697 */
     int                    original_main_menu; /* [general] original_main_menu: 96/97's main menu, 96/97 the world */
-    char                   mods[256];        /* [mods] enabled: the mods to play with (include/mods.h), "" = none */
-    char                   mods_disabled[256];   /* [mods] disabled: canonical mods turned off, "" = none */
+    char                   mods[MODS_LIST_MAX];          /* [mods] enabled: the mods to play with (include/mods.h), "" = none */
+    char                   mods_disabled[MODS_LIST_MAX]; /* [mods] disabled: canonical mods turned off, "" = none */
     uint32_t               tweaks;           /* [tweaks]: TWEAK_* bits switched on (include/tweaks.h), 0 = none */
     /* [options]: the game's OPTIONS screen (game length, pitch type, auto replays, all player teams
      * equal, auto save highlights, menu music), kept between runs -- the original kept them only in

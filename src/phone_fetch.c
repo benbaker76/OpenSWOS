@@ -8,6 +8,7 @@
  * a setup on the same network.
  */
 #include "phone_fetch.h"
+#include "mods.h"          /* (MODS_LIST_MAX) */
 
 #if defined(SWOS_SDL_BUILD) && !defined(SWOS_WASM_BUILD) && !defined(SWOS_SWITCH_BUILD)
 
@@ -416,7 +417,7 @@ static int take_options(const char *sent, const char *iniPath)
     /* The mods that are on, on the computer (docs/MODS.md): [mods] as the setup sent it. */
     static const char *const kModKeys[] = { "enabled", "disabled" };
     for (int i = 0; i < 2; i++) {
-        char v[256];
+        char v[MODS_LIST_MAX];
         if (ini_value(sent, "mods", kModKeys[i], v, sizeof v)) {
             text = ini_set(text, "mods", kModKeys[i], v);
             fprintf(stderr, "[phone copy] SWOS.ini: [mods] %s=%s\n", kModKeys[i], v);

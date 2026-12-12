@@ -24,6 +24,10 @@
 
 #define MODS_MAX     48     /* (16 until 2026-11-07: a fork with more lost the rest, unsaid) */
 #define MODS_ID_MAX  32
+/* [mods] enabled / disabled, SWOS.ini's longest values: room for a long list -- the DLC Manager
+ * appends each DLC turned on, and at 256 characters the last ones (a commentary, put on last) were
+ * cut off and the cut name saved back into SWOS.ini (2026-12-12). */
+#define MODS_LIST_MAX 2048
 
 /* Two kinds (docs/MODS.md §14). CANONICAL mods are part of OpenSWOS: in the game's own
  * MODS_CANONICAL_DIR (bin/mods/, git-tracked, in every drop), on when their manifest says
