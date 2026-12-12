@@ -8,18 +8,14 @@
   <style>
     html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
     body { display: flex; align-items: center; justify-content: center; }
-    /* Native SWOS render is 336x272 (the canvas internal size). Display it crisp
-       — nearest-neighbour, no smoothing — at native aspect, scaled to fit the
-       viewport height. This is what "native Amiga resolution" means on the web:
-       the game renders 336x272 and the browser only does an integer-ish pixel
-       upscale, never a blurry stretch. */
+    /* The canvas covers the page, and the game draws into it at that size in the screen's own
+       pixels (src/platform_sdl.c web_fit_canvas): it scales the 336x272 picture itself, as
+       [video] scaling says -- smooth (even, a little soft) or sharp (whole multiples, a
+       border) -- and puts the black bars around it. The browser never stretches it: until
+       2026-12-12 it did, nearest-neighbour by an odd factor, rows of pixels unequal. */
     #canvas {
-      image-rendering: pixelated;
-      image-rendering: crisp-edges;
+      width: 100vw;
       height: 100vh;
-      width: auto;
-      max-width: 100vw;
-      object-fit: contain;
       background: #000;
       display: block;
       outline: none;

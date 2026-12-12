@@ -809,9 +809,10 @@ int main(int argc, char **argv)
     snprintf(opts.currency, sizeof opts.currency, "%s", "pound");
 
 #ifdef SWOS_WASM_BUILD
-    /* Web defaults (SWOS.ini still overrides these): native render scale — the
-     * canvas CSS upscales to the viewport, so a high SDL win_scale just wastes
-     * GPU — and vsync off (we pace via emscripten_sleep, not SDL vsync). */
+    /* Web defaults (SWOS.ini still overrides these): window scale 1 -- the canvas
+     * draws at the size the page shows it (platform_sdl.c web_fit_canvas), so a
+     * window scale means nothing there -- and vsync off (we pace via
+     * emscripten_sleep, not SDL vsync). */
     opts.win_scale = 1;
     opts.vsync     = 0;
 #endif
