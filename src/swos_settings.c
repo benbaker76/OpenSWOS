@@ -791,9 +791,9 @@ static int settings_build(const PlatformInitOptions *opts, IniEntry *items, char
         snprintf(vols[3], sizeof vols[3], "%d", opts->vol_effects);
         SETTING(n) = (IniEntry){ "audio", "music_volume",
             "; music_volume, chants_volume, commentary_volume, effects_volume: 0..100 (SWOS 2020's\n"
-            "; AUDIO OPTIONS) -- the menus' music, the crowd chants, the commentary, the ball and\n"
-            "; the whistle (with the Amiga's sounds, its crowd too). In a match Shift+1 / Shift+2\n"
-            "; turn the chants down / up, Shift+3 / 4 the commentary, Shift+5 / 6 the effects.", vols[0] };
+            "; AUDIO OPTIONS) -- the menus' music, the crowd (its noise, cheers and chants), the\n"
+            "; commentary, the ball and the whistle. In a match Shift+1 / Shift+2\n"
+            "; turn the crowd down / up, Shift+3 / 4 the commentary, Shift+5 / 6 the effects.", vols[0] };
         SETTING(n) = (IniEntry){ "audio", "chants_volume", NULL, vols[1] };
         SETTING(n) = (IniEntry){ "audio", "commentary_volume", NULL, vols[2] };
         SETTING(n) = (IniEntry){ "audio", "effects_volume", NULL, vols[3] };

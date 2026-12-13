@@ -24,6 +24,7 @@
 #include "sfx_debug.h"
 #include "dos_music.h"
 #include "music_stream.h"
+#include "audio_sfx_filter.h"     /* AUDIO_SFX_PRESET, AUDIO_SFX_WAVE */
 
 #include <SDL.h>
 #include <stdio.h>
@@ -101,10 +102,24 @@ typedef struct {
 static PcmVoice s_pcm[PCM_VOICES];
 static int      s_pcm_master = 64;   /* 0..64: the match's fades */
 /* The player's volumes ([audio] music_volume ... effects_volume; SWOS 2020's AUDIO OPTIONS), 0..256:
- * the music (the Amiga's songs, the PC menu music and title song), the crowd chants, the
- * commentary and the ball and whistle (the effects). The Amiga's match sounds: its chant channel
- * (2) the chants', the rest -- the crowd with the effects -- the effects'. */
+ * the music (the Amiga's songs, the PC menu music and title song), the crowd, the commentary and
+ * the ball and whistle (the effects). The crowd is all of it, as in SWOS 2020 (its sfx.cpp): the
+ * noise in the background, the cheers and the sighs with the chants. Until 2026-12-13 only the
+ * chants: the rest went with the effects and stayed loud at 0% (SWOS United 759f8367). */
 static int      s_vol_music = 256, s_vol_chants = 256, s_vol_comment = 256, s_vol_fx = 256;
+static uint8_t  s_crowdCh[RJP1_NUM_CHANNELS] = { 0, 0, 1, 0 };   /* what an Amiga channel plays is the crowd's (2: the chants') */
+
+/* The Amiga's sounds that are its crowd's: the presets the game leaves out of a training game, and
+ * the waves -- the background, the cheers, the sighs, the chants. */
+static int audio_is_crowd(uint8_t kind, uint16_t id)
+{
+    if (kind == AUDIO_SFX_PRESET)
+        return id == 1 || id == 3 || id == 4 || id == 6 || id == 7;
+    if (kind == AUDIO_SFX_WAVE)
+        return id == 0x01 || id == 0x02 || id == 0x05 || id == 0x06 || id == 0x08 || id == 0x09 ||
+               id == 0x0F || id == 0x12 || id == 0x14 || id == 0x37 || id == 0x38 || id == 0x3A || id == 0x3E;
+    return 0;
+}
 static int      s_player_song;       /* the shared player holds a song (else the match's sounds) */
 /* A cutscene's sound (src/mod_api.c ModApi_Cutscene*, the PC cutscenes mod): while s_cut_solo is
  * set, nothing else is mixed -- the songs, the effects and the PC music are held where they are
@@ -383,7 +398,8 @@ void AudioSDL_Tick(void)
                 continue;
             /* PCM_HEADROOM/256: the PC game's crowd, a chant, a line of commentary and
              * an effect or two sound together, each recorded near full scale. */
-            const int kind = vi == 1 ? s_vol_chants : vi == 2 ? s_vol_comment : vi >= 4 ? s_vol_fx : 256;
+            /* (dos_sound.c's voices: 0 the crowd's noise, 1 a chant, 2 the commentary, 3 a cheer or a sigh) */
+            const int kind = vi == 2 ? s_vol_comment : vi >= 4 ? s_vol_fx : s_vol_chants;
             const int gain = pv->volume * s_pcm_master * s_master_volume * PCM_HEADROOM / 256 * kind / 256;
             for (int i = 0; i < frames; i++) {
                 uint32_t at = (uint32_t)(pv->pos >> 16);
@@ -477,14 +493,23 @@ static int audio_pump_thread(void *unused)
  * menuInsBank etc.). The player references them by pointer — don't
  * free or move them while a song is active. */
 /* The players' channels at the volumes chosen: a song all at the music's; the match's sounds the
- * chant channel at the chants', the others at the effects'. With s_mtx held. */
+ * crowd's at the crowd's, the others at the effects'. With s_mtx held. */
 static void apply_player_gains_locked(void)
 {
     for (int c = 0; c < RJP1_NUM_CHANNELS; c++) {
-        s_player.channel_gain[c] = s_player_song ? s_vol_music : c == 2 ? s_vol_chants : s_vol_fx;
-        s_sfx_player.channel_gain[c] = c == 2 ? s_vol_chants : s_vol_fx;
+        s_player.channel_gain[c] = s_player_song ? s_vol_music : s_crowdCh[c] ? s_vol_chants : s_vol_fx;
+        s_sfx_player.channel_gain[c] = s_crowdCh[c] ? s_vol_chants : s_vol_fx;
     }
     s_player.channel_gain_set = s_sfx_player.channel_gain_set = 1;     /* (0 now silence) */
+}
+
+/* A sound starts on these channels (a bit each): the crowd's, or another. With s_mtx held. */
+static void channels_crowd_locked(unsigned channels, int crowd)
+{
+    for (int c = 0; c < RJP1_NUM_CHANNELS; c++)
+        if (channels & (1u << c))
+            s_crowdCh[c] = crowd != 0;
+    apply_player_gains_locked();
 }
 
 /* The player's volumes, each 0..100 (SWOS.ini [audio] *_volume). */
@@ -954,8 +979,10 @@ void AudioSDL_TriggerSfxByWaveId(int channel, int wave_id)
     if (_gArcadeSfxSuppressed) return;
     SWOS_SFX_LOG_TRIGGER_WAVE(channel, wave_id);
     SDL_LockMutex(s_mtx);
-    if (sfx_act())
+    if (sfx_act()) {
+        channels_crowd_locked(1u << (channel & 3), audio_is_crowd(AUDIO_SFX_WAVE, (uint16_t)wave_id));
         RJP1_StartSequenceByWaveId(sfx_tgt(), channel, wave_id);
+    }
     SDL_UnlockMutex(s_mtx);
 }
 
@@ -996,6 +1023,8 @@ void AudioSDL_TriggerSfxPreset(int preset_id)
         SWOS_SFX_LOG_TRIGGER_PRESET(preset_id,
                                     note_ids[0], note_ids[1],
                                     note_ids[2], note_ids[3]);
+        channels_crowd_locked((note_ids[0] ? 1u : 0) | (note_ids[1] ? 2u : 0) | (note_ids[2] ? 4u : 0) | (note_ids[3] ? 8u : 0),
+                              audio_is_crowd(AUDIO_SFX_PRESET, (uint16_t)preset_id));
         for (int ch = 0; ch < 4; ++ch) {
             if (note_ids[ch] != 0)
                 RJP1_StartSequenceByNoteId(p, ch, note_ids[ch]);
