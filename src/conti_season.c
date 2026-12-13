@@ -303,6 +303,15 @@ static uint8_t *make_main(int32_t c, u8 now)
                  "last %d)\n", (int)c, (int)begin, (int)end, (int)now, (int)(now + 1), (int)(now + 3), (int)lastWeek);
         begin = (u8)(now + 1);
         end = (u8)(now + 3);
+    } else if (now && begin <= now) {
+        /* Only its first week gone (a one-round cup's window, weeks 72-80, built at week 74): its first
+         * entry would go in before the calendar's position, which then stands on a day already played --
+         * the match's result is written over the next entry, a league day, and the season never ends. */
+        SWOS_DBG("[conti] cup %d's main round (weeks %d-%d) built at week %d: from week %d\n", (int)c, (int)begin,
+                 (int)end, (int)now, (int)(now + 1));
+        begin = (u8)(now + 1);
+        if (R[0] == K_KO && end < begin + 2 && begin + 2 <= cal_last())
+            end = (u8)(begin + 2);
     }
     s_rank = cups[c].rank;
     if (R[0] == K_GROUPS) {

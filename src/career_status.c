@@ -4227,10 +4227,20 @@ skipStats: ;
                 flags ^= 1;
         }
 
-        slot->matchFlags    = (uint8_t)flags;
-        slot->packedGoals   = packedGoals;
-        slot->aggregate     = aggregate;
-        slot->penaltyScore  = penalty;
+        extern uint16_t _teamSelectionKeyCacheIndex;
+        /* (a match more than the entry has rows for would be written over the next entry: its week,
+         * its matches left -- a career that can then not go on) */
+        if ((uint8_t *)(slot + 1) <= (uint8_t *)base_entry + base_entry->entryStride) {
+            slot->matchFlags    = (uint8_t)flags;
+            slot->packedGoals   = packedGoals;
+            slot->aggregate     = aggregate;
+            slot->penaltyScore  = penalty;
+        } else {
+            SWOS_DBG("[keycache] %04X v %04X: no row left in the calendar's entry %u (slot %u, week %u) -- its "
+                     "result is not kept there\n", (unsigned)t1num, (unsigned)t2num,
+                     (unsigned)_teamSelectionKeyCacheIndex, (unsigned)base_entry->compSlot,
+                     (unsigned)base_entry->sortKey);
+        }
     }
 
     /* Set career slot processing variable */
