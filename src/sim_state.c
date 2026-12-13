@@ -712,7 +712,13 @@ SIM_FRAME_ARRAYS(X)
 
 /* A pointer's identity word: its object's position in the kind's list and the element
  * it points at, plus one -- so 0 stays the null pointer and all-ones the -1 sentinel
- * (the "no animation table" every sprite but the players holds). */
+ * (the "no animation table" every sprite but the players holds).
+ *
+ * The element has 16 bits, the object's position those above. The highlight ring is one
+ * object, 81000 bytes since NETPLAY_COMPAT 28, so its offset takes the whole word: the
+ * same words as before up to 65535. Until 2026-12-13 a pointer further in, its end
+ * (_nextGoalPtr) always among them, had no identity: an online match's kick-off state was
+ * refused and its recording could not be played again. */
 #define IDENTITY_NULL             0u
 #define IDENTITY_SENTINEL         0xFFFFFFFFu
 #define IDENTITY_UNKNOWN          0xFFFFFFFEu   /* no identity: written, never loaded */
@@ -811,7 +817,8 @@ static int identify(uint32_t kind, uintptr_t p, uint32_t *word)
             off = p - base;
             if (pastEnd ? off != list[i].size : off >= list[i].size)
                 continue;
-            if (off % list[i].element != 0 || off / list[i].element > 0xFFFF)
+            if (off % list[i].element != 0 ||
+                (off / list[i].element > 0xFFFF && kind != SIM_PTR_GOAL_RING))
                 continue;
             *word = ((i << 16) | (uint32_t)(off / list[i].element)) + 1;
             return 1;
@@ -833,6 +840,10 @@ static int resolve(uint32_t kind, uint32_t word, uintptr_t *p)
         return 0;
     index = (word - 1) >> 16;
     element = (word - 1) & 0xFFFF;
+    if (kind == SIM_PTR_GOAL_RING) {        /* (one object: all of the word is its offset) */
+        index = 0;
+        element = word - 1;
+    }
     n = objects_of(kind, buf, &list);
     if (index >= n)
         return 0;
