@@ -6,7 +6,7 @@
  * We host a ported-to-C RJP1 player (src/rjp1.c) and drive it from
  * the main game-loop tick via SDL_QueueAudio.
  *
- * Output format: signed 8-bit stereo at the device's negotiated rate
+ * Output format: signed 16-bit stereo at the device's negotiated rate
  * (usually 44.1 kHz, sometimes 48 kHz on WSL2 / Windows). RJP1_MixSamples
  * accepts the rate per call so resampling stays correct regardless.
  *
@@ -115,9 +115,9 @@ static PcmVoice s_cut;
 
 /* Queue-mode mix scratch. Sized for one game tick (50 Hz) of stereo S8
  * at the highest plausible negotiated rate (48 kHz) plus a little slack. */
-static int8_t            s_mix_buf[48000 * 2 / 50 + 128];
+static int32_t           s_mix_buf[48000 * 2 / 50 + 128];
 /* Same scratch for the SFX player, summed with s_mix_buf at the 16-bit stage. */
-static int8_t            s_sfx_mix_buf[48000 * 2 / 50 + 128];
+static int32_t           s_sfx_mix_buf[48000 * 2 / 50 + 128];
 /* 16-bit output buffer: the 8-bit mix is up-converted here with the master volume
  * applied losslessly (see want.format). One int16 per int8 mix sample. */
 static int16_t           s_out_buf[48000 * 2 / 50 + 128];
@@ -268,8 +268,8 @@ void AudioSDL_Tick(void)
     if (!s_audio_dev) return;
 
     const int freq = s_audio_spec.freq ? s_audio_spec.freq : AUDIO_SAMPLE_RATE;
-    const int samples_per_tick = (freq * 2) / 50;        /* int8 mix samples (stereo) per 50 Hz tick */
-    if (samples_per_tick > (int)sizeof(s_mix_buf)) return;   /* safety */
+    const int samples_per_tick = (freq * 2) / 50;        /* mix samples (stereo) per 50 Hz tick */
+    if (samples_per_tick > (int)(sizeof s_mix_buf / sizeof s_mix_buf[0])) return;   /* safety */
     const Uint32 out_bytes = (Uint32)samples_per_tick * 2;   /* S16 device bytes to queue */
 
     /* Queue sizes are device (S16) bytes = 4 per stereo frame. */
@@ -318,7 +318,7 @@ void AudioSDL_Tick(void)
     }
 
     if (s_player_active) {
-        SDL_memset(s_mix_buf, 0, (size_t)samples_per_tick);
+        SDL_memset(s_mix_buf, 0, (size_t)samples_per_tick * sizeof s_mix_buf[0]);
         RJP1_HandleTick(&s_player);
         if (s_loop_song && RJP1_IsFinished(&s_player)) {
             RJP1_StartSong(&s_player, s_loop_subsong);  /* loop: restart the song... */
@@ -334,44 +334,40 @@ void AudioSDL_Tick(void)
          * ~3 dB and halved hard-panned content like the HERO vocal. */
         if (s_audio_mono) {
             for (int i = 0; i + 1 < samples_per_tick; i += 2) {
-                int m = ((int)s_mix_buf[i] + (int)s_mix_buf[i + 1]) * 181 / 256;
-                if (m < -128) m = -128; else if (m > 127) m = 127;
-                s_mix_buf[i]     = (int8_t)m;
-                s_mix_buf[i + 1] = (int8_t)m;
+                const int32_t m = (s_mix_buf[i] + s_mix_buf[i + 1]) * 181 / 256;
+                s_mix_buf[i]     = m;
+                s_mix_buf[i + 1] = m;
             }
         }
     } else {
-        SDL_memset(s_mix_buf, 0, (size_t)samples_per_tick);   /* silence */
+        SDL_memset(s_mix_buf, 0, (size_t)samples_per_tick * sizeof s_mix_buf[0]);   /* silence */
     }
 
     /* SFX player — only ticks when music+sfx mixing routed SFX to its own player
      * (s_sfx_active). Idle otherwise, so the normal game (SFX in s_player) is
      * unchanged. No loop handling: the SFX bank is trigger-driven. */
     if (s_sfx_active) {
-        SDL_memset(s_sfx_mix_buf, 0, (size_t)samples_per_tick);
+        SDL_memset(s_sfx_mix_buf, 0, (size_t)samples_per_tick * sizeof s_sfx_mix_buf[0]);
         RJP1_HandleTick(&s_sfx_player);
         RJP1_MixSamples(&s_sfx_player, freq, s_sfx_mix_buf, samples_per_tick);
         if (s_audio_mono) {
             for (int i = 0; i + 1 < samples_per_tick; i += 2) {
-                int m = ((int)s_sfx_mix_buf[i] + (int)s_sfx_mix_buf[i + 1]) * 181 / 256;
-                if (m < -128) m = -128; else if (m > 127) m = 127;
-                s_sfx_mix_buf[i]     = (int8_t)m;
-                s_sfx_mix_buf[i + 1] = (int8_t)m;
+                const int32_t m = (s_sfx_mix_buf[i] + s_sfx_mix_buf[i + 1]) * 181 / 256;
+                s_sfx_mix_buf[i]     = m;
+                s_sfx_mix_buf[i + 1] = m;
             }
         }
     } else {
-        SDL_memset(s_sfx_mix_buf, 0, (size_t)samples_per_tick);
+        SDL_memset(s_sfx_mix_buf, 0, (size_t)samples_per_tick * sizeof s_sfx_mix_buf[0]);
     }
 
-    /* Up-convert the 8-bit mix to 16-bit, applying the master volume (0..64)
-     * losslessly in the wider domain — a quiet level no longer collapses the
-     * 8-bit range, so there's no quantisation grain (the Amiga applied volume in
-     * analog after the DAC). At full (0x40) this is simply *256. The music and SFX
-     * players sum here (each ±127); on loud overlaps the clamp catches the peak. */
+    /* The music's and the effects' mix under the master volume (0..64), to 16-bit: both are on
+     * its scale already (rjp1.c), so a quiet level keeps its detail. On loud overlaps the clamp
+     * catches the peak. */
     {
         const int mv = s_master_volume;
         for (int i = 0; i < samples_per_tick; ++i) {
-            int v = ((int)s_mix_buf[i] + (int)s_sfx_mix_buf[i]) * 256 * mv / 64;
+            int v = (s_mix_buf[i] + s_sfx_mix_buf[i]) * mv / 64;
             if (v < -32768) v = -32768; else if (v > 32767) v = 32767;
             s_out_buf[i] = (int16_t)v;
         }

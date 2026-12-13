@@ -21,7 +21,7 @@
  *       buf += n; bytes_left -= n; samples_left -= n;
  *   }
  *
- * Output is signed 8-bit stereo at any host sample rate.
+ * Output is stereo on 16-bit's scale, in int32_t, at any host sample rate.
  */
 #ifndef RJP1_H
 #define RJP1_H
@@ -140,10 +140,10 @@ void RJP1_HandleTick(RJP1_Player *p);
  * internal loop-back and otherwise falls silent when it finishes). */
 int RJP1_IsFinished(const RJP1_Player *p);
 
-/* Mix `len` bytes (== `len/2` stereo frames) of signed-8-bit-stereo
- * samples into `buf`. Caller is expected to have memset(buf, 0, ...)
- * first; this function does the per-channel mix-and-clip. */
-void RJP1_MixSamples(RJP1_Player *p, int sample_rate, int8_t *buf, int len);
+/* Mix `len` values (== `len/2` stereo frames) into `buf`, added to what is there (the caller has
+ * cleared it): an 8-bit step of the Amiga's is 256, so one channel's full scale is 16-bit's, and
+ * nothing is clipped here -- two channels share a side. */
+void RJP1_MixSamples(RJP1_Player *p, int sample_rate, int32_t *buf, int len);
 
 /* Start a sequence on `channel` by note id — equivalent to the
  * Amiga `AudioChannelNoteOnOff(channel, noteId)`. Does the

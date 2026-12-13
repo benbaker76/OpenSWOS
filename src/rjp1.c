@@ -8,8 +8,8 @@
  * Faithful translation: same field names, same control flow. The Amiga
  * Paula `(uint16 *)0xDFF096 = ...` register pokes from the original
  * are commented out in the C++ source — we follow suit. The actual
- * sample mix happens in `RJP1_MixSamples` which writes signed 8-bit
- * stereo into the SDL audio callback's buffer.
+ * sample mix happens in `RJP1_MixSamples` which adds to the
+ * caller's stereo buffer, on 16-bit's scale.
  */
 #include "rjp1.h"
 #include <string.h>
@@ -554,7 +554,7 @@ void RJP1_StartSequenceByWaveId(RJP1_Player *p, int channel, int waveId)
     start_sequence_with_data(p, ch, channel, seq_data, NULL);
 }
 
-void RJP1_MixSamples(RJP1_Player *p, int sample_rate, int8_t *buf, int len)
+void RJP1_MixSamples(RJP1_Player *p, int sample_rate, int32_t *buf, int len)
 {
     if (!p->loaded) return;
     /* Amiga channel → stereo lane mapping (cyxx player): 1,2 = left ; 0,3 = right */
@@ -590,8 +590,8 @@ void RJP1_MixSamples(RJP1_Player *p, int sample_rate, int8_t *buf, int len)
                            : p->channel_gain[i] < 0 ? 0 : p->channel_gain[i] > 256 ? 256 : p->channel_gain[i];
         if (chGain == 0) continue;          /* (0%: silent, as a channel attenuated to 0) */
         const uint32_t pos_inc = (uint32_t)((((uint64_t)RJP1_PAULA_FREQ / (uint32_t)hw->per) << RJP1_FRAC_BITS) / (uint32_t)sample_rate);
+        const float gain = (float)(hw->vol * chAtten * chGain) / (64.0f * 64.0f * 256.0f);
         for (int q = 0; q < len; q += 2) {
-            int b = buf[q + amiga_channel_map[i]];
             uint32_t pos = hw->pos >> RJP1_FRAC_BITS;
             if (pos >= hw->len) {
                 if (hw->repeat_len <= 2) {
@@ -622,26 +622,25 @@ void RJP1_MixSamples(RJP1_Player *p, int sample_rate, int8_t *buf, int len)
             int s0   = hw->data[pos];
             int s1   = hw->data[pos_next];
             uint32_t frac = hw->pos & ((1u << RJP1_FRAC_BITS) - 1u);
-            int sample_lerp = s0 + ((s1 - s0) * (int)frac >> RJP1_FRAC_BITS);
+            int sample_lerp = s0 * 256 + ((s1 - s0) * (int)frac >> (RJP1_FRAC_BITS - 8));
             /* Two-stage volume: wave-script's hw->vol scales the raw
              * sample, then per-channel attenuation gates the channel.
              * The chant fade-in/out path drives chAtten; the
-             * wave-script's set_volume drives hw->vol. */
-            int raw  = sample_lerp * hw->vol * chAtten / (64 * 64);
-            raw = raw * chGain / 256;       /* (the player's volume for its kind) */
+             * wave-script's set_volume drives hw->vol. Then the player's
+             * volume for its kind. All of it on the fine scale (256 a step of
+             * the sample's): rounded to whole steps here, as until 2026-12-13,
+             * a volume of 10% left the music 12 steps either way -- a rough,
+             * crackling sound; an Amiga turns it down after its converter. */
 
             /* 3-stage cascaded one-pole low-pass — matches the analog
              * chain on real Amigas more closely. */
-            float fy = (float)raw;
+            float fy = (float)sample_lerp * gain;
             hw->filter_state[0] = a * fy                  + oneA * hw->filter_state[0];
             hw->filter_state[1] = a * hw->filter_state[0] + oneA * hw->filter_state[1];
             hw->filter_state[2] = a * hw->filter_state[1] + oneA * hw->filter_state[2];
             fy = hw->filter_state[2];
 
-            b += (int)fy;
-            if (b < -128) b = -128;
-            else if (b > 127) b = 127;
-            buf[q + amiga_channel_map[i]] = (int8_t)b;
+            buf[q + amiga_channel_map[i]] += (int32_t)fy;
             hw->pos += pos_inc;
         }
     }
