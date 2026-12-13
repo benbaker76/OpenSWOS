@@ -34,6 +34,8 @@
 #include "endian_helpers.h"
 #include "swos_io.h"
 #include "rnc.h"
+#include "p2p_link.h"       /* P2PLink_Poll */
+#include "teams.h"          /* Name_*: names without spaces at either end */
 
 extern int     DataJson_LoadTeamFileForCountry(int countryNum, unsigned char *teamFileBuf, int maxTeams);
 extern int     DataJson_LoadTeamIdsForCountry(int countryNum, struct TeamDbIds *out, int maxTeams);
@@ -237,11 +239,21 @@ const TeamDbEntry *TeamDb_Team(int32_t country, int32_t ordinal)    { return tea
 const TeamDbEntry *TeamDb_Entry9697(int32_t country, int32_t index) { return entry_in(1, country, index); }
 const TeamDbEntry *TeamDb_Team9697(int32_t country, int32_t ordinal) { return team_in(1, country, ordinal); }
 
+/* A 96/97 team's id says which it is (TeamDb_DerivedTeamFind), so its country's file alone is
+ * read. Otherwise every file until it is found: on the original Xbox, which read them one after
+ * another for 8 s when a lobby's team screen asked for the player's own team, longer than the
+ * other player waits for a word -- the link is served between two files. */
 static const TeamDbEntry *uuid_in(int32_t of9697, const char *uuid)
 {
     int32_t country, i;
 
+    if (TeamDb_DerivedTeamFind(uuid, &country, &i)) {
+        const TeamDbEntry *e = team_in(of9697, country, i);
+        if (e && strcmp(e->ids.uuid, uuid) == 0)
+            return e;
+    }
     for (country = 0; country < kCountries; country++) {
+        P2PLink_Poll();
         const struct Country *c = country_in(of9697, country);
         for (i = 0; c && i < c->count; i++)
             if (strcmp(c->entries[i].ids.uuid, uuid) == 0)

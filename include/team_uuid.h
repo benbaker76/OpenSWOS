@@ -25,5 +25,7 @@ void TeamUuid_Hex(const uint8_t *bytes, int32_t count, char *out);   /* count by
  * namespace (scripts/assign_team_uuids.py computes the same). */
 void TeamDb_DerivedTeamUuid(int32_t country, int32_t ordinal, char out[TEAM_UUID_TEXT]);
 void TeamDb_DerivedPlayerUuid(int32_t country, int32_t ordinal, int32_t index, char out[TEAM_UUID_TEXT]);
+/* (SDL) The 96/97 team whose derived id this is, without reading a file; 0: none has it. */
+int32_t TeamDb_DerivedTeamFind(const char *uuid, int32_t *country, int32_t *ordinal);
 
 #endif

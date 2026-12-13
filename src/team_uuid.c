@@ -6,6 +6,7 @@
 #include "team_uuid.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 /* ---- SHA-1 (FIPS 180-1), for uuid5 and the checksum. Not a security boundary: an id
@@ -118,6 +119,64 @@ void TeamDb_DerivedTeamUuid(int32_t country, int32_t ordinal, char out[TEAM_UUID
     snprintf(name, sizeof name, "96-97/team/%d/%d", (int)country, (int)ordinal);
     uuid5(name, out);
 }
+
+#ifdef SWOS_SDL_BUILD
+static char *put_number(char *p, int32_t n)     /* (0..255: snprintf's, 32768 times, took too long) */
+{
+    if (n >= 100) *p++ = (char)('0' + n / 100);
+    if (n >= 10)  *p++ = (char)('0' + n / 10 % 10);
+    *p++ = (char)('0' + n % 10);
+    return p;
+}
+
+/* The other way round: which 96/97 team an id is, by trying them all -- nothing is read from the
+ * disk. 0: none (a later team's, with an id of its own). */
+int32_t TeamDb_DerivedTeamFind(const char *uuid, int32_t *country, int32_t *ordinal)
+{
+    static char found[TEAM_UUID_TEXT];          /* (the last one: a lobby asks for the same again) */
+    static int32_t foundCountry, foundOrdinal;
+    static const char prefix[] = "96-97/team/";
+    char name[32], id[TEAM_UUID_TEXT], *end;
+    TeamSha1 start;
+
+    if (strlen(uuid) != TEAM_UUID_TEXT - 1 || uuid[14] != '5')
+        return 0;
+    if (strcmp(uuid, found) != 0) {
+        const uint32_t want = (uint32_t)strtoul(uuid, &end, 16);
+        int32_t hit = 0;
+        if (end != uuid + 8)
+            return 0;
+        memcpy(name, prefix, sizeof prefix);
+        TeamSha1_Start(&start);
+        TeamSha1_Add(&start, k_namespace, sizeof k_namespace);
+        for (int32_t c = 0; c < 256 && !hit; c++) {
+            char *slash = put_number(name + sizeof prefix - 1, c);
+            *slash++ = '/';
+            for (int32_t o = 0; o < 128 && !hit; o++) {
+                TeamSha1 s = start;
+                uint8_t digest[20];
+                TeamSha1_Add(&s, (const uint8_t *)name, (uint32_t)(put_number(slash, o) - name));
+                TeamSha1_End(&s, digest);
+                if ((((uint32_t)digest[0] << 24) | ((uint32_t)digest[1] << 16) | ((uint32_t)digest[2] << 8) |
+                     digest[3]) != want)
+                    continue;
+                TeamDb_DerivedTeamUuid(c, o, id);
+                if (strcmp(id, uuid) == 0) {
+                    foundCountry = c;
+                    foundOrdinal = o;
+                    hit = 1;
+                }
+            }
+        }
+        if (!hit)
+            return 0;
+        snprintf(found, sizeof found, "%s", uuid);
+    }
+    *country = foundCountry;
+    *ordinal = foundOrdinal;
+    return 1;
+}
+#endif
 
 void TeamDb_DerivedPlayerUuid(int32_t country, int32_t ordinal, int32_t index, char out[TEAM_UUID_TEXT])
 {

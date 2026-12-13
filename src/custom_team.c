@@ -55,6 +55,7 @@
 #include "swos_io.h"
 #include "world.h"
 #include "team_db.h"
+#include "p2p_link.h"             /* P2PLink_Poll */
 #include "team_proto.h"
 #include "teams.h"
 
@@ -291,10 +292,12 @@ static const TeamDbEntry *find_base(const TeamFileEx *team, uint8_t is[kPlayers]
         return e;
     /* (the world being played, then -- a world on -- 96/97's) */
     for (db = 0; db < (World_Current() != WORLD_9697 ? 2 : 1); db++)
-        for (country = 0; country < kCountries; country++)
+        for (country = 0; country < kCountries; country++) {
+            P2PLink_Poll();             /* (a lobby's: every file is read, seconds on a slow disk) */
             for (i = 0; (e = db ? TeamDb_Entry9697(country, i) : TeamDb_Entry(country, i)) != NULL; i++)
                 if (e->team.team.countryNumber == country && e->canonical && match_players(team, &e->team, is))
                     return e;
+        }
     return NULL;
 }
 
