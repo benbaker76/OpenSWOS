@@ -17,6 +17,7 @@
 
 #ifdef SWOS_SDL_BUILD
 
+#include "display.h"         /* _screen_height */
 #include "gfx.h"
 
 #include <math.h>
@@ -27,6 +28,8 @@ static CrtEffectsConfig s_cfg;          /* current settings */
 static CrtEffectsConfig s_builtCfg;     /* what s_tex was built from */
 static GfxTexture      *s_tex;
 static int              s_builtW, s_builtH;
+static float            s_builtPicY, s_builtPicH;   /* (SCANLINES: where the picture was, */
+static int              s_builtRows;                /*  and how many rows of the game it had) */
 static int              s_failed;       /* creation failed once — stop retrying */
 
 void CrtEffects_Configure(const CrtEffectsConfig *cfg)
@@ -59,7 +62,7 @@ static int cfg_same(const CrtEffectsConfig *a, const CrtEffectsConfig *b)
  * pixel becomes an R,G,B triad and mid-tones pick up the tube's texture while
  * black stays black — the reason this reads as "CRT" rather than "dark". The
  * slot mask staggers alternate row-pairs by half a triad, which is what a real
- * shadow mask does. Scanlines dim whole rows instead.
+ * shadow mask does. (The scanlines: scanline, below.)
  *
  * `dim` is the off-phase level: 255 = invisible, 0 = fully black. */
 static void mask_rgb(int x, int y, int dim, CrtMaskKind kind,
@@ -85,17 +88,40 @@ static void mask_rgb(int x, int y, int dim, CrtMaskKind kind,
         }
         break;
     }
-    case CRT_MASK_SCANLINES:
-        if ((y & 1) != 0) *r = *g = *b = (uint8_t)dim;
-        break;
+    case CRT_MASK_SCANLINES:                    /* (the whole row alike: scanline) */
     case CRT_MASK_OFF:
     default:
         break;
     }
 }
 
+/* SCANLINES: the lower half of each row of the game's pixels darker by crt_mask_strength, like the
+ * replayer on swos.eu draws them -- one line to a pixel whatever the window's size (until 2026-12-13
+ * every second row of the screen: finer against the picture the larger it was; SWOS United
+ * 9c913922, which fixes theirs at 25%). The level of the screen's row y (255 = as it is): by how
+ * much of it lies in a lower half, so that a picture not a whole number of times its size has
+ * lines of even weight. Below twice the size there is no room for a line and a gap: they fade out
+ * towards once. */
+static double lower_halves(double v)    /* of the rows from 0 to v, v in the game's rows */
+{
+    const double whole = floor(v), part = v - whole;
+    return whole * 0.5 + (part > 0.5 ? part - 0.5 : 0.0);
+}
+static int scanline(int y, float picY, float picH, int rows, int percent)
+{
+    double from = y - (double)picY, to = from + 1.0, scale;
+    if (rows <= 0 || picH <= 0.0f) return 255;
+    scale = picH / (double)rows;
+    if (from < 0.0) from = 0.0;
+    if (to > picH) to = picH;
+    if (to <= from || scale <= 1.0) return 255;
+    const double dark = (lower_halves(to / scale) - lower_halves(from / scale)) * scale;
+    const double strength = percent / 100.0 * (scale < 2.0 ? scale - 1.0 : 1.0);
+    return (int)(255.0 * (1.0 - strength * dark) + 0.5);
+}
+
 /* Build the combined texture at the current output size (on whichever presenter: gfx.h). */
-static GfxTexture *build(int w, int h)
+static GfxTexture *build(int w, int h, float picY, float picH, int rows)
 {
     if (w <= 0 || h <= 0) return NULL;
 
@@ -132,9 +158,11 @@ static GfxTexture *build(int w, int h)
 
     for (int y = 0; y < h; y++) {
         uint8_t *row = px + (size_t)y * pitch;           /* R, G, B, A */
+        const int line = s_cfg.mask == CRT_MASK_SCANLINES ? scanline(y, picY, picH, rows, s_cfg.mask_strength) : 255;
         for (int x = 0; x < w; x++) {
             uint8_t r, g, b;
             mask_rgb(x, y, dim, s_cfg.mask, &r, &g, &b);
+            if (line != 255) r = g = b = (uint8_t)line;
 
             double shade = 1.0;
 
@@ -187,11 +215,19 @@ void CrtEffects_Apply(void)
     Gfx_OutputSize(&outW, &outH);
     if (outW <= 0 || outH <= 0) return;
 
-    if (!s_tex || outW != s_builtW || outH != s_builtH || !cfg_same(&s_cfg, &s_builtCfg)) {
+    float picX, picY = 0.0f, picW, picH = 0.0f;
+    int rows = 0;
+    if (s_cfg.mask == CRT_MASK_SCANLINES) {
+        Gfx_PictureRect(&picX, &picY, &picW, &picH);
+        rows = _screen_height;
+    }
+    if (!s_tex || outW != s_builtW || outH != s_builtH || !cfg_same(&s_cfg, &s_builtCfg) ||
+        picY != s_builtPicY || picH != s_builtPicH || rows != s_builtRows) {
         if (s_tex) { Gfx_DestroyTexture(s_tex); s_tex = NULL; }
-        s_tex = build(outW, outH);
+        s_tex = build(outW, outH, picY, picH, rows);
         if (!s_tex) return;
         s_builtW = outW; s_builtH = outH; s_builtCfg = s_cfg;
+        s_builtPicY = picY; s_builtPicH = picH; s_builtRows = rows;
         fprintf(stderr, "[crt] overlay %dx%d: mask=%d strength=%d vignette=%d corners=%d\n",
                 outW, outH, (int)s_cfg.mask, s_cfg.mask_strength,
                 s_cfg.vignette, s_cfg.corners);

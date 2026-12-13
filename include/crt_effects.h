@@ -29,12 +29,12 @@ typedef enum {
     CRT_MASK_OFF       = 0,
     CRT_MASK_APERTURE  = 1,  /* vertical RGB grille — Trinitron-ish */
     CRT_MASK_SLOT      = 2,  /* aperture + row-staggered slots — shadow mask */
-    CRT_MASK_SCANLINES = 3,  /* horizontal scanlines only */
+    CRT_MASK_SCANLINES = 3,  /* scanlines only, one to each row of the GAME's pixels, at any size */
 } CrtMaskKind;
 
 typedef struct {
     CrtMaskKind mask;
-    int mask_strength;   /* 0..100 — how dark the grille's off-phase gets */
+    int mask_strength;   /* 0..100 — how dark the grille's off-phase gets, or a scanline */
     int vignette;        /* 0..100 — corner darkening, 0 = off */
     int corners;         /* 0..100 — rounded-glass corner size, 0 = square */
 } CrtEffectsConfig;

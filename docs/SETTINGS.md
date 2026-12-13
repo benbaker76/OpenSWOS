@@ -250,7 +250,7 @@ settings put back what an arcade tube did to the picture:
 |---|---|
 | `crt_mask=aperture` | vertical RGB phosphor grille (Trinitron-ish) |
 | `crt_mask=slot` | aperture plus row-staggered slots — a shadow mask |
-| `crt_mask=scanlines` | horizontal scanlines only |
+| `crt_mask=scanlines` | scanlines only: one to each row of the game's pixels, its lower half darker by `crt_mask_strength`, at any window size (they fade out below twice the game's size) |
 | `crt_vignette` | darkens towards the corners |
 | `crt_corners` | rounded glass edge |
 
