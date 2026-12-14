@@ -1439,6 +1439,30 @@ static uint8_t *groups_record(void)
         t->teamSeedList[i].countryNumber = (uint8_t)(w >> 8);
         t->teamSeedList[i].teamOrdinal = (uint8_t)w;
     }
+    if (x.m == 3) {
+        /* A group of 3 plays one match a day, the third club resting, its places the
+         * entrants' order (group k: entrants 3k..3k+2). The career club never rests on the
+         * last day: there its own matches were over, the hub offered FINISH SEASON with the
+         * day still to come, and that day's row opened the club's match screen with nothing
+         * to play (tester, Oltrepo's Serie D title poule). Resting on the first day instead --
+         * the rule diy_competition.c's DIY_ShuffleLeagueTeamOrder keeps for a league of 3. */
+        extern uint16_t _selTeamNumber;
+        extern const uint8_t *_fixtureSchedulePtrTable[];
+        const uint8_t *sched = _fixtureSchedulePtrTable[1];
+        const int32_t restFirst = 3 - sched[0] - sched[1];                  /* (day 1: pair 0) */
+        const int32_t restLast = 3 - sched[2 * (3 - 1)] - sched[2 * (3 - 1) + 1];
+        for (int32_t k = 0; k + 3 <= g_worldPlayoff.n && k + 3 <= 32; k += 3) {
+            const uint16_t club = (uint16_t)(t->teamSeedList[k + restLast].countryNumber << 8 |
+                                             t->teamSeedList[k + restLast].teamOrdinal);
+            if (club != _selTeamNumber || restFirst == restLast)
+                continue;
+            const TeamId swap = t->teamSeedList[k + restFirst];
+            t->teamSeedList[k + restFirst] = t->teamSeedList[k + restLast];
+            t->teamSeedList[k + restLast] = swap;
+            SWOS_DBG("[world-playoff] groups: the career club rests on the first day, not the last "
+                     "(group %d)\n", (int)(k / 3));
+        }
+    }
     return (uint8_t *)t;
 }
 
