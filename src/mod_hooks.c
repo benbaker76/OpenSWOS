@@ -349,6 +349,15 @@ int32_t ModHooks_TeamListOpens(int32_t entry)
     return 1;
 }
 
+int32_t ModHooks_PitchBare(void)
+{
+    EACH(pitchBare) {
+        if ((*m_)->pitchBare())
+            return 1;
+    }
+    return 0;
+}
+
 void ModHooks_PitchPalette(uint16_t *palette)
 {
     EACH(pitchPalette)

@@ -119,8 +119,13 @@ typedef struct ModDef {
     const char *(*menuMusic)(void);
     /* The team lists (SDL): whether an entry opens -- a country or continent (its number), or -1
      * the NATIONAL TEAMS row. 0 shows it grey, and fire on it does nothing (the moon mod: only the
-     * planets and the MILKY WAY open, as in the demo). Any mod's 0 wins. */
+     * planets and the MILKY WAY open, as in the demo). Any mod's 0 wins. National teams closed
+     * (-1) also means no national job offers in a career. */
     int32_t (*teamListOpens)(int32_t entry);
+    /* A bare pitch (SDL): 1 -- no advertising boards and no crowd animation drawn (the moon mod's
+     * craters). Drawing only: the boards and the crowd run as ever (their Rand() calls, match
+     * state, recordings), they are only not drawn. */
+    int32_t (*pitchBare)(void);
     /* Where a bench is drawn (the pitchmaps mod: a map's "bench-top" / "bench-bottom" point): `top`
      * 1 the top bench (a training game's: the top half), *x, *y the engine's base point -- the
      * coach 15 above it, the seats below -- and *steps its layout, all the engine's on the way in.

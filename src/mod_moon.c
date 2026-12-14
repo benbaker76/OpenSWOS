@@ -13,7 +13,8 @@
  *   - the moon's physics: the gameplay style MOON (dos_gameplay.c GAMEPLAY_MOON), borrowed as
  *     the online lobby borrows a host's -- SWOS.ini keeps the player's own;
  *   - the Amiga's match drawing, whose pitch is the demo's crater pitch (its SWCPITCH.MAP, a whole
- *     Amiga map, whatever the pitch's number) on the moon's grass (the demo's colours 0, 7, 9);
+ *     Amiga map, whatever the pitch's number) on the moon's grass (the demo's colours 0, 7, 9),
+ *     no advertising boards and no crowd drawn on it;
  *   - the demo's menu music, its MENMUSIC.MOD (src/mod_player.c);
  *   - its team lists: only the three planets and the MILKY WAY open, the rest grey.
  *
@@ -91,6 +92,12 @@ static int32_t moon_team_list_opens(int32_t entry)
     return entry == CN_ENGLAND || entry == CN_ITALY || entry == CN_SCOTLAND;   /* MOON, MERCURY, VENUS */
 }
 
+/* The craters: no stands, no crowd, no advertising boards on the moon. */
+static int32_t moon_pitch_bare(void)
+{
+    return s_amigaPitch;
+}
+
 const ModDef ModDef_moon = {
     .slug = "moon",
     .init = moon_init,
@@ -98,6 +105,7 @@ const ModDef ModDef_moon = {
     .pitchPalette = moon_pitch_palette,
     .menuMusic = moon_menu_music,
     .teamListOpens = moon_team_list_opens,
+    .pitchBare = moon_pitch_bare,
 };
 
 #endif /* SWOS_SDL_BUILD */

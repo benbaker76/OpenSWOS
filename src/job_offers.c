@@ -212,6 +212,15 @@ void AddJobOffer(uint16_t teamNumber, uint32_t initialFunds)
 {
     if (_numNewJobOffers >= _careerParams.job_offers_capacity)
         return;
+#ifdef SWOS_SDL_BUILD
+    {   /* National teams a mod keeps closed (ModDef teamListOpens -1: the moon mod's -- the demo had
+         * none): no national offer, and so no national coach's season, no World Cup or European
+         * Championship (only a national coach's cup pick list has them: career_init.c) */
+        extern int32_t ModHooks_TeamListOpens(int32_t entry);
+        if (initialFunds == 0xFFFFFFFFu && !ModHooks_TeamListOpens(-1))
+            return;
+    }
+#endif
 
     uint16_t count = _numNewJobOffers;
 

@@ -125,6 +125,13 @@ void AnimatedPatterns_SetOwnCell(int32_t slot)
 static int32_t no_crowd_drawn(void)
 {
     extern uint16_t _pitchNumberAndType;
+#ifdef SWOS_SDL_BUILD
+    {
+        extern int32_t ModHooks_PitchBare(void);
+        if (ModHooks_PitchBare())
+            return 1;   /* (a mod's bare pitch: the moon mod's craters -- no stands, no crowd) */
+    }
+#endif
     return (_pitchNumberAndType >> 8) == 5;
 }
 

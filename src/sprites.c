@@ -440,6 +440,15 @@ void InitDisplaySprites(void)
             break;
         if (spr->visible == 0)
             continue;
+#ifdef SWOS_SDL_BUILD
+        {   /* A mod's bare pitch (ModDef pitchBare: the moon mod's): no boards -- the adverts run as
+             * ever (ManageAdvertisements: its Rand() calls, its state), only not drawn */
+            extern Sprite _advertInGameSprites[8];
+            extern int32_t ModHooks_PitchBare(void);
+            if (spr >= _advertInGameSprites && spr < _advertInGameSprites + 8 && ModHooks_PitchBare())
+                continue;
+        }
+#endif
         *dst++ = spr;
         count++;
     }
