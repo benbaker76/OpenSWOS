@@ -1595,3 +1595,18 @@ two seasons, 32 chairman's scenes played inside the career's own flow, and its t
 the golden record's byte for byte. The autopilot answers RESULT for every fixture, so it never
 reaches MATCH or CUP_FINAL (a played or watched match): those two are checked by the rules test and
 by reading, not yet in a played career.
+
+## 38. Hooks for a world of its own: the moon mod's (2026-12-13)
+
+Five hooks of `ModDef` (include/mod_api.h), each any mod's, made for the `moon` mod (docs/MOON.md):
+
+| hook | what it does | where |
+|---|---|---|
+| `pitchMapFile` | a pitch map (a data path read through the mods) in place of `SWCPICHn.MAP`, the Amiga's drawing, whatever the pitch's number; the crowd's table reads it too | src/pitch.c `pitch_map_file` |
+| `pitchPalette` | the match palette (12-bit, 256) once the pitch's colours are in: change what the pitch needs | src/match_setup.c `ApplyPitchPaletteAndFactors` |
+| `menuMusic` | a ProTracker module (RNC-packed or not) the menus play before what MENU MUSIC would | src/audio.c `TryPlayMusic`, src/mod_player.c |
+| `teamListOpens` | 0 keeps a team list's country or continent (or -1 NATIONAL TEAMS) closed: grey, fire does nothing; national teams closed also means no national job offers | src/teams.c, src/job_offers.c |
+| `pitchBare` | 1: no advertising boards and no crowd animation drawn (drawing only: they run as ever) | src/sprites.c, src/animated_patterns.c |
+
+All are SDL only and drawing or menus: none is match state, so the rigs and netplay see nothing of
+them (the moon's physics is a gameplay style, borrowed: `GameplayStyle_Borrow`).
