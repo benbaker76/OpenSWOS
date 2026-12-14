@@ -114,6 +114,9 @@ typedef struct ModDef {
      * are in it: change what the pitch needs (its grass). Drawing only. */
     const char *(*pitchMapFile)(void);
     void (*pitchPalette)(uint16_t *palette);
+    /* The menus' music (SDL): a ProTracker module ("M.K.", RNC-packed or not), a data path read
+     * through the mods, played in place of what MENU MUSIC would play -- or NULL. */
+    const char *(*menuMusic)(void);
     /* Where a bench is drawn (the pitchmaps mod: a map's "bench-top" / "bench-bottom" point): `top`
      * 1 the top bench (a training game's: the top half), *x, *y the engine's base point -- the
      * coach 15 above it, the seats below -- and *steps its layout, all the engine's on the way in.

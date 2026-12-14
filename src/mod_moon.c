@@ -13,7 +13,8 @@
  *   - the moon's physics: the gameplay style MOON (dos_gameplay.c GAMEPLAY_MOON), borrowed as
  *     the online lobby borrows a host's -- SWOS.ini keeps the player's own;
  *   - the Amiga's match drawing, whose pitch is the demo's crater pitch (its SWCPITCH.MAP, a whole
- *     Amiga map, whatever the pitch's number) on the moon's grass (the demo's colours 0, 7, 9).
+ *     Amiga map, whatever the pitch's number) on the moon's grass (the demo's colours 0, 7, 9);
+ *   - the demo's menu music, its MENMUSIC.MOD (src/mod_player.c).
  *
  * A team database applies at start-up (src/teamdb.c), so the moon is chosen on the MODS screen
  * and the game started again. Offline only (the mod's "online": false).
@@ -27,6 +28,7 @@
 #include "dos_mode.h"
 
 static const char kPitch[] = "moon/SWCPITCH.MAP";     /* (the mod's folder, read through the mods) */
+static const char kMusic[] = "moon/MENMUSIC.MOD";
 static int32_t s_amigaPitch;                         /* the crater pitch is drawn */
 
 static void moon_init(void)
@@ -67,11 +69,19 @@ static void moon_pitch_palette(uint16_t *palette)
     palette[9] = 0x099A;
 }
 
+/* The demo's menu music, a ProTracker module (src/mod_player.c), in place of the game's. */
+static const char *moon_menu_music(void)
+{
+    extern int swos_data_exists(const char *rel);
+    return swos_data_exists(kMusic) ? kMusic : NULL;
+}
+
 const ModDef ModDef_moon = {
     .slug = "moon",
     .init = moon_init,
     .pitchMapFile = moon_pitch_map,
     .pitchPalette = moon_pitch_palette,
+    .menuMusic = moon_menu_music,
 };
 
 #endif /* SWOS_SDL_BUILD */

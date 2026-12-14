@@ -81,6 +81,7 @@ const uint8_t *(*ModHooks_PitchTiles(void))(int32_t cell, const uint8_t *engineT
 int32_t ModHooks_PitchCondition(int32_t pitchType, uint8_t *entry, uint8_t (*rgb)[3], int32_t max);
 const char *ModHooks_PitchMapFile(void);        /* a mod's pitch map in place of the game's, else NULL */
 void    ModHooks_PitchPalette(uint16_t *palette);
+const char *ModHooks_MenuMusic(void);           /* a mod's menu music (a module), else NULL */
 /* The menus' backdrop from a mod (ModDef menuBackdrop): the first that gives one; 0 none. */
 int32_t ModHooks_MenuBackdrop(const uint8_t **rgba, int32_t *w, int32_t *h);
 void    ModHooks_MenuDrawBegin(void);

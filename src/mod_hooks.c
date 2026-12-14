@@ -330,6 +330,16 @@ const char *ModHooks_PitchMapFile(void)
     return NULL;
 }
 
+const char *ModHooks_MenuMusic(void)
+{
+    EACH(menuMusic) {
+        const char *f = (*m_)->menuMusic();
+        if (f)
+            return f;
+    }
+    return NULL;
+}
+
 void ModHooks_PitchPalette(uint16_t *palette)
 {
     EACH(pitchPalette)

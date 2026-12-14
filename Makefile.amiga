@@ -50,6 +50,7 @@ SDL_ONLY_SRCS := \
     gfx.c                 \
     chat_font.c           \
     chat_font_data.c      \
+    mod_player.c          \
     match_chat.c          \
     gpu_present.c         \
     sokol_impl.c          \
