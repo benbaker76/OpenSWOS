@@ -14,7 +14,8 @@
  *     the online lobby borrows a host's -- SWOS.ini keeps the player's own;
  *   - the Amiga's match drawing, whose pitch is the demo's crater pitch (its SWCPITCH.MAP, a whole
  *     Amiga map, whatever the pitch's number) on the moon's grass (the demo's colours 0, 7, 9);
- *   - the demo's menu music, its MENMUSIC.MOD (src/mod_player.c).
+ *   - the demo's menu music, its MENMUSIC.MOD (src/mod_player.c);
+ *   - its team lists: only the three planets and the MILKY WAY open, the rest grey.
  *
  * A team database applies at start-up (src/teamdb.c), so the moon is chosen on the MODS screen
  * and the game started again. Offline only (the mod's "online": false).
@@ -26,6 +27,7 @@
 #include <stdio.h>
 
 #include "dos_mode.h"
+#include "game_types.h"         /* CN_ENGLAND ... CN_OCEANIA */
 
 static const char kPitch[] = "moon/SWCPITCH.MAP";     /* (the mod's folder, read through the mods) */
 static const char kMusic[] = "moon/MENMUSIC.MOD";
@@ -76,12 +78,26 @@ static const char *moon_menu_music(void)
     return swos_data_exists(kMusic) ? kMusic : NULL;
 }
 
+/* The team lists: only the planets and the MILKY WAY open, as in the demo -- every other country
+ * and continent is there, its name scrambled, and grey; the demo had no national teams to choose. */
+static int32_t moon_team_list_opens(int32_t entry)
+{
+    if (entry < 0)
+        return 0;                               /* NATIONAL TEAMS */
+    if (entry >= CN_EUROPE && entry <= CN_OCEANIA)
+        return entry == CN_EUROPE;              /* the MILKY WAY */
+    if (entry >= CN_EUROPE)                     /* (the world, the custom teams: not countries) */
+        return 1;
+    return entry == CN_ENGLAND || entry == CN_ITALY || entry == CN_SCOTLAND;   /* MOON, MERCURY, VENUS */
+}
+
 const ModDef ModDef_moon = {
     .slug = "moon",
     .init = moon_init,
     .pitchMapFile = moon_pitch_map,
     .pitchPalette = moon_pitch_palette,
     .menuMusic = moon_menu_music,
+    .teamListOpens = moon_team_list_opens,
 };
 
 #endif /* SWOS_SDL_BUILD */

@@ -117,6 +117,10 @@ typedef struct ModDef {
     /* The menus' music (SDL): a ProTracker module ("M.K.", RNC-packed or not), a data path read
      * through the mods, played in place of what MENU MUSIC would play -- or NULL. */
     const char *(*menuMusic)(void);
+    /* The team lists (SDL): whether an entry opens -- a country or continent (its number), or -1
+     * the NATIONAL TEAMS row. 0 shows it grey, and fire on it does nothing (the moon mod: only the
+     * planets and the MILKY WAY open, as in the demo). Any mod's 0 wins. */
+    int32_t (*teamListOpens)(int32_t entry);
     /* Where a bench is drawn (the pitchmaps mod: a map's "bench-top" / "bench-bottom" point): `top`
      * 1 the top bench (a training game's: the top half), *x, *y the engine's base point -- the
      * coach 15 above it, the seats below -- and *steps its layout, all the engine's on the way in.

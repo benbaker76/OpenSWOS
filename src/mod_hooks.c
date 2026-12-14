@@ -340,6 +340,15 @@ const char *ModHooks_MenuMusic(void)
     return NULL;
 }
 
+int32_t ModHooks_TeamListOpens(int32_t entry)
+{
+    EACH(teamListOpens) {
+        if (!(*m_)->teamListOpens(entry))
+            return 0;
+    }
+    return 1;
+}
+
 void ModHooks_PitchPalette(uint16_t *palette)
 {
     EACH(pitchPalette)
