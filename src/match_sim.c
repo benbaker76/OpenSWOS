@@ -161,8 +161,26 @@ extern uint8_t  _a1stLeg01[];
  * of the known formats, so an unmapped caller keeps the padded string rather
  * than reading out of bounds.
  * ------------------------------------------------------------------------- */
+/* A tie a world's play-off decided by its rule (world_playoff.c WorldPlayoff_LevelWinner): level --
+ * after 90 minutes, after extra time, on aggregate -- and the better placed goes through, no
+ * replay, no penalties. The line under the score says so (Playa, 2026-12-13: a club out on a 0-0
+ * and nothing on the screen to say why). Only that rule gives a winner of a level score without
+ * penalties or away goals, so the flags and the score alone tell it. */
+static uint8_t s_level[]       = "   %a THROUGH: BETTER PLACED   ";
+static uint8_t s_level_0[]     = "%a THROUGH: BETTER PLACED";
+static uint8_t s_levelAet[]    = " A.E.T. %a THROUGH: BETTER PLACED ";
+static uint8_t s_levelAet_0[]  = "A.E.T. %a THROUGH: BETTER PLACED";
+static uint8_t s_levelAgg[]    = "%2-%3 ON AGG. %a THROUGH: BETTER PLACED";
+static uint8_t s_levelAgg_0[]  = "%2-%3 ON AGG. %a THROUGH: BETTER PLACED";
+static uint8_t s_levelAggE[]   = "%2-%3 ON AGG. A.E.T. %a THROUGH: BETTER PLACED";
+static uint8_t s_levelAggE_0[] = "%2-%3 ON AGG. A.E.T. %a THROUGH: BETTER PLACED";
+
 static uint8_t *resultFormatCompact(uint8_t *fmt)
 {
+    if (fmt == s_level)             return s_level_0;
+    if (fmt == s_levelAet)          return s_levelAet_0;
+    if (fmt == s_levelAgg)          return s_levelAgg_0;
+    if (fmt == s_levelAggE)         return s_levelAggE_0;
     if (fmt == _a1stLeg01)          return _a1stLeg01_0;
     if (fmt == _a23OnAggAWinOnA_0)  return _aAWinOnAwayGoal_0;
     if (fmt == _a23OnAggAWin01O_0)  return _aAWin01OnPensAE_7;
@@ -1792,6 +1810,8 @@ uint8_t *BuildMatchResultString(uint16_t control, uint16_t leg2, uint16_t leg1,
                     } else {
                         /* AET only (no pens, no away goals) */
                         fmt = _aAWin23OnAggAET;   /* "%a WIN %2-%3 ON AGG. A.E.T." */
+                        if (d2 == d3)
+                            fmt = s_levelAggE;    /* (level: a world play-off's rule) */
                     }
                 } else {
                     /* Not after extra time */
@@ -1804,6 +1824,8 @@ uint8_t *BuildMatchResultString(uint16_t control, uint16_t leg2, uint16_t leg1,
                     } else {
                         /* Plain aggregate win */
                         fmt = _aAWin23OnAgg;      /* "%a WIN %2-%3 ON AGG." */
+                        if (d2 == d3)
+                            fmt = s_levelAgg;     /* (level: a world play-off's rule) */
                     }
                 }
             } else {
@@ -1856,6 +1878,8 @@ uint8_t *BuildMatchResultString(uint16_t control, uint16_t leg2, uint16_t leg1,
                     if (leg2 != leg1) {
                         fmt = _aAET90Mins23Rep; /* "A.E.T. 90 MINS %2-%3 (REPLAY)" */
                     }
+                } else if ((flags & (1 << 1)) && (leg2 >> 8) == (leg2 & 0xFF)) {
+                    fmt = s_levelAet;   /* level after extra time, a winner: a world play-off's rule */
                 } else {
                     fmt = _aAET; /* "A.E.T." */
                     if (leg2 != leg1) {
@@ -1873,6 +1897,8 @@ uint8_t *BuildMatchResultString(uint16_t control, uint16_t leg2, uint16_t leg1,
         } else if (flags & (1 << 6)) {
             /* Replay only */
             fmt = _aReplay_0; /* "(REPLAY)" */
+        } else if ((flags & (1 << 1)) && (leg2 >> 8) == (leg2 & 0xFF)) {
+            fmt = s_level;      /* (leg2: the final score; leg1 the 90 minutes', set only after e.t.) */      /* level, a winner, no e.t.: a world play-off's rule */
         } else {
             /* No special flags at all → empty result */
             _resultString[0] = 0;

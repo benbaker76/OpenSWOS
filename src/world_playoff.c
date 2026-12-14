@@ -1776,6 +1776,11 @@ static int32_t our_tie(uint16_t team1, uint16_t team2)
     return ours() && prio_of(team1) != 0xFF && prio_of(team2) != 0xFF;
 }
 
+int32_t WorldPlayoff_IsContest(const void *competition)
+{
+    return competition && (uint8_t)((const DIYCompetition *)competition)->field_2E == COMPID_worldPlayoff;
+}
+
 int32_t WorldPlayoff_LevelWinner(uint16_t team1, uint16_t team2)
 {
     if (!our_tie(team1, team2))

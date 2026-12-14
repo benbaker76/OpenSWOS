@@ -3441,6 +3441,12 @@ void TeamSelectionKeyCache_BuildFromCompetitionBlock(uint8_t *blk)
                 out += e->entryStride;
                 if (baseEx->matchData.cup.roundPenalties[roundIdx] == 1) {
                     /* No replay match */
+                } else if (WorldPlayoff_IsContest(&baseEx->base)) {
+                    /* A world's play-off has no replay (level: its rule decides, WorldPlayoff_LevelWinner),
+                     * so no row -- the list showed PLAY-OFF RND 1 REPLAY rows nothing was ever played
+                     * in (tester, 2026-12-13). Its date is passed over as the engine passes it over
+                     * (DIY_UpdateCompetitionProgress: curMonthIdx + 1), so the later rounds keep theirs. */
+                    src++;
                 } else {
                     /* Replay match */
                     out = addNextRoundCupEntry(&src, roundIdx, numRounds, teamId, slotLen, base);

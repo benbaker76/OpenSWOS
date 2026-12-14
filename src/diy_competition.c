@@ -10682,6 +10682,17 @@ static void getCachedOrCalcViewResult(TeamFileEx *team1, TeamFileEx *team2,
     }
     CalculateViewResult((DIYCompetition *)comp, modeFlag, goalsIn1, goalsIn2, statCol,
                          team1, team2, outGoals1, outGoals2);
+#ifdef SWOS_SDL_BUILD
+    {   /* test (SWOS_TEST_PLAYOFF_DRAW=1): the career club's matches of a world's play-off end 0-0 --
+         * its rule decides the tie (world_playoff.c) */
+        static int32_t on = -1;
+        if (on < 0)
+            on = getenv("SWOS_TEST_PLAYOFF_DRAW") != NULL;
+        if (on && (team1 == &_careerTeam || team2 == &_careerTeam) &&
+            (uint8_t)((DIYCompetition *)comp)->field_2E == 200)
+            *outGoals1 = *outGoals2 = 0;
+    }
+#endif
 }
 
 static void getCachedOrCalcExtraTimeResult(uint16_t *outD3, uint16_t *outD4)
