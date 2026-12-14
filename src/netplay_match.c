@@ -2032,11 +2032,6 @@ static int32_t p2pFrame(void)
     }
 prepared:
 
-    Netplay_Idle(s_np.session);        /* the peer's inputs arrive; a misprediction rolls back */
-    if (s_np.live && s_np.abortWhy) {
-        liveEnd(NETPLAY_LIVE_ENDED_EARLY, s_np.abortWhy);
-        return GAME_FRAME_MATCH_OVER;
-    }
     /* The keyboard, emptied before every frame, and ESC is a way out.
      *
      * A live match sends NO key to the other side (InputSDL_LocalMatchControls): R, H,
@@ -2047,6 +2042,11 @@ prepared:
      * match throws you back to the lobby" as THE TWO GAMES WENT OUT OF STEP (ReportBot
      * 0011). The simulation must see the same key buffer on both machines, and the only
      * one both can see is an empty one.
+     *
+     * Before Netplay_Idle, not after it: Idle rolls back, and the frames it plays again
+     * run GetKey as well. Emptied only after it, a key that came in just before a rollback
+     * was in _currentKey on this machine alone -- a pad's X (H, the replay after the match)
+     * ended matches that way, until 2026-12-14.
      *
      * ESC was the same desync, which made leaving a match look like one. Now it ends the
      * match here, cleanly -- the other side sees the session close and says THE OTHER
@@ -2075,6 +2075,11 @@ prepared:
                 return GAME_FRAME_MATCH_OVER;
             }
         }
+    }
+    Netplay_Idle(s_np.session);        /* the peer's inputs arrive; a misprediction rolls back */
+    if (s_np.live && s_np.abortWhy) {
+        liveEnd(NETPLAY_LIVE_ENDED_EARLY, s_np.abortWhy);
+        return GAME_FRAME_MATCH_OVER;
     }
     if (s_np.live)
         logStats(now, 0);
