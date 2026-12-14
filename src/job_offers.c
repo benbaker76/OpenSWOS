@@ -1318,10 +1318,12 @@ searchDomestic:
                 goto foundWithBalance;
             }
 
-            /* Same division — check league position */
-            FindTeamInDIY(teamId, (DIYCompetition *)&_primaryCompetitionBuf);
+            /* Same division — check league position: a club in the promotion or play-off places
+             * makes no offer (asm: FindTeamInDIY's d1, the place, is the one register not saved
+             * around the call; the port compared the division it held before). */
+            uint16_t place = FindTeamInDIY(teamId, (DIYCompetition *)&_primaryCompetitionBuf);
             uint16_t minDiv = _primaryCompetitionBuf.tourn.header.minDivisionIndex + _primaryCompetitionBuf.tourn.header.maxDivisionOffset;
-            if ((uint16_t)divIdx < minDiv)
+            if (place < minDiv)
                 continue;
 
             foundTeamId = teamId;
