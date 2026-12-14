@@ -8507,6 +8507,18 @@ state3:
     goto state_check;
 
 state2:
+    /* A world's play-off has no draw: its next round is its rules' ties, laid out only when
+     * the round advances (WorldPlayoff_ArrangeNextRound). The draw screen would pair the
+     * winners of the grid's entries by the engine's shuffle -- byes and fillers there are
+     * ties of a club with itself, never played, so it showed "GIANA ERMINIO OR GIANA
+     * ERMINIO v ..." (tester, Inter U23's Serie C play-off). Straight to what the draw
+     * screen's click leads to. */
+    if (WorldPlayoff_IsContest(a0s)) {
+        if (_diyCupMenuArg0 != 0)
+            goto state6;
+        a0s->menuState = ((DIYCompetitionEx *)a0)->bracketScratch.secondLegCounter != 0 ? 3 : 4;
+        goto state_check;
+    }
     a0s->menuState = 2;
     goto state_check;
 
