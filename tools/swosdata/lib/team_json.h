@@ -43,5 +43,12 @@ void Sd_Sha1(const uint8_t *data, uint32_t size, uint8_t digest[20]);
 /* uuid5 of `name` in the team-data namespace (af19cc5a-6529-537b-935b-407bd73b75fb),
  * written as 36 lower-case characters plus a NUL. */
 void Sd_TeamUuid5(const char *name, char out[37]);
+/* uuid5 of `name` in the namespace `ns` (16 bytes) -- Python's uuid.uuid5. */
+void Sd_Uuid5(const uint8_t ns[16], const char *name, char out[37]);
+/* Sd_TeamFileToJson with the teams' and players' ids derived from `ns`, named
+ * "<prefix>team/<country>/<ordinal>[/player/<i>]" (a mod's own teams; 96/97's are "96-97/" in
+ * af19cc5a-...). */
+int32_t Sd_TeamFileToJsonNs(const char *fileName, const SgBuf *raw, SgBuf *outJson, char *err,
+                            const uint8_t ns[16], const char *prefix);
 
 #endif

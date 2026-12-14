@@ -1449,3 +1449,11 @@ msgstr "Necesita un Amiga AGA (A1200 o A4000, 68020 o superior) con al menos 8 M
 
 msgid "This copy of the PC game is not complete: {0} and maybe more of the game's files are not in it. Choose a complete copy here: GOG's, or the CD version -- its CD, a copy of it or its image. (A small install of the CD version leaves most of its files on the CD.)"
 msgstr "Esta copia del juego de PC no está completa: le faltan {0} y quizá otros archivos del juego. Elige aquí una copia completa: la de GOG o la versión en CD -- su CD, una copia o su imagen. (Una instalación pequeña de la versión en CD deja la mayoría de sus archivos en el CD.)"
+
+#: lib/swosdata.c
+msgid "Moon Soccer (the 1994 demo)"
+msgstr "Moon Soccer (la demo de 1994)"
+
+#: lib/swosdata.c
+msgid "the Moon demo's disk (Amiga Action 65) and the teams"
+msgstr "el disquete de la demo Moon (Amiga Action 65) y los equipos"

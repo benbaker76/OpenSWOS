@@ -186,7 +186,8 @@ def planet_file(blob, country_name, dcodes, gcodes):
             code = dcodes[n] if n < len(dcodes) else None
             if code not in gcodes:
                 sys.exit("make_moon_mod: %s: nationality %d (%s) not in 96/97's list" % (country_name, n, code))
-            p["nationality"] = gcodes.index(code)
+            to = gcodes.index(code)
+            p["nationality"] = to - 256 if to > 127 else to     # (a signed byte, as the database has it)
         if (country_name, t["team"]["team_ordinal"], t["team"]["team_name"]) == kMoonUnited[:3]:
             t["team"]["team_name"] = kMoonUnited[3]
     c = teams[0]["team"]["country_number"]
