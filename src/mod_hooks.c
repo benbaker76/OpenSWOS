@@ -320,6 +320,22 @@ int32_t ModHooks_PitchCondition(int32_t pitchType, uint8_t *entry, uint8_t (*rgb
     return 0;
 }
 
+const char *ModHooks_PitchMapFile(void)
+{
+    EACH(pitchMapFile) {
+        const char *f = (*m_)->pitchMapFile();
+        if (f)
+            return f;
+    }
+    return NULL;
+}
+
+void ModHooks_PitchPalette(uint16_t *palette)
+{
+    EACH(pitchPalette)
+        (*m_)->pitchPalette(palette);
+}
+
 int32_t ModHooks_MenuBackdrop(const uint8_t **rgba, int32_t *w, int32_t *h)
 {
     EACH(menuBackdrop) {

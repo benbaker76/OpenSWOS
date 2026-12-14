@@ -107,6 +107,13 @@ typedef struct ModDef {
     void (*pitchDropped)(void);
     ModPitchTileFn (*pitchTiles)(void);
     int32_t (*pitchCondition)(int32_t pitchType, uint8_t *entry, uint8_t (*rgb)[3], int32_t max);
+    /* The Amiga drawing's pitch (not MATCH GRAPHICS' PC tiers): pitchMapFile, the map to load in
+     * place of the game's SWCPICHn.MAP -- a data path read through the mods (the moon mod's crater
+     * pitch, "moon/SWCPITCH.MAP"), a whole Amiga map, whatever the pitch's number -- or NULL;
+     * pitchPalette, the match's palette (12-bit, 0x0RGB, the game's 256) once the pitch's colours
+     * are in it: change what the pitch needs (its grass). Drawing only. */
+    const char *(*pitchMapFile)(void);
+    void (*pitchPalette)(uint16_t *palette);
     /* Where a bench is drawn (the pitchmaps mod: a map's "bench-top" / "bench-bottom" point): `top`
      * 1 the top bench (a training game's: the top half), *x, *y the engine's base point -- the
      * coach 15 above it, the seats below -- and *steps its layout, all the engine's on the way in.
