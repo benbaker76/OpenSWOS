@@ -7,6 +7,8 @@
  * many days have a club twice and others none. A DIY league plays them anyway; a career
  * league refuses them (InitDIYCompetitionFromTableEntry, panic 0x1313), because its calendar
  * holds one match of the career club a day. A world other than 96/97 gets them as rounds.
+ * Three clubs always are: one pair a day (a national coach's qualifying group, the title
+ * holder or the host left out of it).
  */
 #ifndef FIXTURE_ROUNDS_H
 #define FIXTURE_ROUNDS_H

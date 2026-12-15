@@ -736,6 +736,12 @@ retry:
         _homeMarketRandomPickRetries++;
     }
 
+    /* A pick refused for its club, or listed already, is drawn again from here: it takes no
+     * attempt (the asm's two branch targets). Counted as one, it took attemptsLeft past 0 to
+     * 65535, as many price-checked picks before the next unchecked one -- and Rand2 repeats
+     * every 65536 draws, so that could be the same pick, refused again: with no player in the
+     * price range the search never ended. */
+next_pick:
     /* Pick a random team from selected teams */
     rand = Rand2();
     teamIdx = (uint16_t)(((uint32_t)rand * _numSelectedTeams) >> 8);  /* mulu+lsr */
@@ -753,10 +759,10 @@ retry:
      * homeMarketPlayers → PlayerMarketBuildVisiblePlayerList. */
     if (World_FileCountry(*teamEntry) != World_FileCountry(homeCountry))  /* cmp.b (a0),d3 (a second
                                                              * team file's clubs: their country's, include/world.h) */
-        goto retry;
+        goto next_pick;
     teamNum = PACK_BE_U16(teamEntry[0], teamEntry[1]);
     if (teamNum == _selTeamNumber)                            /* cmp.w (selTeamNumber).l,d1 */
-        goto retry;
+        goto next_pick;
 
     /* Pick a random player (0-15) */
     rand = Rand2();
@@ -783,7 +789,7 @@ retry:
 
     /* Check if player is already in contest */
     if (IsPlayerInCareerContest(teamNum, playerOrd) >= 0)
-        goto retry;                                         /* beq retry (Z set = found) */
+        goto next_pick;                                     /* beq next_pick (Z set = found) */
 
     AddPlayerToCareerContest(teamNum, playerOrd);
 }
@@ -860,6 +866,7 @@ retry:
     if (attemptsLeft == 0)                                  /* tst.w d6; bne skip */
         _foreignMarketRandomPickRetries++;
 
+next_pick:                                                  /* (no attempt taken: see AddCareerTeamPlayer) */
     /* Pick random pool entry using GetRandomWord for full 16-bit random */
     rand = GetRandomWord();
     poolIdx = (uint16_t)((uint32_t)rand * POOLPLAYER_COUNT >> 16);  /* mulu #900; lsr.l #8; lsr.l #8 */
@@ -868,7 +875,7 @@ retry:
     /* Must be different country. Byte access at offset 0 is endian-
      * safe (the file format stores [country, ordinal] bytes). */
     if (*(uint8_t *)&poolEntry->teamId == homeCountry)      /* cmp.b (a0),d3 */
-        goto retry;
+        goto next_pick;
 
     /* Convert poolEntry->teamId (file-format native = byte-swapped on
      * LE) into PACK_BE_U16 format (country << 8 | ordinal) to match
@@ -892,7 +899,7 @@ retry:
 
     /* Check if already in foreign market */
     if (FindForeignMarketPlayer(teamId, playerOrd) >= 0)
-        goto retry;                                         /* beq retry */
+        goto next_pick;                                     /* beq next_pick */
 
     AddForeignMarketPlayer(teamId, playerOrd);
 }
