@@ -1561,7 +1561,9 @@ int32_t NetplayLobby_Start(void)
     BE_WRITE_U16(buf + 6, s_lobby.peerStateGen);
     BE_WRITE_U16(buf + 8, s_lobby.rulesGen);
     memcpy(buf + 10, s_lobby.packetKey, KEY_BYTES);
-    /* The match's input delay: AUTO, and the larger of the two players' extra frames. */
+    /* The START's delay: AUTO, and the larger of the two players' extra frames -- as builds before
+     * 2026-12-16 play it for both. A build since takes the larger extra off again and adds only its
+     * own player's (own_delay): AUTO is the floor for both, an extra no one else's. */
     s_lobby.matchDelay = s_lobby.delay + (mine()->extraDelay > theirs()->extraDelay ?
                                           mine()->extraDelay : theirs()->extraDelay);
     BE_WRITE_U16(buf + 10 + KEY_BYTES, (uint16_t)s_lobby.matchDelay);
@@ -1645,6 +1647,16 @@ int32_t NetplayLobby_ApplyMatch(void)
     return 0;
 }
 
+/* This player's input delay in the match: AUTO -- the START's, the host's, never below it -- and
+ * this player's own extra frames only. GGPO delays only the local player's input by it
+ * (netplay.c ggpo_set_frame_delay), so the two may differ: the other player's extra is theirs. */
+static int32_t own_delay(void)
+{
+    const int32_t larger = mine()->extraDelay > theirs()->extraDelay ? mine()->extraDelay : theirs()->extraDelay;
+    const int32_t autoDelay = s_lobby.matchDelay ? s_lobby.matchDelay - larger : s_lobby.delay;
+    return (autoDelay > 0 ? autoDelay : 0) + mine()->extraDelay;
+}
+
 void NetplayLobby_Peer(char *ip, uint32_t ipCap, uint16_t *peerPort, uint16_t *localPort,
                        int32_t *delay, int32_t *simWidth)
 {
@@ -1653,9 +1665,7 @@ void NetplayLobby_Peer(char *ip, uint32_t ipCap, uint16_t *peerPort, uint16_t *l
     if (peerPort)  *peerPort  = s_lobby.peerPort;
     if (localPort) *localPort = s_lobby.localPort;
     if (delay)
-        *delay = s_lobby.matchDelay ? s_lobby.matchDelay :
-                 s_lobby.delay + (mine()->extraDelay > theirs()->extraDelay ? mine()->extraDelay
-                                                                            : theirs()->extraDelay);
+        *delay = own_delay();
     if (simWidth)  *simWidth  = s_lobby.simWidth;
 }
 
