@@ -1,6 +1,9 @@
 #!/bin/bash
 # Install/restart/remove the swos-matchmaker systemd service.
-# Usage: ./swos-matchmaker-service.sh {install|restart|remove|status}
+# Usage: ./swos-matchmaker-service.sh {install|restart|remove|status} [--now]
+#
+# install and restart WAIT until nobody is playing before they restart the server (wait_for_idle
+# below); --now restarts at once, whoever is playing.
 set -euo pipefail
 
 SERVICE_NAME="swos-matchmaker"
@@ -16,9 +19,96 @@ BINARY="${DEPLOY_DIR}/bin/swos-matchmaker"
 WEB_GROUP="${WEB_GROUP:-www-data}"
 PORT=19602
 
+# How long install/restart wait for the matches being played to end, and how often they look.
+WAIT_MAX_MIN="${WAIT_MAX_MIN:-30}"
+WAIT_POLL_SEC="${WAIT_POLL_SEC:-3}"
+
 usage() {
-    echo "Usage: $0 {install|restart|remove|status}" >&2
+    echo "Usage: $0 {install|restart|remove|status} [--now]" >&2
+    echo "  --now   install/restart: do not wait for the matches being played to end" >&2
     exit 1
+}
+
+# The matches the recorder has now, one a line: asked as LIVE CAST's viewers ask
+# (include/record_proto.h, RECORD_WATCH_LIST with RECORD_WATCH_ANNOUNCED -- the lobbies about to
+# kick off too). 0 none, 1 some (printed), 2 no answer (the server is not running).
+# NOT listed, so not waited for: a match a player keeps from viewers ([netplay] live_cast = off),
+# and one nobody records -- the recorder tells a viewer nothing of those.
+live_matches() {
+    python3 - "$PORT" <<'PY'
+import socket, struct, sys
+
+def take(s, n):
+    b = b""
+    while len(b) < n:
+        c = s.recv(n - len(b))
+        if not c:
+            raise EOFError
+        b += c
+    return b
+
+try:
+    s = socket.create_connection(("127.0.0.1", int(sys.argv[1])), 5)
+    s.settimeout(5)
+    hello = b"SWRV" + bytes([1, 1])             # RECORD_PROTOCOL, RECORD_WATCH_ANNOUNCED
+    s.sendall(bytes([10, 0, 0, len(hello)]) + hello)    # RECORD_WATCH_LIST
+    head = take(s, 4)
+    p = take(s, int.from_bytes(head[1:], "big"))
+    if head[0] != 11 or len(p) < 2:             # RECORD_WATCH_MATCHES
+        raise ValueError
+    at, lines = 2, []
+    for _ in range(struct.unpack(">H", p[:2])[0]):
+        frames = struct.unpack(">I", p[at + 8:at + 12])[0]
+        at += 12
+        text = []
+        for _ in range(4):                      # player 1, player 2, team 1, team 2
+            n = p[at]
+            text.append(p[at + 1:at + 1 + n].decode("latin-1"))
+            at += 1 + n
+        lines.append("    %s v %s (%s v %s), %s" % (text[0] or "?", text[1] or "?", text[2] or "?", text[3] or "?",
+                     "%d frames" % frames if frames else "not kicked off yet"))
+except Exception:
+    sys.exit(2)
+print("\n".join(lines))
+sys.exit(1 if lines else 0)
+PY
+}
+
+# Before a restart: wait until the recorder lists no match. A restart ends every match's
+# RECORDING where it stands -- the players play on, peer to peer, and never know, but the game
+# does not come back to the recorder, so the recording and what swos.eu shows of it stop there
+# (2026-12-16: five matches cut by one restart, one at the 79th minute). The restart itself takes
+# two seconds, so the first moment nobody plays is enough. After WAIT_MAX_MIN it gives up and
+# nothing is restarted; --now does not wait at all.
+wait_for_idle() {
+    if [ "$NOW" = 1 ]; then
+        echo "--now: not waiting for the matches being played."
+        return 0
+    fi
+    local deadline=$(( $(date +%s) + WAIT_MAX_MIN * 60 )) shown="" list rc
+    while :; do
+        rc=0
+        list="$(live_matches)" || rc=$?
+        if [ "$rc" = 0 ]; then
+            [ -n "$shown" ] && echo "Nobody is playing any more."
+            return 0
+        fi
+        if [ "$rc" != 1 ]; then
+            echo "The recorder does not answer on port ${PORT} (not running?): nothing to wait for."
+            return 0
+        fi
+        if [ "$list" != "$shown" ]; then
+            echo "Waiting for the matches being played to end (up to ${WAIT_MAX_MIN} min; --now restarts at once):"
+            echo "$list"
+            shown="$list"
+        fi
+        if [ "$(date +%s)" -ge "$deadline" ]; then
+            echo "Error: still matches after ${WAIT_MAX_MIN} min -- NOT restarted. What was copied goes live at the next restart;" >&2
+            echo "run this again later, or with --now." >&2
+            exit 1
+        fi
+        sleep "$WAIT_POLL_SEC"
+    done
 }
 
 ensure_srv_layout() {
@@ -244,6 +334,7 @@ EOF
     # restart, not start: install is also how a changed unit or a new binary goes live,
     # and "enable --now" leaves an already-running server as it was. restart starts a
     # stopped one too, so install works whether or not the service exists yet.
+    wait_for_idle
     sudo systemctl restart "$SERVICE_NAME"
     refresh_match_cards
     echo "Installed and (re)started."
@@ -262,6 +353,7 @@ refresh_match_cards() {
 restart_service() {
     deploy_binary
     deploy_playback
+    wait_for_idle
     echo "Restarting ${SERVICE_NAME} ..."
     sudo systemctl restart "$SERVICE_NAME"
     refresh_match_cards
@@ -281,6 +373,13 @@ remove_service() {
 status_service() {
     systemctl status "$SERVICE_NAME" --no-pager
 }
+
+NOW=0
+case "${2:-}" in
+    "") ;;
+    --now) NOW=1 ;;
+    *) usage ;;
+esac
 
 case "${1:-}" in
     install) install_service ;;
