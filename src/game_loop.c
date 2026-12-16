@@ -657,7 +657,11 @@ GameFrameResult GameLoop_Frame(void)
 #endif
 
     /* Pause spin loop */
-    while (_paused != 0) {
+    while (_paused != 0
+#ifdef SWOS_SDL_BUILD
+           && _quitToDos == 0   /* (the window's X while paused: the hidden game ran on for ever) */
+#endif
+          ) {
         pauseSpinWaitOneTick();
         GetKey();
         MainKeysCheck(_currentKey);
@@ -668,6 +672,16 @@ GameFrameResult GameLoop_Frame(void)
     /* Handle user stats overlay */
     if (_showingUserStats != 0) {
         KeepStatisticsOnScreen();
+#ifdef SWOS_SDL_BUILD
+        /* The window was closed while the overlay was up: out of the match, as at the
+         * frame's end -- HELD would only bring the next frame back here. */
+        if (_quitToDos != 0
+#ifdef SWOS_NETPLAY
+            && !(NetplayMatch_IsLive() && NetplayMatch_IsP2P())
+#endif
+            )
+            return GAME_FRAME_QUIT;
+#endif
         /* Input a frame at a time: the overlay stays up into the next frame. */
         if (_showingUserStats != 0)
             return GAME_FRAME_HELD;
@@ -1235,7 +1249,11 @@ KeepStatisticsOnScreen(void)
          * recording that opens it closes it on the first pass or before the loop (zkz-12065730
          * frame 1240, zkz-12080203 frame 3040), so for them this is the loop exactly; a netplay peer holding only a prediction
          * of the input that closes it would otherwise spin here for ever. */
-    } while (_showingUserStats != 0 && !_gFrameStepInput);
+    } while (_showingUserStats != 0 && !_gFrameStepInput
+#ifdef SWOS_SDL_BUILD
+             && _quitToDos == 0     /* (the window's X: GameLoop_Frame leaves the match) */
+#endif
+            );
 }
 
 /* ====================================================================
@@ -1372,8 +1390,18 @@ PlayInstantReplayLoop(void)
     ReadTimerDelta();
 
     for (;;) {
+#ifdef SWOS_SDL_BUILD
+        /* Window-close (X) during the replay: out through the abort, as fire does
+         * (paused, the loop below never ended and the hidden game ran on). */
+        if (_quitToDos != 0)
+            goto abort_replay;
+#endif
         /* Paused poll loop */
-        while (_paused != 0) {
+        while (_paused != 0
+#ifdef SWOS_SDL_BUILD
+               && _quitToDos == 0
+#endif
+              ) {
             pauseSpinWaitOneTick();
             GetKey();
             if (_fadeState == 0)
