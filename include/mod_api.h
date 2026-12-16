@@ -615,7 +615,7 @@ typedef struct {
     uint8_t  penalties;     /* ... and/or penalties */
     uint8_t  shootoutOnly;  /* straight to a penalty shoot-out */
     uint8_t  subsMin, subsMax;
-    uint8_t  autoReplays;   /* the goals' instant replays */
+    uint8_t  autoReplays;   /* the goals' instant replays (default: the player's AUTO REPLAYS) */
     uint8_t  stadium;       /* show the stadium screen before (0: straight to the pitch) */
     uint8_t  replayMenu;    /* show REPLAY / EXIT after (0: straight back to the mod) */
     int8_t   score[2];      /* the score at kick-off */
