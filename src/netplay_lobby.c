@@ -1566,6 +1566,8 @@ int32_t NetplayLobby_Start(void)
      * own player's (own_delay): AUTO is the floor for both, an extra no one else's. */
     s_lobby.matchDelay = s_lobby.delay + (mine()->extraDelay > theirs()->extraDelay ?
                                           mine()->extraDelay : theirs()->extraDelay);
+    if (getenv("SWOS_LOBBY_TEST_START_DELAY"))        /* (test: a host's START with more in it) */
+        s_lobby.matchDelay += atoi(getenv("SWOS_LOBBY_TEST_START_DELAY"));
     BE_WRITE_U16(buf + 10 + KEY_BYTES, (uint16_t)s_lobby.matchDelay);
     n = NetplaySetup_Encode(buf + START_HEADER + 4, NetplaySetup_MaxBytes());
     if (n <= 0) {
@@ -1647,13 +1649,27 @@ int32_t NetplayLobby_ApplyMatch(void)
     return 0;
 }
 
-/* This player's input delay in the match: AUTO -- the START's, the host's, never below it -- and
- * this player's own extra frames only. GGPO delays only the local player's input by it
- * (netplay.c ggpo_set_frame_delay), so the two may differ: the other player's extra is theirs. */
+/* This player's input delay in the match: AUTO -- the START's, the host's -- and this player's own
+ * extra frames only. GGPO delays only the local player's input by it (netplay.c
+ * ggpo_set_frame_delay), so the two may differ: the other player's extra is theirs.
+ *
+ * The START's AUTO is taken up to the one this game agreed itself (s_lobby.delay: the larger of
+ * the two proposals, which both sides have), never above: a host's game could otherwise put any
+ * number there and give the other player a delay it does not play itself. Below it is taken as
+ * it comes -- a proposal that went up just before the START leaves the host's game the lower
+ * one, and both then play that. */
 static int32_t own_delay(void)
 {
     const int32_t larger = mine()->extraDelay > theirs()->extraDelay ? mine()->extraDelay : theirs()->extraDelay;
-    const int32_t autoDelay = s_lobby.matchDelay ? s_lobby.matchDelay - larger : s_lobby.delay;
+    int32_t autoDelay = s_lobby.matchDelay ? s_lobby.matchDelay - larger : s_lobby.delay;
+    if (s_lobby.matchDelay && autoDelay > s_lobby.delay) {
+        static int32_t told;            /* (asked by the lobby's drawing too: said once a START) */
+        if (told != s_lobby.matchDelay)
+            fprintf(stderr, "[lobby] the START's input delay %d is above the one agreed here (%d): %d taken\n",
+                    (int)autoDelay, (int)s_lobby.delay, (int)s_lobby.delay);
+        told = s_lobby.matchDelay;
+        autoDelay = s_lobby.delay;
+    }
     return (autoDelay > 0 ? autoDelay : 0) + mine()->extraDelay;
 }
 
