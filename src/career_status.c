@@ -4346,9 +4346,12 @@ main_loop:
         goto main_loop; /* more matches pending in current fixture set */
 
     if (((DIYCompetitionEx *)base)->minSubstitutes != 0) {
-        /* Advance fixture index and continue */
+        /* The transfers made since the last match day: from the day after it (the asm's d6,
+         * left at the LAST phase + 1) to this one. It was this one + 1 to this one, an empty
+         * range, so a league played out again kept every player sold after its first match day. */
+        const uint8_t from = (uint8_t)(viewRP + 1);
         viewRP = base->viewRandomPhase;
-        DIY_AdvanceFixtureIndex((uint16_t)(viewRP + 1), (uint16_t)viewRP);
+        DIY_AdvanceFixtureIndex(from, (uint16_t)viewRP);
         goto main_loop;
     }
 

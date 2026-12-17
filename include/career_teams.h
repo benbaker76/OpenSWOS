@@ -21,6 +21,7 @@ void RestoreSelectedTeams(void);
 /* The records SaveSelectedTeams parked (count, records), and their count set (a loaded career's
  * "selected_teams_parked", save_format_json.c). */
 TeamFileEx *Career_ParkedTeams(uint16_t *count);
+void Career_RepairTmdTeamPool(void);       /* a loaded career: the European clubs' bought players gone */
 void Career_SetParkedTeamCount(uint16_t count);
 
 /* --- Key cache (Chunk 76) --- */

@@ -672,6 +672,19 @@ void Career_AppendTeamToTmdTeamPool(TeamFileEx *team)
     _careerFileBuffer++;
 }
 
+/* A loaded career: its TMD pool's clubs given the career's changes they lack (a save made before
+ * AddCareerPoolPlayer wrote them there: a player bought from a club in Europe still in its squad). */
+void Career_RepairTmdTeamPool(void)
+{
+    const uint16_t was = _gameType;
+    TeamFileEx *t = (TeamFileEx *)&_tmdFileBuffer;
+    _gameType = 4;                  /* career (the patch is the career's; LOAD sets it afterwards) */
+    for (uint16_t i = 0; i < _careerFileBuffer; i++, t++)
+        if (PACK_BE_U16(t->team.countryNumber, t->team.teamOrdinal) != _selTeamNumber && lacksCareerChanges(t))
+            Career_PatchTeamWithForeignMarketPlayers(t);
+    _gameType = was;
+}
+
 /* ================================================================
  * Chunk 90 — Career Competition Team Selection
  *

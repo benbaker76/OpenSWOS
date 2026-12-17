@@ -1465,6 +1465,27 @@ void Career_CommitNewBalanceAndResetFinanceTotals(void)
     _competitionBonuses = 0;
 }
 
+/* Another club's player at `slot` (0..15) into every copy of the club in memory: the selected teams,
+ * the TMD pool (the clubs in Europe), the current team. */
+static void writeLivePlayer(uint16_t teamId, uint16_t slot, PlayerFile player)
+{
+    extern uint16_t _careerFileBuffer, _currentTeamNumber;
+    extern uint8_t  _tmdFileBuffer;              /* (the TMD pool: TeamFileEx records) */
+    extern uint8_t  _currentTeam[];
+    for (uint16_t i = 0; i < _numSelectedTeams; i++)
+        if (PACK_BE_U16(_selectedTeams[i].team.countryNumber, _selectedTeams[i].team.teamOrdinal) == teamId)
+            _selectedTeams[i].players[slot] = player;
+    TeamFileEx *tmd = (TeamFileEx *)&_tmdFileBuffer;
+    for (uint16_t i = 0; i < _careerFileBuffer; i++)
+        if (PACK_BE_U16(tmd[i].team.countryNumber, tmd[i].team.teamOrdinal) == teamId)
+            tmd[i].players[slot] = player;
+    if (_currentTeamNumber == teamId) {
+        TeamFileEx *ct = (TeamFileEx *)_currentTeam;
+        if (PACK_BE_U16(ct->team.countryNumber, ct->team.teamOrdinal) == teamId)
+            ct->players[slot] = player;
+    }
+}
+
 /* ================================================================
  * AddCareerPoolPlayer  (SWOS2.s line 71391)
  *
@@ -1518,6 +1539,11 @@ void AddCareerPoolPlayer(uint16_t teamNumber, uint16_t playerOrdinal, PlayerFile
 
     _numForeignMarketPlayers2 = idx + 1;
     _pendingForeignPlayerCount = _pendingForeignPlayerCount + 1;
+    /* (the deal changed the one copy GetTeamPointer found, as the original did: a club in Europe is
+     *  in the TMD pool too, and there the player sold stayed -- seen at his old club again, beside
+     *  the career club's, whenever that copy was read: Schick and Beier, 2026-12-17) */
+    if (teamNumber != _selTeamNumber && playerOrdinal < 16)
+        writeLivePlayer(teamNumber, playerOrdinal, entry->player);
     _lastLoadedExtNumber = 255;
 }
 
@@ -1533,9 +1559,6 @@ void AddCareerPoolPlayer(uint16_t teamNumber, uint16_t playerOrdinal, PlayerFile
  * ================================================================ */
 int32_t Career_WriteTeamPlayer(uint16_t teamId, uint16_t slot, const PlayerFile *player)
 {
-    extern uint16_t _careerFileBuffer, _currentTeamNumber;
-    extern uint8_t  _tmdFileBuffer;              /* (the TMD pool: TeamFileEx records) */
-    extern uint8_t  _currentTeam[];
     extern uint8_t  _viewRandomPhase;
     if (slot >= 16 || teamId == _selTeamNumber || !player)
         return -1;
@@ -1560,18 +1583,7 @@ int32_t Career_WriteTeamPlayer(uint16_t teamId, uint16_t slot, const PlayerFile 
         _numForeignMarketPlayers2++;
         _pendingForeignPlayerCount++;
     }
-    for (uint16_t i = 0; i < _numSelectedTeams; i++)
-        if (PACK_BE_U16(_selectedTeams[i].team.countryNumber, _selectedTeams[i].team.teamOrdinal) == teamId)
-            _selectedTeams[i].players[slot] = *player;
-    TeamFileEx *tmd = (TeamFileEx *)&_tmdFileBuffer;
-    for (uint16_t i = 0; i < _careerFileBuffer; i++)
-        if (PACK_BE_U16(tmd[i].team.countryNumber, tmd[i].team.teamOrdinal) == teamId)
-            tmd[i].players[slot] = *player;
-    if (_currentTeamNumber == teamId) {
-        TeamFileEx *ct = (TeamFileEx *)_currentTeam;
-        if (PACK_BE_U16(ct->team.countryNumber, ct->team.teamOrdinal) == teamId)
-            ct->players[slot] = *player;
-    }
+    writeLivePlayer(teamId, slot, *player);
     _lastLoadedExtNumber = 255;     /* (a team file read again gets the pool's change) */
     return 0;
 }
