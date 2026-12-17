@@ -37,6 +37,10 @@ int32_t MatchChat_Typing(void);
  * every key and typed character until ENTER (onSend gets the cleaned UTF-8 line, never empty),
  * ESC or TAB. One line at a time: opening it drops the match's, and the other way round. */
 void        ChatLine_Open(void (*onSend)(const char *utf8));
+/* TAB outside a match, the line closed: `open` is asked (the lobby's: its chat field, when the
+ * lobby is the screen) -- 1 when it opened a line, and the TAB is taken. As in a match, the
+ * next TAB closes the line again. */
+void        ChatLine_SetTabOpener(int32_t (*open)(void));
 void        ChatLine_Close(void);
 int32_t     ChatLine_IsOpen(void);
 const char *ChatLine_Text(void);

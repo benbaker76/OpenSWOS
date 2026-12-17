@@ -1664,6 +1664,7 @@ void OnlineMenus_LobbyChatOpen(void) { ChatLine_Open(lobby_say); }
 static void selectInputChatMsg(void)
 {
     if (InputText(sizeof s_chatInput, (uint8_t *)entry_at(MpGameSetupMenu_inputChatMsg)) == 0 &&
+        !InputText_EndedByTab() &&      /* (TAB: closed, the line kept unsaid -- as in a match) */
         NetplayLobby_Say(s_chatInput) == 0)
         s_chatInput[0] = 0;
 }
@@ -1706,6 +1707,8 @@ static int32_t lobby_can_start(void)
     return NetplayLobby_CanStart() && Account_LobbyCanStart();
 }
 
+static int32_t s_tabChat;            /* TAB pressed: the chat field opens (lobby_tab_chat) */
+
 static void mpGameSetupMenu_OnDraw(void)
 {
     extern int _gDosGameplay;
@@ -1723,6 +1726,16 @@ static void mpGameSetupMenu_OnDraw(void)
     if (st == LOBBY_KICKOFF) {
         run_live_match();
         return;
+    }
+    if (s_tabChat) {                    /* TAB: the chat field (lobby_tab_chat) */
+        extern uint8_t _currentMenu[];
+        s_tabChat = 0;
+        if (st == LOBBY_OPEN) {
+            /* chosen and pressed, as fire on it does: the menu opens it once all of it is drawn
+             * (opened here, mid-draw, the rest of the lobby was not on the screen while typing) */
+            ((Menu *)_currentMenu)->selectedEntry = entry_at(MpGameSetupMenu_inputChatMsg);
+            Menu_PressSelected();
+        }
     }
 
     lobby_layout();
@@ -2964,12 +2977,28 @@ static const void *find_handler(const char *name)
     return NULL;
 }
 
+/* TAB in the lobby opens its chat field, as TAB opens the chat in a match (ChatLine_SetTabOpener);
+ * a TAB in the field closes it again, unsaid (selectInputChatMsg). Only with the lobby itself the
+ * screen, open, and no field being typed in. The field is opened from the lobby's draw, not from
+ * the event that brought the TAB (s_tabChat): typing in it runs the menu's own loop. */
+static int32_t lobby_tab_chat(void)
+{
+    extern uint8_t _currentMenu[];
+    extern volatile uint16_t _gTextInputActive;
+    if (_gTextInputActive || ((Menu *)_currentMenu)->onDraw != (MenuVoidFn)mpGameSetupMenu_OnDraw ||
+        NetplayLobby_State() != LOBBY_OPEN)
+        return 0;
+    s_tabChat = 1;
+    return 1;
+}
+
 void OnlineMenus_Init(void)
 {
     static int32_t registered;
     if (registered)
         return;
     registered = 1;
+    ChatLine_SetTabOpener(lobby_tab_chat);
     MenuJson_RegisterSymbols(k_handlers, (int)(sizeof k_handlers / sizeof k_handlers[0]));
     if (FORK_HOOK(init))
         online_menus_fork()->init();
