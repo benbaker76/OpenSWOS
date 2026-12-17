@@ -533,6 +533,30 @@ The game's own file is read without the overlay, so a mod never replaces the who
 Checked: two mods each renaming an OPTIONS row and both renaming a third -- both renames shown,
 the first mod's winning the shared one.
 
+**Built: menu additions** (`src/menu_load_json.c`, `merge_mod_additions`). A mod that only adds
+entries to a menu does not copy it: `data_json/menus/<name>.add.json` holds just `{"items": [...]}`
+-- the entries it adds -- and the game puts them after the menu's own when the menu is loaded
+(the menus loaded from JSON when first shown: SWOS 2020's and OpenSWOS's), each enabled mod's in the
+mods' order. Their ordinals follow the menu's last (`<Menu>_numEntries + i`), so the mod's code finds
+them; their handlers are the mod's (`<slug>.<name>`), and a `before_draw` of its own can hide one or
+link it into the menu's cursor moves. The menu itself stays the game's (or a mod's whole copy, the
+overlay, which then gets the additions too), so the game's layout is the JSON's alone. From SWOS United (Pelorojo,
+2026-12-16), kept the same so a mod made for either game adds its entries in both; its first user
+there is SWOS United's teamimport2020 (IMPORT FROM SWOS 2020 on MY CUSTOM TEAMS). Log: `[menu-json] <name>: entries added by <file>`.
+
+A compiled menu (one of the game's own, installed from JSON in place) has no room for more entries.
+Where the game opens one through `MenuJson_WithAdditions(name, compiled)` -- so far
+`importTacticsMenu` (`ImportTactics`) and `selectFilesMenu` (the load / save file list) -- a mod's
+additions make it build that menu from JSON as a menu of its own, with them; without any it is the
+compiled one as before. Another compiled menu needs the same call where it is shown (SWOS United's
+teamimport2020 uses both: LOAD OR IMPORT FROM 2020, and IMPORT FROM 2020 beside the file list's ABORT).
+
+A mod's menu file -- a whole copy (the overlay) or an addition -- that names a handler of that mod's
+(`<slug>.<name>`) which the mod's code does not have is a file of another version of the mod, left
+by an update that laid the new files over the old ones (an installer over an older game, a zip
+unpacked over one). It is not used: the game's own menu, or the menu without that addition, and a
+log line `[menu-json] <file>: not used -- it names <handler>, which the mod does not have`.
+
 **Next, in order:**
 
 1. **A MODS screen** (OPTIONS -> MODS) -- **built** (`src/mods_menu.c`,

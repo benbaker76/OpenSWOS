@@ -47,6 +47,7 @@
 #include "player_looks.h"
 #include "shirt_edit.h"
 #include "edit_tactics.h"
+#include "menu_load_json.h"
 #include "endian_helpers.h"
 #include "menu_system.h"
 #include "string_utils.h"
@@ -732,7 +733,11 @@ void ImportTactics(void)
 {
     EditTacticsMenuSavePlayerPositions();
 
+#ifdef SWOS_SDL_BUILD
+    ShowMenu(MenuJson_WithAdditions("importTacticsMenu", _importTacticsMenu));   /* (a mod's entries) */
+#else
     ShowMenu(_importTacticsMenu);
+#endif
 
     int16_t selected = (int16_t)_importMenuSelectedTactics;
     if (selected < 0)

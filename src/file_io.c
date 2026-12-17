@@ -11,6 +11,7 @@
 #include "text_render.h"     /* GetTextWidth: a long name shortened */   /* the save folder's listing: SAVE_LIST_* */
 #include "game_types.h"   /* CompetitionSlotBuffer (Phase B raw-save size) */
 #include "file_io.h"
+#include "menu_load_json.h"
 #ifdef SWOS_SDL_BUILD
 #include "diy_import_dos.h"
 #endif
@@ -1011,7 +1012,11 @@ static void showFileList(void)
 {
     extern uint16_t _fireResetFlag;
     _fireResetFlag = 1;
+#ifdef SWOS_SDL_BUILD
+    ShowMenu(MenuJson_WithAdditions("selectFilesMenu", _selectFilesMenu));     /* (a mod's entries) */
+#else
     ShowMenu(_selectFilesMenu);
+#endif
     _fireResetFlag = 1;
 }
 
