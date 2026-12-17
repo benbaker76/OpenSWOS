@@ -337,6 +337,22 @@
       });
     })();
 
+    // --- Silent while the page is hidden (another tab -- swos.eu's live matches from the TV --
+    //     or the window minimized): the browser goes on playing the menu's music in a tab
+    //     nobody looks at. The page's audio is held, not the game; it plays on when the page is
+    //     shown again. Only audio this page held is resumed (not before the start click). ---
+    (function () {
+      var held = false;
+      document.addEventListener('visibilitychange', function () {
+        var a = window.Module && Module.SDL2 && Module.SDL2.audioContext;
+        if (!a) return;
+        try {
+          if (document.hidden && a.state === 'running') { held = true; a.suspend(); }
+          else if (!document.hidden && held) { held = false; a.resume(); }
+        } catch (e) { }
+      });
+    })();
+
     // --- Fullscreen toggle. Mobile browsers have no F11 and only allow
     //     requestFullscreen() from a user gesture (a tap) — never from an
     //     orientationchange handler — so a tappable button is the only reliable
