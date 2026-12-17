@@ -30,8 +30,9 @@ see `SDL_ONLY_SRCS` in `Makefile.amiga`.
 > `openswos-team`, ggpo-x branch `openswos`): a build of another fork with different ones
 > does not meet it online.
 
-**Forks:** SWOS United (github.com/SWOS-United) is a fork of OpenSWOS, its own project: it takes
-OpenSWOS's changes when ITS team chooses, and its online play is its own (servers, log-in). The
+**Forks:** SWOS United (github.com/SWOS-United) began as a fork and is a separate project since
+2026-12-14 (it left the fork network): nothing is merged either way, and a fix of theirs comes here
+only when ported on purpose (cherry-picked, credited). For any fork, the
 project's name, online identifiers, servers and player folder are ALL in
 `include/project_identity.h` -- never write them anywhere else (docs/FORKING.md), so a fork that
 does merge changes nothing else for them.

@@ -1,7 +1,7 @@
 /*
  * project_identity.h -- what this project is called, and how it is told apart online.
  *
- * A fork of OpenSWOS (SWOS United, github.com/SWOS-United, is one) changes THIS file, and only
+ * A fork of OpenSWOS changes THIS file, and only
  * this one, for its name, its online identifiers and its servers, so that a fork which merges
  * OpenSWOS's later changes never conflicts over them (docs/FORKING.md). Every string the
  * player sees that names the project, and every identifier another build or a server
@@ -45,7 +45,7 @@
 #define PROJECT_APP_ID          "net.openswos.game"
 
 /* The data setup's Mac bundle id (tools/swosdata/CMakeLists.txt): kept as it was first shipped, so
- * macOS keeps the folder permissions a player gave it. A fork gives its own (United: PROJECT_APP_ID
+ * macOS keeps the folder permissions a player gave it. A fork gives its own (e.g. PROJECT_APP_ID
  * ".setup"); without a quoted string here the setup's id is PROJECT_APP_ID ".setup". */
 #define PROJECT_SETUP_APP_ID    "com.baker76.openswos.setup"
 
@@ -103,17 +103,17 @@
 /* DEFAULT MODS: canonical mods this game turns ON by default whatever their manifest's "default"
  * says -- still listed, and a player may turn them off ([mods] disabled), unlike a static one.
  * Slugs, separated by commas or spaces. OpenSWOS: none (each mod.json's "default" decides). A
- * fork lists the ones its look is built on (SWOS United: dosmenus). */
+ * fork lists the ones its look is built on (e.g. dosmenus). */
 #define PROJECT_DEFAULT_MODS    ""
 
 /* OFF MODS: canonical mods this game turns OFF by default whatever their manifest's "default"
  * says -- still listed, and a player may turn them on ([mods] enabled). Slugs, separated by commas
- * or spaces. OpenSWOS: none. A fork lists the ones its game does without (SWOS United: the
- * challenge packs that are not SWOS 2020's). */
+ * or spaces. OpenSWOS: none. A fork lists the ones its game does without (e.g. challenge
+ * packs it does not want). */
 #define PROJECT_OFF_MODS        ""
 
 /* The menu shading mod's (dosmenus) look at start-up: 0 the PC's shading, 1 the Amiga's flat
- * menus (F5 switches it while the game runs). Both OpenSWOS and SWOS United: 1 (the owner, 2026-11-09). */
+ * menus (F5 switches it while the game runs). OpenSWOS: 1 (the owner, 2026-11-09). */
 #define PROJECT_MENU_LOOK_AMIGA 1
 
 #endif /* PROJECT_IDENTITY_H */
