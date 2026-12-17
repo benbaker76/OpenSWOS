@@ -73,6 +73,21 @@ extern int16_t  IsNewJobOffer(uint16_t teamNumber);
 extern int16_t  IsOldJobOffer(uint16_t teamNumber);
 extern void     AddJobOffer(uint16_t teamNumber, uint32_t initialFunds);
 extern int16_t  GetBoardConfidenceScore(void);
+
+/* Is this club in the career's league this season? A club loaded as a cup opponent can keep last
+ * season's division on its record: Lazio, just relegated, read as a Serie A club, and its place in
+ * the table was asked for -- FindTeamInDIY stops the game for a club that is not there (0x6006).
+ * (Playaveli, SWOS United 1573f9b0.) */
+static int32_t in_career_league(uint16_t teamId)
+{
+    const DIYCompetitionEx *c = (const DIYCompetitionEx *)&_primaryCompetitionBuf;
+    if (c->base.competitionType != 0)
+        return 1;                       /* (no league: FindTeamInDIY's own search, as before) */
+    for (int32_t i = 0; i < c->base.numTeams; i++)
+        if (BE_READ_U16(&c->matchData.league.leagueTeamIds[i]) == teamId)
+            return 1;
+    return 0;
+}
 extern int16_t  IsTeamCodeOkForNationalSelector(uint16_t code);
 extern int16_t  IsPlayerOkForNationalSelector(void);
 extern uint16_t FindTeamInDIY(uint16_t teamId, DIYCompetition *compBuffer);
@@ -1313,7 +1328,7 @@ searchDomestic:
 
             /* Check division index match */
             uint16_t divIdx = _currentDivisionIndex;
-            if ((uint8_t)divIdx != a0tf->league) {
+            if ((uint8_t)divIdx != a0tf->league || !in_career_league(teamId)) {
                 foundTeamId = teamId;
                 goto foundWithBalance;
             }
