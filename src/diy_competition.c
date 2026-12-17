@@ -9365,6 +9365,8 @@ static uint8_t *prependCountryNameIfClub(uint8_t *record, uint8_t *dst)
         uint8_t *namePtr = countryEntry + 1;
         while (*namePtr) namePtr++;
         namePtr++; /* past null — points to second string */
+        if (*namePtr == 0)
+            return dst;     /* no adjective (the moon mod's planets, as the Moon demo has them): no space */
         dst = StringCopy(namePtr, dst);
         *dst++ = ' ';
     }

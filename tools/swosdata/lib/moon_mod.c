@@ -64,9 +64,11 @@ static const struct { const char *team, *json; uint8_t country; } kPlanets[] = {
 #define PLANETS 3
 
 /* The demo's names (its program's strings), by the game's string symbols (translations). */
+/* (The demo's planets have no adjective -- " MOON\0\0" in its program -- so a club competition's
+ * title reads MOON PREMIER, not MOON MOON PREMIER: prependCountryNameIfClub, diy_competition.c.) */
 static const char *const kCountries[][3] = {    /* symbol, name, adjective */
-    { "_aEngland", "MOON", "MOON" }, { "_aEngland_0", "MOON", "MOON" },
-    { "_aItaly", "MERCURY", "MERCURY" }, { "_aScotland", "VENUS", "VENUS" },
+    { "_aEngland", "MOON", "" }, { "_aEngland_0", "MOON", "" },
+    { "_aItaly", "MERCURY", "" }, { "_aScotland", "VENUS", "" },
     { "_aEurope", "MILKY WAY", "EUROPEAN" },
 };
 static const char *const kStrings[][2] = {

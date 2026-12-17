@@ -24,8 +24,9 @@ from it:
 | `sound/MENMUSIC.MOD` | the menu music, a ProTracker module | `moon/MENMUSIC.MOD` (RNC) |
 | `SWOS2` | the demo's program: its nationality codes (its own order) | used to renumber the planets' players |
 
-Not used yet: the demo's own sprites and menu pictures (`grafs/CJCTEAM1-3.RAW`, `CJCTEAMG.RAW`,
-`CJCBENCH.RAW`, `MENUBG.RAW`, ...).
+Not used: the demo's own sprites and menu pictures (`grafs/CJCTEAM1-3.RAW`, `CJCTEAMG.RAW`,
+`CJCBENCH.RAW`, `CJCBITS.RAW`, `MENUBG.RAW`, ...). Compared with 96/97's (2026-12-17) they are the
+same players a year earlier -- not moon art -- and lack the goal celebration's frames, so 96/97's stay.
 
 ## The data: a team database mod made by the setup
 
@@ -84,10 +85,16 @@ mod may use (docs/MODS.md §38):
 
 ## Not done
 
-- The league table reads "MOON MOON PREMIER" (the country's adjective is MOON too).
-- The `flags` mod shows England's flag for MOON's clubs.
-- VENUS's leagues are Scotland's (PREMIER DIVISION ...): the names are shared strings, so a
-  translation cannot give them; SWOS United sets them on the record while MOON is played.
-- The menus' blues: OpenSWOS's menus are PC blue by default, near the demo's; with the Amiga's
-  purple ones MOON keeps them purple (SWOS United recolours them).
-- The demo's own sprites.
+- The menus' blues: SWOS United recolours its purple menus for MOON; OpenSWOS's menus are not
+  purple, so nothing here does.
+
+## Done since the first version (2026-12-17)
+
+- The planets have no adjective, as in the demo's program (" MOON\0\0"): a club competition's
+  title reads MOON PREMIER, not MOON MOON PREMIER (`prependCountryNameIfClub` adds no space for an
+  empty one). The setup's part `moon` is version 2 for it.
+- The `flags` mod's `flags.json` has `mods.moon`: the planets' clubs take MOON's, MERCURY's and
+  VENUS's flags (`flags/Moon.bmp` ..., drawn by `scripts/draw_extra_flags.py`), and the planets'
+  national teams find them by name.
+- VENUS's leagues are VENUS LEAGUE and VENUS LEAGUE 2 (set on Scotland's record by `mod_moon.c`,
+  as SWOS United does).

@@ -52,9 +52,9 @@ kDiskFiles = ("grafs/SWCPITCH.MAP", "sound/MENMUSIC.MOD")
 kMoonUnited = ("ENGLAND", 23, "GRRH XQCNHG", "MOON UNITED")
 
 # The demo's names (its program's strings), by the game's string symbols (translations).
-kMoonCountries = {                      # (symbol: name, adjective)
-    "_aEngland": ("MOON", "MOON"), "_aEngland_0": ("MOON", "MOON"),
-    "_aItaly": ("MERCURY", "MERCURY"), "_aScotland": ("VENUS", "VENUS"),
+kMoonCountries = {                      # (symbol: name, adjective -- the demo's planets have none:
+    "_aEngland": ("MOON", ""), "_aEngland_0": ("MOON", ""),    #  " MOON\0\0", so a table reads
+    "_aItaly": ("MERCURY", ""), "_aScotland": ("VENUS", ""),   #  MOON PREMIER, not MOON MOON PREMIER)
     "_aEurope": ("MILKY WAY", "EUROPEAN"),
 }
 kMoonStrings = {

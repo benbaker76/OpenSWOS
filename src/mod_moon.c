@@ -43,6 +43,16 @@ static void moon_init(void)
     GameplayStyle_Borrow(GAMEPLAY_MOON);
     fprintf(stderr, "[moon] the moon's physics (gameplay MOON) while the moon mod is on\n");
 
+    {   /* VENUS's leagues (Scotland's record): it has no names of its own -- it takes the ones every
+         * such country shares (PREMIER DIVISION, DIVISION 1), so a translation cannot give them. The
+         * demo's VENUS LEAGUE and VENUS LEAGUE 2 (Redhair's, SWOS United 532008ac), for the run. */
+        extern CompetitionLeague _scottishLeague;
+        static char kFirst[] = "VENUS LEAGUE", kSecond[] = "VENUS LEAGUE 2";
+        char **n = _scottishLeague.name;
+        n[0] = n[1] = kFirst;
+        n[2] = n[3] = kSecond;
+    }
+
     /* The crater pitch is an Amiga map: the Amiga's drawing for the matches, when the player has
      * its graphics (an assets folder made from SWOS 2020 alone has none) and the demo's map. */
     if (swos_data_exists(kPitch) && swos_data_exists("grafs_aga/SWCPICH1.MAP")) {

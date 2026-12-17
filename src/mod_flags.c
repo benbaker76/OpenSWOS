@@ -9,6 +9,7 @@
  * letters (GREECE: flags/Greece.bmp); a club with none of those takes the flag of the country it
  * plays for, countries[] (World_FileCountry: a world's second file is its country's; World 2026-27's
  * new countries have their numbers there too).
+ * mods[slug] (teams, countries), for an enabled mod, comes before all of it (the moon mod's planets).
  * A team with none (SOVIET UNION, a club of a competition's own) gets no flag. The art is
  * GoSquared's 24-pixel set (MIT: LICENSE_Flags.txt), each flag the icon's 22 x 16 middle; a mod
  * that wants others puts its own BMP of the same name in its flags/ folder (the overlay).
@@ -21,6 +22,7 @@
 
 #include "mjson.h"
 #include "world.h"
+#include "mods.h"          /* Mods_IsOn: flags.json's mods[] */
 
 #include <SDL.h>
 #include "gfx.h"
@@ -98,6 +100,34 @@ static void flag_name(const ModMatchTeam *t, char *out, int cap)
     out[0] = 0;
     if (!s_json)
         return;
+    {   /* mods[an enabled mod's slug]: a mod's own teams and countries first (the moon mod: its
+         * planets' clubs play in England's, Italy's and Scotland's files, docs/MOON.md) */
+        const char *obj;
+        int olen;
+        if (mjson_find(s_json, (int)s_jsonLen, "$.mods", &obj, &olen) == MJSON_TOK_OBJECT) {
+            int off = 0, ko, kl, vo, vl, vt;
+            while ((off = mjson_next(obj, olen, off, &ko, &kl, &vo, &vl, &vt)) != 0) {
+                char slug[40], q[96];
+                if (vt != MJSON_TOK_OBJECT || kl - 2 <= 0 || kl - 2 >= (int)sizeof slug)
+                    continue;
+                memcpy(slug, obj + ko + 1, (size_t)(kl - 2));
+                slug[kl - 2] = 0;
+                if (!Mods_IsOn(slug))
+                    continue;
+                if (t->uuid[0]) {
+                    snprintf(q, sizeof q, "$.teams.%s", t->uuid);
+                    if (mjson_get_string(obj + vo, vl, q, out, cap) > 0)
+                        return;
+                }
+                if (t->country < 80 || t->country > 85) {
+                    snprintf(q, sizeof q, "$.countries.%u", (unsigned)t->country);
+                    if (mjson_get_string(obj + vo, vl, q, out, cap) > 0)
+                        return;
+                }
+                out[0] = 0;
+            }
+        }
+    }
     {   /* worlds[the world's tag]: its own teams and countries first (World 2026-27's country 41 is
          * Serbia's league, 1984-85's Yugoslavia SFR Yugoslavia's) */
         const char *tag = World_Tag();
