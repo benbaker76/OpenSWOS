@@ -582,6 +582,12 @@ ifeq ($(UNAME_S),Darwin)
 LDFLAGS += -Wl,-ld_classic
 endif
 
+# Windows: a windowed program, so that no console window opens beside the game. Started from a
+# command prompt it still writes there (std_streams, src/main.c).
+ifneq (,$(findstring cygwin,$(GCC_MACHINE)))
+LDFLAGS += -Wl,--subsystem,windows
+endif
+
 # The original game's data is not in this repo: the data setup (tools/swosdata)
 # builds it from the player's own copy into the assets folder, the same folder
 # the game reads at run time (swos_assets_dir() in src/swos_io.c). The web build

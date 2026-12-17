@@ -621,8 +621,64 @@ int32_t Main_CanRelaunch(void) { return 0; }
 int32_t Main_Relaunch(void) { return 0; }
 #endif
 
+#if defined(__CYGWIN__)
+#include <fcntl.h>           /* fcntl, open, pipe2: the standard streams of a windowed program */
+/* SWOS.exe is a windowed program: started from Explorer it has no console, and no stdin, stdout or
+ * stderr -- the first files the game opened would get their numbers, and every fprintf would write
+ * into them. So each missing one is made here: the console of the command prompt the game was started
+ * from; without one, /dev/null, and for stderr a pipe, whose lines go into SWOS.log once it is open
+ * (std_early_lines: which SWOS.ini, which gameplay). A run with its output redirected keeps it. */
+__declspec(dllimport) int __stdcall AttachConsole(unsigned int pid);     /* (windows.h is not for this file) */
+static int s_earlyRead = -1;
+
+static void std_streams(void)
+{
+    const int missing = (fcntl(0, F_GETFD) < 0) | (fcntl(1, F_GETFD) < 0) << 1 | (fcntl(2, F_GETFD) < 0) << 2;
+    int fd, console = -1, ends[2];
+    if (!missing)
+        return;
+    do                                  /* (0, 1 and 2 taken, whatever comes after) */
+        fd = open("/dev/null", O_RDWR);
+    while (fd >= 0 && fd < 2);
+    if (fd > 2)
+        close(fd);
+    if (missing & 6) {
+        if (AttachConsole((unsigned int)-1))    /* (ATTACH_PARENT_PROCESS) */
+            console = open("/dev/conout", O_WRONLY);
+        if (console >= 0) {
+            if (missing & 2)
+                dup2(console, 1);
+            if (missing & 4)
+                dup2(console, 2);
+            close(console);
+        } else if ((missing & 4) && pipe2(ends, O_CLOEXEC | O_NONBLOCK) == 0) {
+            dup2(ends[1], 2);
+            close(ends[1]);
+            s_earlyRead = ends[0];
+        }
+    }
+}
+
+/* stderr is SWOS.log now: what was said before it was open. */
+static void std_early_lines(void)
+{
+    char buf[512];
+    ssize_t n;
+    if (s_earlyRead < 0)
+        return;
+    while ((n = read(s_earlyRead, buf, sizeof buf)) > 0)
+        fwrite(buf, 1, (size_t)n, stderr);
+    close(s_earlyRead);
+    s_earlyRead = -1;
+}
+#else
+static void std_streams(void) {}
+static void std_early_lines(void) {}
+#endif
+
 int main(int argc, char **argv)
 {
+    std_streams();
     note_self(argv);                    /* (Main_Relaunch: the mods screen's restart) */
     /* Line-buffer stdout. Every self-test and harness in here reports progress
      * as it goes, and stdout to a FILE or a PIPE is block buffered -- so a run
@@ -1680,6 +1736,7 @@ int main(int argc, char **argv)
      * does not have, and the log they actually send us is the thing that has to
      * answer "which build is this?" on its own. */
     fprintf(stderr, "[build] %s\n", Build_Version());
+    std_early_lines();
 
     /* The mods (include/mods.h): --mods, else SWOS_MODS_ENABLED, else SWOS.ini's [mods] enabled.
      * Before anything reads the game's data -- translations included, which a mod may carry. */
