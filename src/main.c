@@ -1650,16 +1650,6 @@ int main(int argc, char **argv)
      * are derived from the monitor's aspect ratio just after SDL_Init — see below. */
     if (opts.dos_dir[0])
         snprintf(_gDosGraphicsDir, sizeof _gDosGraphicsDir, "%s", opts.dos_dir);
-    /* SWOS 2020's pitches come from the player's own SWOS 2020 install (the data
-     * setup copies them); without them, draw the PC game's. SWOS.ini keeps "2020". */
-    if (_gDosGraphics && strcmp(_gDosGraphicsDir, "grafs_2020") == 0) {
-        extern int swos_data_exists(const char *rel);
-        if (!swos_data_exists("grafs_2020/pitch1.dat")) {
-            snprintf(_gDosGraphicsDir, sizeof _gDosGraphicsDir, "%s", "grafs_dos");
-            fprintf(stderr, "[assets] no SWOS 2020 pitches (grafs_2020/): drawing the PC game's\n");
-        }
-    }
-
     /* Redirect stderr to SWOS.log in the per-user game folder (beside SWOS.ini
      * and save/ — swos_user_dir(), resolved above). Saves the tester from having
      * to remember `2> SWOS.log`, and keeps the log out of a possibly read-only
@@ -1691,6 +1681,18 @@ int main(int argc, char **argv)
     /* The mods (include/mods.h): --mods, else SWOS_MODS_ENABLED, else SWOS.ini's [mods] enabled.
      * Before anything reads the game's data -- translations included, which a mod may carry. */
     mods_start(&opts);
+    /* SWOS 2020's pitches come from the player's own SWOS 2020 install (the data setup copies
+     * them) or from a pitch DLC, a mod with its own grafs_2020/ (the DLC Manager turns on
+     * [graphics] style 2020 with it); without either, draw the PC game's. SWOS.ini keeps
+     * "2020". Asked once the mods are on: before them a pitch DLC was not seen, and its
+     * pitches were shown only to a player who had SWOS 2020 installed as well. */
+    if (_gDosGraphics && strcmp(_gDosGraphicsDir, "grafs_2020") == 0) {
+        extern int swos_data_exists(const char *rel);
+        if (!swos_data_exists("grafs_2020/pitch1.dat")) {
+            snprintf(_gDosGraphicsDir, sizeof _gDosGraphicsDir, "%s", "grafs_dos");
+            fprintf(stderr, "[assets] no SWOS 2020 pitches (grafs_2020/, nor a pitch DLC): drawing the PC game's\n");
+        }
+    }
     /* The built-in mods that are on, set up (include/mod_api.h ModDef.init): their entries and
      * their menus' handlers -- before the menus are built from JSON, which name them. */
     { extern void ModHooks_Init(void); ModHooks_Init(); }
