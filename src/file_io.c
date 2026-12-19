@@ -1005,6 +1005,31 @@ void ExitDisk(void)
     SetExitMenuFlag();
 }
 
+#ifdef SWOS_SDL_BUILD
+/* The save folder's listing holds SAVE_LIST_MAX files, and the folder more than that once every
+ * match leaves a replay there: the listing is asked for the files its screen shows and no others
+ * (resload.c fs_listdir). A file's kind as the lists below read it: from its first dot. */
+extern void Resload_ListWanted(int32_t (*wanted)(const char *name));
+
+static uint32_t name_ext(const char *name)
+{
+    const uint8_t *scan = (const uint8_t *)name;
+    uint32_t ext = 0;
+    while (*scan != 0 && *scan != 0x2E) /* '.' */
+        scan++;
+    for (int32_t i = 0; i < 4; i++) {
+        ext = (ext << 8) | *scan;
+        if (*scan) scan++;
+    }
+    return ext;
+}
+
+static int32_t save_list_wants(const char *name)
+{
+    return name_ext(name) == _extension;
+}
+#endif
+
 /* The file list, with the fire that opened it not the list's, nor the one that chose a file the
  * screen's after it: held a moment (or through the writing of a career), it pressed there again --
  * a new save's name typed, SAVE was pressed once more (Playa, 2026-12-10). */
@@ -1051,7 +1076,13 @@ int16_t SelectFileToSaveDialog(uint32_t filterExt, uint8_t *defaultFilename,
     _menuTitle = (uintptr_t)menuTitleStr;
     StringCopy(defaultFilename, _inputSaveFilename);
 
+#ifdef SWOS_SDL_BUILD
+    Resload_ListWanted(save_list_wants);    /* (the kind saved alone: resload.c fs_listdir) */
+#endif
     result = FindFilesExtensionPresent((uint8_t *)0);
+#ifdef SWOS_SDL_BUILD
+    Resload_ListWanted(NULL);
+#endif
     if (result != 0) {
         ShowFsErrorByCode((uint16_t)result);
         return 1;
@@ -1135,6 +1166,29 @@ void FileIo_ListOnly(uint32_t ext1, uint32_t ext2)
     s_listOnly[1] = ext2;
 }
 
+/* A file of this kind is in the load list as it is asked for now (FileIo_ListOnly). */
+static int32_t load_list_shows(uint32_t ext)
+{
+    return (ext == 0x2E444959u || /* .DIY */
+            ext == 0x2E505245u || /* .PRE */
+            ext == 0x2E534541u || /* .SEA */
+            ext == 0x2E434152u || /* .CAR */
+            ext == 0x2E544143u || /* .TAC */
+            ext == 0x2E48494Cu || /* .HIL */
+            ext == 0x2E52504Cu    /* .RPL (PC whole-match replay) */
+#ifdef SWOS_SDL_BUILD
+            || ext == 0x2E535250u /* .SRP (OpenSWOS whole-match replay) */
+#endif
+            ) && (s_listOnly[0] == 0 || ext == s_listOnly[0] || ext == s_listOnly[1]);
+}
+
+#ifdef SWOS_SDL_BUILD
+static int32_t load_list_wants(const char *name)
+{
+    return load_list_shows(name_ext(name));
+}
+#endif
+
 __attribute__((used, externally_visible))
 int16_t GetFilenameAndExtension(uint32_t preferredExt, uint8_t *defaultFilename,
                                  uint8_t *menuTitleStr)
@@ -1152,7 +1206,13 @@ int16_t GetFilenameAndExtension(uint32_t preferredExt, uint8_t *defaultFilename,
     _menuTitle = (uintptr_t)menuTitleStr;
     StringCopy(defaultFilename, _inputSaveFilename);
 
+#ifdef SWOS_SDL_BUILD
+    Resload_ListWanted(load_list_wants);    /* (the kinds this list shows alone: resload.c fs_listdir) */
+#endif
     result = FindFilesExtensionPresent((uint8_t *)0);
+#ifdef SWOS_SDL_BUILD
+    Resload_ListWanted(NULL);
+#endif
     if (result != 0) {
         ShowFsErrorByCode((uint16_t)result);
         return 1;
@@ -1186,17 +1246,7 @@ int16_t GetFilenameAndExtension(uint32_t preferredExt, uint8_t *defaultFilename,
              * Automatically saved replays ([replays] auto_save) make that likely. */
             if (_totalNumberOfFiles >= 45)
                 break;
-            if ((ext == 0x2E444959u || /* .DIY */
-                 ext == 0x2E505245u || /* .PRE */
-                 ext == 0x2E534541u || /* .SEA */
-                 ext == 0x2E434152u || /* .CAR */
-                 ext == 0x2E544143u || /* .TAC */
-                 ext == 0x2E48494Cu || /* .HIL */
-                 ext == 0x2E52504Cu    /* .RPL (PC whole-match replay) */
-#ifdef SWOS_SDL_BUILD
-                 || ext == 0x2E535250u /* .SRP (OpenSWOS whole-match replay) */
-#endif
-                 ) && (s_listOnly[0] == 0 || ext == s_listOnly[0] || ext == s_listOnly[1]))
+            if (load_list_shows(ext))
             {
                 _totalNumberOfFiles++;
                 _numMatchedFiles++;
