@@ -1556,12 +1556,40 @@ void OnlineMenus_DrawOverlay(void)
 }
 #else   /* the game's own font (chat_style.h): the rows hold the text, two to a line */
 
-static void chat_row(int32_t row, const char *text, uint16_t color)
+static void chat_row_n(int32_t row, const char *text, int32_t len, uint16_t color)
 {
     MenuEntry *e = entry_at(MpGameSetupMenu_chatMsg00 + row);
-    snprintf(s_chatRow[row], sizeof s_chatRow[row], "%s", text);
+    snprintf(s_chatRow[row], sizeof s_chatRow[row], "%.*s", (int)len, text);
     e->fg = (uintptr_t)s_chatRow[row];
     e->stringFlags = (uint16_t)(kLeftAligned | color);
+}
+
+static void chat_row(int32_t row, const char *text, uint16_t color)
+{
+    chat_row_n(row, text, (int32_t)strlen(text), color);
+}
+
+/* How much of a line one row takes. The font's letters are not one width, and a line's length is
+ * counted in letters: 28 wide ones (a controller's name in USING ..., from this game or the other
+ * player's) ran out of the chat's column into MATCH's. Cut at a space where one is; the rest goes
+ * onto the next row. */
+static int32_t chat_fits(const char *text)
+{
+    extern int32_t ModApi_TextWidth(const char *text, int32_t small);
+    const int32_t room = (int32_t)entry_at(MpGameSetupMenu_chatMsg00)->dwWidth - 3, len = (int32_t)strlen(text);
+    char part[LOBBY_CHAT_TEXT + 1];
+    int32_t k, s;
+    for (k = len < LOBBY_CHAT_TEXT ? len : LOBBY_CHAT_TEXT; k > 1; k--) {
+        snprintf(part, sizeof part, "%.*s", (int)k, text);
+        if (ModApi_TextWidth(part, 1) <= room)
+            break;
+    }
+    if (k >= len)
+        return len;
+    for (s = k; s > 0; s--)
+        if (text[s] == ' ')
+            return s;
+    return k;
 }
 
 /* A line's colour: the bot's in yellow when someone arrives, green otherwise (SWOS 2020's colours);
@@ -1591,7 +1619,22 @@ static void chat_draw(void)
         char name[LOBBY_NAME_MAX + 2];
         if (!l)
             break;
-        chat_row(--r, l->text, chat_color(l));
+        {   /* (its rows, the last first: the rows fill from the bottom) */
+            enum { kParts = 4 };
+            int32_t from[kParts], to[kParts], parts = 0, at = 0;
+            const int32_t len = (int32_t)strlen(l->text);
+            do {
+                from[parts] = at;
+                at += parts == kParts - 1 ? len - at : chat_fits(l->text + at);
+                to[parts++] = at;
+                while (l->text[at] == ' ')
+                    at++;
+            } while (at < len && parts < kParts);
+            while (parts > 0 && r > 0) {
+                parts--;
+                chat_row_n(--r, l->text + from[parts], to[parts] - from[parts], chat_color(l));
+            }
+        }
         if (l->cont || r == 0)
             continue;
         if (l->who == LOBBY_CHAT_BOT)
