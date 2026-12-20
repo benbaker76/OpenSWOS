@@ -4540,16 +4540,22 @@ void Career_AcceptOffer_BuyPlayer(void)
     PrunePlayerOffersAgainstRosterLimits();
 }
 
-/* Where a new player of the career squad goes in its order (Career_RemovePlayerAndAddAsTrialist's
- * rule: after the match's 11 and its bench -- the primary competition's substitutes, a tournament's
- * numTeamsInStage -- at most at the end): for the B-team call-ups (bteam.c). */
+/* Where a new player of the career squad goes in its order -- a signing, a trialist, a B-team call-up
+ * (bteam.c): after the match's 11 and its bench, at most at the end. The original read raw 16-bit
+ * offsets into the slot-0 competition: a tournament's 0x4E (base.numTeamsInStage), else 0x66
+ * (matchData.league.leagueMaxSubstitutes; a cup's union covers the same bytes) -- named fields here,
+ * as both slide by 4 on 64-bit.
+ * World 2026-27's England and Scotland keep 96/97's bench of 3 in their records, while their matches
+ * have more: a new player came in at 15, among the substitutes, where every other league puts him
+ * at 17 (a tester, 2026-12-19). In World 2026-27 never before 17. */
 uint16_t Career_NewPlayerSquadPos(void)
 {
-    DIYCompetitionEx *comp = (DIYCompetitionEx *)&_primaryCompetitionBuf;
-    uint16_t at = comp->base.competitionType == 2 ? (uint16_t)comp->base.numTeamsInStage
-                                                  : comp->matchData.league.leagueMaxSubstitutes;
-    at += 11;
-    return at < _careerNumPlayers ? at : _careerNumPlayers;
+    const DIYCompetitionEx *comp = (const DIYCompetitionEx *)&_primaryCompetitionBuf;
+    uint16_t bench = comp->base.competitionType == 2 ? (uint16_t)comp->base.numTeamsInStage
+                                                     : comp->matchData.league.leagueMaxSubstitutes;
+    if (bench < 5 && World_Current() == WORLD_2627)
+        bench = 5;
+    return bench + 11 < _careerNumPlayers ? (uint16_t)(bench + 11) : _careerNumPlayers;
 }
 
 /* ================================================================
@@ -4611,25 +4617,8 @@ void Career_RemovePlayerAndAddAsTrialist(uint16_t sourceTeam, uint16_t playerOrd
         d += 2;
     }
 
-    /* Determine insertion position in currentMatchPlayers. The original asm read
-     * raw 16-bit offsets into the slot-0 competition buffer: type-2 (tournament)
-     * -> 0x4E, else -> 0x66. Those are now TYPED field reads (S6 FLAG-3 fix):
-     * both offsets sit past DIYCompetition.namePtr@0x28, so the raw byte offsets
-     * slid +4 on 64-bit (CFB_NP namePtr growth) and read the wrong field there.
-     *   0x4E = base.numTeamsInStage  (DIYCompetition header)
-     *   0x66 = matchData+2 = matchData.league.leagueMaxSubstitutes (the league
-     *          view names it; for a cup the union covers the same bytes — the
-     *          original read matchData+2 regardless of type).
-     * Typed access auto-adjusts per target: byte-identical on 32-bit, correct on
-     * 64-bit. */
-    DIYCompetitionEx *comp = (DIYCompetitionEx *)&_primaryCompetitionBuf;
-    uint16_t insertPos;
-    if (comp->base.competitionType == 2) {
-        insertPos = (uint16_t)comp->base.numTeamsInStage;
-    } else {
-        insertPos = comp->matchData.league.leagueMaxSubstitutes;
-    }
-    insertPos += 11;  /* addi.w #$B,d2 */
+    /* After the match's 11 and its bench */
+    const uint16_t insertPos = Career_NewPlayerSquadPos();
 
     /* Shift currentMatchPlayers entries right to make room */
     uint8_t *cmp = _currentMatchPlayers;

@@ -2748,17 +2748,9 @@ uint8_t *TrainingMatch_AddTrialPlayerAtPosition(uint16_t position)
     /* Convert player to trialist */
     Career_ConvertPlayerToTrialistFromName(_selTeamNumber, freeSlot);
 
-    /* Determine insertion point in currentMatchPlayers */
-    uint16_t insertOffset;
-    {
-        DIYCompetitionEx *compBufEx = (DIYCompetitionEx *)&_primaryCompetitionBuf;
-        if (compBufEx->base.competitionType == 2) {
-            insertOffset = (uint16_t)compBufEx->base.numTeamsInStage;
-        } else {
-            insertOffset = compBufEx->matchData.cup.roundLegs[0];
-        }
-        insertOffset += 0x0B;
-    }
+    /* After the match's 11 and its bench (transfer_market.c) */
+    extern uint16_t Career_NewPlayerSquadPos(void);
+    const uint16_t insertOffset = Career_NewPlayerSquadPos();
 
     /* Shift entries up to make room at insertOffset.
      * ASM: a0 = arr + careerNumPlayers, copies a0[-1]→a0[0], a0--, repeat.
