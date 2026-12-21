@@ -1958,6 +1958,12 @@ static struct {
 
 enum { kLineupControls = 2 };           /* TEAM_PLAYER_COACH: what the lobby plays a side as */
 
+/* The other player's own tactic when theirs is a USER one, as the lobby has it from them: the
+ * team screen's USER slots are this player's (play_match_menu.c g_playMatchOtherTactic). */
+static TeamTactics s_lineupOtherTactic;
+static int32_t     s_lineupOtherUser;
+static const TeamTactics *lineup_other_tactic(void) { return s_lineupOtherUser ? &s_lineupOtherTactic : NULL; }
+
 /* The two sides where the team screen looks for them; the lobby's own state kept. */
 static void lineup_begin(void)
 {
@@ -1994,6 +2000,16 @@ static void lineup_begin(void)
 
     _selectedTeams[0] = p->team;
     _selectedTeams[1] = other && other->hasTeam ? other->team : p->team;
+    /* The other side in the tactic the lobby has for it (its team record's is the team file's). */
+    s_lineupOtherUser = 0;
+    if (other && other->hasTeam) {
+        _selectedTeams[1].team.tactics = (uint8_t)other->tactic;
+        if (other->tactic >= TACTIC_USER_A) {
+            s_lineupOtherTactic = other->userTactic;
+            s_lineupOtherTactic.name[sizeof s_lineupOtherTactic.name - 1] = 0;
+            s_lineupOtherUser = 1;
+        }
+    }
     Uniform_Clear();
     lobby_unbake_kit(&_selectedTeams[0]);   /* its own kits back; what it was sent in is a choice */
     UniformMenu_SetOnline(other && other->hasTeam, NetplayLobby_LocalPlayer() == 1);
@@ -2084,6 +2100,7 @@ static void lineup_screen(void)
                                      TeamFileEx *team1, TeamFileEx *team2);
     extern const char *g_playMatchStartLabel;
     extern int32_t (*g_playMatchStartRefused)(const TeamFileEx *team);
+    extern const TeamTactics *(*g_playMatchOtherTactic)(void);
     extern TeamFileEx _selectedTeams[SELECTED_TEAMS_MAX];
     extern uint16_t   _exitGameFlag;
     static char confirm[] = "CONFIRM";
@@ -2097,10 +2114,12 @@ static void lineup_screen(void)
     g_playMatchStartLabel = confirm;
     g_playMatchStartRefused = NetplayLobby_LegBlocked;     /* (a second leg: no CONFIRM while the
                                                              * first's injured or sent off play) */
+    g_playMatchOtherTactic = lineup_other_tactic;          /* (their USER tactic, not this player's slot) */
     ShowPlayMatchMenu(1, (int16_t)NetplayLobby_Rules()->maxSubs, 0, 1, 1,
                       &_selectedTeams[0], &_selectedTeams[1]);
     g_playMatchStartLabel = NULL;
     g_playMatchStartRefused = NULL;
+    g_playMatchOtherTactic = NULL;
     confirmed = _exitGameFlag == 0;     /* EXIT sets it; CONFIRM (the PLAY button) does not */
     _exitGameFlag = 0;
     lineup_end();
