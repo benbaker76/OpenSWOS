@@ -1101,7 +1101,12 @@ void Career_MaybeGenerateJobOffer(void)
 
     if (_teamNoOfferAccepted != 0xFFFF)
         return;
-    if (_careerSeasonsCompleted == 7 && _careerParams.job_offer_stop_season7)
+    /* The original's: no offer once the manager has taken his 7th new job. careerSeasonsCompleted
+     * counts the jobs taken (Career_ContinueToNextSeasonInitTeamAndFunds), not the seasons. World
+     * 2026-27 has no such limit: a 40-year career with its many offers reached it, and never had an
+     * offer again (a player's report, 2026-12-21; the owner). */
+    if (_careerSeasonsCompleted == 7 && _careerParams.job_offer_stop_season7 &&
+        World_Current() != WORLD_2627)
         return;
     /* (career_params: routine offers only from job_offer_first_week; sacked or searching, at once) */
     if (_careerParams.job_offer_first_week && _careerJobOfferMode == 0 && _youreSacked == 0 &&
