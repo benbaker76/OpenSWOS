@@ -1375,6 +1375,67 @@ static int32_t testRandomInput(void)
     return s_testRandom;
 }
 
+/* SPACE in a live match: the last seconds as a highlights scene, as in any match -- but the key
+ * never reaches the simulation (input_sdl.c keeps a netplay match's keys from the game), and
+ * the match cannot stand still for the black frame that says so: it is said in words instead
+ * (Platform_NoteHighlight).
+ *
+ * The scene is taken here, outside the frame, on this machine alone. The list's count is in the
+ * VIEW tier, so a rollback to a frame before the scene was taken takes it out of the list again,
+ * and a goal's own scene re-simulated after that is written where it was. So each scene is kept
+ * here for a while and put back whenever the list no longer holds it. Rollbacks reach back a
+ * few frames; five seconds is far past any of them. SPACE is then ignored for two seconds, as
+ * the original's 100 ticks. */
+#include "goal_ring.h"
+enum { kSceneKept = 3, kSceneKeepMs = 5000, kSceneLockMs = 2000 };
+static struct { uint32_t takenMs; uint8_t on; uint8_t bytes[GOAL_SCENE_BYTES]; } s_scene[kSceneKept];
+static int32_t  s_sceneAsked;
+static uint32_t s_sceneLockMs;
+
+/* SPACE went down in the match (input_sdl.c: no key of a netplay match reaches the key buffer). */
+void NetplayMatch_RequestScene(void) { s_sceneAsked = 1; }
+
+static void liveScenes(uint32_t now)
+{
+    extern int32_t Highlight_CaptureScene(uint8_t *out);
+    extern int32_t Highlight_HasScene(const uint8_t *scene);
+    extern void    Highlight_AddScene(const uint8_t *scene);
+    extern void    Platform_NoteHighlight(void);
+    extern uint16_t _numScenesInHilFile;
+    int32_t i, free = -1;
+
+    if (!s_np.running) {                /* (between matches: nothing of the last one is put back) */
+        for (i = 0; i < kSceneKept; i++)
+            s_scene[i].on = 0;
+        s_sceneAsked = 0;
+        return;
+    }
+    for (i = 0; i < kSceneKept; i++) {
+        if (s_scene[i].on && now - s_scene[i].takenMs > kSceneKeepMs)
+            s_scene[i].on = 0;
+        if (!s_scene[i].on)
+            free = i;
+        else if (!Highlight_HasScene(s_scene[i].bytes)) {
+            Highlight_AddScene(s_scene[i].bytes);
+            fprintf(stderr, "[netplay] a highlights scene put back after a rollback (%u in the list)\n",
+                    (unsigned)_numScenesInHilFile);
+        }
+    }
+    if (!s_sceneAsked)
+        return;
+    s_sceneAsked = 0;
+    if (free < 0 || (s_sceneLockMs && now - s_sceneLockMs < kSceneLockMs))
+        return;
+    if (!Highlight_CaptureScene(s_scene[free].bytes))
+        return;
+    s_scene[free].on = 1;
+    s_scene[free].takenMs = now;
+    s_sceneLockMs = now ? now : 1;
+    Highlight_AddScene(s_scene[free].bytes);
+    Platform_NoteHighlight();
+    fprintf(stderr, "[netplay] a highlights scene taken (SPACE; %u in the list)\n", (unsigned)_numScenesInHilFile);
+}
+
 /* direct and synctest: one process, both players' inputs, one frame per pass. */
 static int32_t singleProcessFrame(void)
 {
@@ -2077,6 +2138,8 @@ prepared:
         }
     }
     Netplay_Idle(s_np.session);        /* the peer's inputs arrive; a misprediction rolls back */
+    if (s_np.live)
+        liveScenes(now);
     if (s_np.live && s_np.abortWhy) {
         liveEnd(NETPLAY_LIVE_ENDED_EARLY, s_np.abortWhy);
         return GAME_FRAME_MATCH_OVER;

@@ -38,8 +38,22 @@ typedef short int16_t;
  * WSL2 the SDL_Timer thread that normally runs the ISR can be starved
  * by main-thread spinning, so we run the ISR ourselves (throttled to
  * 50 Hz) and SDL_Delay to yield CPU. */
+/* Set while a fade is to be SEEN on the frame that stands (highlight.c, the black frame of a
+ * scene taken with SPACE): the wait shows that frame again at the fade's level, a frame's time
+ * each, as the match's pause does. Otherwise the fades wait without a picture, as they did. */
+int g_fadeShowsFrames;
+
 static inline void fade_wait_one_isr_tick(void)
 {
+#ifndef SWOS_WASM_BUILD
+    if (g_fadeShowsFrames) {
+        extern int Platform_VBlank(void);
+        extern void Platform_KeepFrameFresh(void);
+        Platform_KeepFrameFresh();
+        Platform_VBlank();
+        return;
+    }
+#endif
     RunInt3HandlerThrottled();
 #ifdef SWOS_WASM_BUILD
     emscripten_sleep(2);   /* yield to the browser (ASYNCIFY); SDL_Delay would freeze the tab */

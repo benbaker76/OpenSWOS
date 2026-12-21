@@ -1637,6 +1637,12 @@ void InputSDL_HandleEvent(const SDL_Event *e)
         int in_match = NetplayMatch_Enabled();
         if (in_match && (e->key.keysym.sym == SDLK_ESCAPE || e->key.keysym.sym == SDLK_AC_BACK) && e->key.repeat == 0)
             esc_press_in_match(NetplayMatch_RequestLeave);
+        extern int32_t MatchChat_Typing(void);
+        if (in_match && e->key.keysym.sym == SDLK_SPACE && e->key.repeat == 0 && !MatchChat_Typing()) {
+            /* (the highlights key: taken beside the match, on this machine -- netplay_match.c) */
+            extern void NetplayMatch_RequestScene(void);
+            NetplayMatch_RequestScene();
+        }
         if (is_alt || in_match) {
             /* Don't record keyState, don't push to keyBuffer, don't
              * trigger fire. Alt is purely a modifier on this build. */

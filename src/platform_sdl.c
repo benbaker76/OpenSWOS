@@ -2119,6 +2119,23 @@ void Platform_DrawVolumes(void)
     DrawMenuText(4, 52, 2, (uint8_t *)buf, (uint8_t *)_charTables[0]);
 }
 
+/* A highlights scene was taken in a match that cannot show the black frame (an online one:
+ * netplay_match.c): said for two seconds instead, under the volumes' lines. On this machine
+ * alone, and drawn only -- never the match. */
+static Uint32 s_highlight_noted;
+void Platform_NoteHighlight(void) { s_highlight_noted = SDL_GetTicks() | 1u; }
+void Platform_DrawHighlightNote(void)
+{
+    extern void *_charTables[];
+    if (!s_highlight_noted)
+        return;
+    if (SDL_GetTicks() - s_highlight_noted > 2000) {
+        s_highlight_noted = 0;
+        return;
+    }
+    DrawMenuText(4, s_volume_shown ? 63 : 30, 2, (uint8_t *)"HIGHLIGHT SAVED", (uint8_t *)_charTables[0]);
+}
+
 /* Capture what is actually PRESENTED — not what was drawn into the framebuffer.
  *
  * write_screenshot() reads `fb`, which is UPSTREAM of present_frame_copy, so it
