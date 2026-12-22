@@ -5,7 +5,7 @@
  * - PAPER: as the match kicks off, paper streamers flutter down from the stands onto the track.
  * - FLARES: flares burn in the stands -- a red glow that flickers, its smoke drifting -- at
  *   kick-off and after each goal (on the light layer, src/light_layer.c).
- * - FLASHES: the photographers' flashes in the stands after a goal.
+ * - FLASHES: the crowd's flashes after a goal, in the stands and nowhere else.
  * - CONFETTI: at the final whistle of a match with a winner, confetti over everything.
  * - BREATH: on a frozen pitch every man's breath shows, a little puff now and then.
  * - THE NET: after a goal the net shakes (the goal sprite's rows rippled for a second, put back once
@@ -117,22 +117,6 @@ static void paper(int32_t n)
     }
 }
 
-/* A point up in the terraces (beyond the track and the boards): where the fans are. */
-static void terrace_point(float *x, float *y)
-{
-    const float r = rnd();
-    if (r < 0.35f) {
-        *x = 90.0f + rnd() * 492.0f;
-        *y = 50.0f + rnd() * 36.0f;     /* (behind the top boards: they are 89..96) */
-    } else if (r < 0.70f) {
-        *x = 90.0f + rnd() * 492.0f;
-        *y = 820.0f + rnd() * 30.0f;    /* (behind the bottom boards: 809..816) */
-    } else {
-        *x = rnd() < 0.5f ? 18.0f + rnd() * 32.0f : 622.0f + rnd() * 32.0f;
-        *y = 150.0f + rnd() * 600.0f;
-    }
-}
-
 /* Each team's supporters stand in one place all match -- the first team's in the top stand left of
  * the goal, the second's in the bottom stand right of it (tester, round 2: not anywhere) -- and their
  * flares burn there, in their kit's colour; a goal lights the scorers' end. Team -1: both, n each. */
@@ -145,6 +129,27 @@ static int32_t on_stairs(float x)
     return (x > 192.0f - clear && x < 208.0f + clear) || (x > 464.0f - clear && x < 480.0f + clear);
 }
 
+/* Somebody in the stand behind one goal (1 the top one, 2 the bottom), a little in from its edges: a
+ * flash there lights nothing but people. There are none along the sides, nor on the walkway. */
+static void fan_point(int32_t end, float *x, float *y)
+{
+    do {
+        *x = end == 2 ? 32.0f + rnd() * 608.0f : 10.0f + rnd() * 652.0f;    /* (grass in its corners) */
+    } while (on_stairs(*x));
+    if (end == 2)
+        *y = 825.0f + rnd() * 44.0f;
+    else
+        *y = rnd() < 0.3f ? 20.0f + rnd() * 4.0f : 47.0f + rnd() * 9.0f;
+}
+
+/* the training ground, a mod's bare pitch (the moon's): nobody there */
+static int32_t no_crowd(void)
+{
+    extern uint16_t _pitchNumberAndType;
+    extern int32_t ModHooks_PitchBare(void);
+    return (_pitchNumberAndType >> 8) == 5 || ModHooks_PitchBare();
+}
+
 static void supporters_point(int32_t team, float *x, float *y)
 {
     do {
@@ -155,9 +160,8 @@ static void supporters_point(int32_t team, float *x, float *y)
 
 static void light_flares(int32_t n, int32_t frames, int32_t team)
 {
-    extern uint16_t _pitchNumberAndType;
-    if ((_pitchNumberAndType >> 8) == 5)
-        return;                         /* (the training ground: nobody there) */
+    if (no_crowd())
+        return;
     if (team < 0) {
         light_flares(n, frames, 0);
         light_flares(n, frames, 1);
@@ -782,26 +786,17 @@ static void draw(void)
                                 0.60f * c[2] * fl);
         ModApi_LightGlowEllipse(px, py - 3.0f, 3.6f, 3.6f, 0.0f, 0.7f, 1.0f, 0.95f, 0.85f);
     }
-    /* the photographers' flashes: behind the boards either side of the goal (never in front of
-     * them: they looked as if from inside the goal -- tester, round 2), and many small ones up in
-     * the stands */
-    if ((int32_t)f < s_flashUntil && s_on[2]) {
-        const int32_t end = s_netGoal ? s_netGoal : (rnd() < 0.5f ? 1 : 2);
+    /* the crowd's flashes, mostly at the end of the goal, now and then a big one */
+    if ((int32_t)f < s_flashUntil && s_on[2] && !no_crowd()) {
+        const int32_t goal = s_netGoal == 1 || s_netGoal == 2 ? s_netGoal : (rnd() < 0.5f ? 1 : 2);
         for (int32_t k = 0; k < 14; k++) {
-            const int32_t photographer = k < 4;
-            if (rnd() > (photographer ? 0.30f : 0.22f))
+            const int32_t big = k < 4;
+            if (rnd() > (big ? 0.12f : 0.25f))
                 continue;
             float wx, wy, px, py;
-            if (photographer) {
-                wx = rnd() < 0.5f ? 214.0f + rnd() * 80.0f : 378.0f + rnd() * 80.0f;
-                wy = end == 1 ? 80.0f + rnd() * 6.0f : 818.0f + rnd() * 6.0f;
-            } else {
-                terrace_point(&wx, &wy);
-                if (wy > 86.0f && wy < 818.0f && wx > 56.0f && wx < 616.0f)
-                    continue;           /* (never on the pitch's side of the boards) */
-            }
+            fan_point(rnd() < 0.8f ? goal : 3 - goal, &wx, &wy);
             ModApi_LightFromWorld(wx, wy, &px, &py);
-            const float k1 = photographer ? 1.0f : 0.45f;
+            const float k1 = big ? 0.6f : 0.4f;
             ModApi_LightGlowEllipse(px, py, 12.0f * k1, 12.0f * k1, 0.0f, 1.0f, 0.70f, 0.70f, 0.78f);
             ModApi_LightGlowEllipse(px, py, 8.0f * k1, 1.0f, 0.0f, 0.6f, 0.9f, 0.9f, 1.0f);     /* (its star) */
             ModApi_LightGlowEllipse(px, py, 1.0f, 6.0f * k1, 0.0f, 0.6f, 0.9f, 0.9f, 1.0f);
