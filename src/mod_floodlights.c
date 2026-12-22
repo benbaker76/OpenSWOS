@@ -819,7 +819,7 @@ static void stands(void)
         for (int32_t cy = 0; cy < gh; cy++)
             for (int32_t cx = 0; cx < gw; cx++)
                 grid[cy * gw + cx] = k * sun_shade(now, gx0 + cx, gy0 + cy);
-        ModApi_LightShadeBands(SG, gx0 * SG - wx, gy0 * SG - wy, gw, gh, grid, k, tint);
+        ModApi_LightShadeBands(SG, gx0 * SG - wx, gy0 * SG - wy, gw, gh, grid, k, tint, 1);
         return;
     }
     int32_t any = 0;
