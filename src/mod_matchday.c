@@ -10,16 +10,19 @@
  * - BREATH: on a frozen pitch every man's breath shows, a little puff now and then.
  * - THE NET: after a goal the net shakes (the goal sprite's rows rippled for a second, put back once
  *   drawn, as the booked and floodlights mods do).
+ * - BALL BOYS: round the pitch, each with a ball; they bring it to a throw-in, a corner or a goal kick
+ *   and fetch the one that went out (src/matchday_ballboys.c).
  * Each is a setting (on / off). Drawn once a frame's sprites are (spritesEnd), moved once a frame
  * the match moved on; nothing in a re-simulated frame twice (the events' frames, as the rumble mod).
  *
  * SWOS_MATCHDAY_TEST=1 (with SWOS_MOD_MATCH_TEST=1): after a minute (or at the end), PASS when paper,
- * flares and (after a goal) flashes and the net were drawn; SWOS_SCREENSHOT_DIR: pictures of them.
+ * flares and (after a goal) flashes and the net were drawn and the ball boys brought and fetched a ball; SWOS_SCREENSHOT_DIR: pictures of them.
  */
 #ifdef SWOS_SDL_BUILD
 #include "mod_api.h"
 #include "game_types.h"
 #include "display.h"
+#include "matchday_ballboys.h"
 
 #include <math.h>
 #define MOD_FASTMATH_NAMES       /* (fminf & co inline: the per-pixel loops; include/mod_fastmath.h) */
@@ -57,7 +60,7 @@ static uint32_t s_rng = 0x9E3779B9u, s_lastFrame, s_newest;
 static int32_t s_on[7] = { 1, 1, 1, 1, 1, 1, 1 };  /* paper, flares, flashes, confetti, breath, net, ballboy */
 static uint8_t s_paperCol[4], s_confCol[6], s_breathCol;
 static int32_t s_coloured, s_frozen, s_test, s_confettiFrom = -1;
-static struct { int32_t paper, flares, flashes, nets, confetti, breaths, ballboy, shots; uint32_t shotAt; } s_t;
+static struct { int32_t paper, flares, flashes, nets, confetti, breaths, shots; uint32_t shotAt; } s_t;
 
 static float rnd(void)
 {
@@ -240,12 +243,9 @@ static void net_back(void)
 
 static int32_t md_sprite(const Sprite *spr, const SpriteGraphics *gfx, int16_t *x, int16_t *y)
 {
-    (void)x; (void)y;
+    (void)y;
     net_back();
-    if (!s_on[5] || !gfx || !gfx->sprData || !ModApi_InMatch())
-        return 0;
-    (void)spr;
-    return 0;                           /* (the net moves in the frame now: net_cloth) */
+    return BallBoys_Sprite(spr, gfx, x);    /* (the net moves in the frame now: net_cloth) */
 }
 
 /* The net as cloth: after a goal the frame's goal (its tiles and its sprite: all of it on the
@@ -704,11 +704,15 @@ static void draw(void)
     }
 }
 
-static void ballboy(void);
+static void md_begin(void)
+{
+    BallBoys_Begin();
+}
 
 static void md_end(void)
 {
     net_back();
+    BallBoys_End();
     if (!ModApi_InMatch() || ModApi_InReplay())
         return;
     const uint32_t f = ModApi_MatchFrames();
@@ -727,78 +731,6 @@ static void md_end(void)
         }
     }
     draw();
-    if (s_on[6])
-        ballboy();
-}
-
-/* ---- the ball boy: at a throw-in he runs up the touchline with a ball, stands by the thrower, and
- * goes back when it is taken ---- */
-static const char *const kBoy[3][11] = {
-    { " hh  ", " ss  ", "tbbww", "tbsww", "tbb  ", "tbb  ", " pp  ", " pp  ", " p p ", " p p ", " k k " },
-    { " hh  ", " ss  ", "tbbww", "tbsww", "tbb  ", "tbb  ", " pp  ", " pp  ", "p  p ", "p   p", "k   k" },
-    { " hh  ", " ss  ", "tbbww", "tbsww", "tbb  ", "tbb  ", " pp  ", " pp  ", " pp  ", " pp  ", " kk  " },
-};
-static struct { int32_t on, leaving; float x, y, tx, ty, sx, sy; uint32_t step; uint8_t col[7]; } s_bb;
-
-static void ballboy(void)
-{
-    extern uint16_t _gameState;
-    const uint32_t f = ModApi_MatchFrames();
-    const int32_t throwIn = (_gameState >= ST_THROW_IN_FORWARD_RIGHT && _gameState <= ST_THROW_IN_BACK_LEFT) ||
-                            (s_test && f >= 600 && f < 1300);          /* (the test: one, whatever the match does) */
-    if (throwIn && !s_bb.on) {
-        const float bx = (float)_ballSprite.x.raw / 65536.0f, by = (float)_ballSprite.y.raw / 65536.0f;
-        s_bb.on = 1;
-        s_bb.leaving = 0;
-        s_bb.tx = bx < 336.0f ? 72.0f : 600.0f;         /* (just off the touchline) */
-        s_bb.ty = by + 14.0f;
-        s_bb.sx = s_bb.tx + (bx < 336.0f ? -6.0f : 6.0f);
-        s_bb.sy = s_bb.ty + (by < 449.0f ? 80.0f : -80.0f);  /* (he comes from the halfway side) */
-        s_bb.x = s_bb.sx;
-        s_bb.y = s_bb.sy;
-        static const uint8_t rgb[7][3] = { { 70, 40, 20 }, { 232, 172, 124 }, { 40, 60, 150 }, { 236, 200, 40 },
-                                           { 30, 34, 70 }, { 20, 20, 20 }, { 250, 250, 250 } };
-        for (int32_t i = 0; i < 7; i++)
-            s_bb.col[i] = ModApi_NearestColour(rgb[i][0], rgb[i][1], rgb[i][2]);
-    } else if (!throwIn && s_bb.on)
-        s_bb.leaving = 1;
-    if (!s_bb.on)
-        return;
-    const float gx = s_bb.leaving ? s_bb.sx : s_bb.tx, gy = s_bb.leaving ? s_bb.sy : s_bb.ty;
-    const float dx = gx - s_bb.x, dy = gy - s_bb.y, d = sqrtf(dx * dx + dy * dy);
-    int32_t frame = 2;
-    if (d > 1.0f) {
-        const float v = fminf(d, 1.6f);
-        s_bb.x += dx / d * v;
-        s_bb.y += dy / d * v;
-        frame = (s_bb.step++ / 5) & 1;
-    } else if (s_bb.leaving) {
-        s_bb.on = 0;
-        return;
-    }
-    float px, py;
-    ModApi_LightFromWorld(s_bb.x, s_bb.y, &px, &py);
-    int32_t lw, lh;
-    if (!ModApi_LightSize(&lw, &lh))
-        return;
-    const int32_t left = s_bb.tx < 336.0f, X0 = (int32_t)px - 2, Y0 = (int32_t)py - 10;
-    ModApi_LightShadeEllipse(px + 1.5f, py + 1.0f, 3.5f, 1.4f, 0.0f, 0.6f, 0.58f, 0.60f, 0.66f);
-    uint8_t *fb = (uint8_t *)_frontbufferBasePtr;
-    for (int32_t r = 0; r < 11; r++)
-        for (int32_t c = 0; c < 5; c++) {
-            const char ch = kBoy[frame][r][left ? 4 - c : c];      /* (the ball on the pitch's side) */
-            const char *k = strchr("hstbpkw", ch);
-            const int32_t X = X0 + c, Y = Y0 + r;
-            if (ch == ' ' || !k || X < 0 || Y < 0 || X >= lw || Y >= lh || X >= _screen_width || Y >= _screen_height)
-                continue;
-            fb[(size_t)Y * FRONTBUFFER_ROW_STRIDE_BYTES + X] = s_bb.col[k - "hstbpkw"];
-        }
-    s_t.ballboy++;
-    static int32_t shot;
-    if (s_test && !shot && d <= 1.0f && px > 8.0f && px < (float)lw - 8.0f && py > 12.0f && py < (float)lh - 4.0f) {
-        shot = 1;                       /* (a picture of him, once he is on the screen and standing) */
-        Platform_RequestScreenshot();
-    }
 }
 
 static int32_t score_differs(void)
@@ -850,7 +782,7 @@ static void md_start(void)
     s_netGoal = 0;
     s_lastFrame = s_newest = 0;
     s_confettiFrom = -1;
-    memset(&s_bb, 0, sizeof s_bb);
+    BallBoys_Start(s_on[6]);
     s_frozen = ModApi_PitchType() == 0 || getenv("SWOS_MATCHDAY_COLD") != NULL;
     s_net.g = NULL;
     if (s_test)
@@ -876,11 +808,26 @@ static void md_frame(void)
         md_event(&e);
         s_t.shotAt = e.frame + (frames == goalAt ? 20 : 120);
     }
+    /* (a ball out over the left touchline: a throw-in for the ball boys; again while none came of it) */
+    extern uint16_t _gameStatePl;
+    int32_t boys, given, fetched;
+    BallBoys_Counts(&boys, &given, &fetched);
+    if (s_on[6] && !given && frames >= 300 && frames % 150 == 0 && _gameStatePl == ST_GAME_IN_PROGRESS) {
+        _topTeamData.playerHasBall = _bottomTeamData.playerHasBall = 0;
+        _ballSprite.x.raw = 100 << 16;
+        _ballSprite.y.raw = 300 << 16;
+        _ballSprite.z.raw = 0;
+        _ballSprite.deltaZ.raw = 0;
+        _ballSprite.destX = -900;
+        _ballSprite.destY = 320;
+        _ballSprite.speed = 1500;
+    }
     if (++frames == 3000) {
-        const int32_t ok = s_t.paper > 100 && s_t.flares > 0 && s_t.flashes > 0 && s_t.nets > 0 && s_t.confetti > 0;
-        fprintf(stdout, "MATCHDAY TEST %s: paper %d, flares %d, flashes %d, net frames %d, breaths %d, confetti %d, ball boy frames %d\n",
+        const int32_t ok = s_t.paper > 100 && s_t.flares > 0 && s_t.flashes > 0 && s_t.nets > 0 && s_t.confetti > 0 &&
+                           (!s_on[6] || (boys > 0 && given > 0 && fetched > 0));
+        fprintf(stdout, "MATCHDAY TEST %s: paper %d, flares %d, flashes %d, net frames %d, breaths %d, confetti %d, ball boys drawn %d, balls given %d, fetched %d\n",
                 ok ? "PASS" : "FAIL", (int)s_t.paper, (int)s_t.flares, (int)s_t.flashes, (int)s_t.nets,
-                (int)s_t.breaths, (int)s_t.confetti, (int)s_t.ballboy);
+                (int)s_t.breaths, (int)s_t.confetti, (int)boys, (int)given, (int)fetched);
         exit(ok ? 0 : 1);
     }
 }
@@ -903,6 +850,7 @@ const ModDef ModDef_matchday = {
     .matchFrame = md_frame,
     .matchEvent = md_event,
     .matchEnded = md_ended,
+    .spritesBegin = md_begin,
     .spriteDraw = md_sprite,
     .spritesEnd = md_end,
 };
