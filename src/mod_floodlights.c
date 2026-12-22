@@ -188,6 +188,7 @@ static void goal_shadow(float x0, float lineY, int32_t top)
     }
 }
 
+extern int32_t BallBoys_HideBall(void) __attribute__((weak));   /* (the Matchday mod's, when it is in the build) */
 extern Sprite _refereeSprite;
 static int32_t fl_sprite(const Sprite *spr, const SpriteGraphics *gfx, int16_t *x, int16_t *y)
 {
@@ -205,6 +206,8 @@ static int32_t fl_sprite(const Sprite *spr, const SpriteGraphics *gfx, int16_t *
     }
     const float fx = (float)(*x + _menu_draw_x_offset), fy = (float)*y;
     if (spr->imageIndex == SPR_BALL_SHADOW) {
+        if (BallBoys_HideBall && BallBoys_HideBall())
+            return 1;                   /* (the ball is out of the picture: in a ball boy's arms) */
         cast(fx + g->centerX + 0.5f, fy + g->centerY + 0.5f, 3.0f, 1.6f);
         if (s_test)
             s_testR.shadows++;
@@ -361,6 +364,24 @@ int32_t Floodlights_FigureBegin(SpriteGraphics *g, float wx, float wy)
     float px, py;
     ModApi_LightFromWorld(wx, wy, &px, &py);
     cast(px + 0.5f, py + 0.5f, 7.5f, 2.4f);
+    if (s_nRects < (int32_t)(sizeof s_rects / sizeof s_rects[0])) {     /* (untile_goal_shadows leaves him alone) */
+        s_rects[s_nRects].x = (int16_t)(px + 0.5f - (float)g->centerX);
+        s_rects[s_nRects].y = (int16_t)(py + 0.5f - (float)g->centerY);
+        s_rects[s_nRects].w = g->pixWidth;
+        s_rects[s_nRects].h = g->nlines;
+        s_nRects++;
+    }
+    return 1;
+}
+
+/* The same for a ball another mod draws (Matchday's ball boys'): 1, its shadows cast; 0, not on. */
+int32_t Floodlights_BallShadow(float wx, float wy)
+{
+    if (!Mods_IsOn(SLUG) || !ModApi_InMatch())
+        return 0;
+    float px, py;
+    ModApi_LightFromWorld(wx, wy, &px, &py);
+    cast(px + 0.5f, py + 0.5f, 3.0f, 1.6f);
     return 1;
 }
 
