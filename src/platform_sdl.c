@@ -238,10 +238,16 @@ void Platform_KeepFrameFresh(void)
 /* Is there a HUD layer worth presenting this frame? Same 100 ms freshness rule
  * as the scroll residual: menus never draw these sprites, so they decay out
  * instead of leaving a stale clock floating over the frontend. */
+/* The match's last frame, held while an online session closes and while it fades out, is not
+ * drawn again either, and it stands for seconds: its HUD stays on it. The statistics' text is
+ * in this layer when a mod draws their band (statistics.c), and the band is drawn for as long as
+ * that frame is shown (mod_display2020.c) -- with the text gone after 100 ms the band was left
+ * with the letters cut out of it, the pitch showing through them (issue #40). */
 static int hud_layer_pending(void)
 {
+    extern int32_t GameLoop_LastFrameHeld(void);
     return s_hud_layer && s_subpixel_scroll && s_hud_stamp && !s_cut_on &&
-           (Platform_NowMs() - s_hud_stamp) <= 100 &&
+           ((Platform_NowMs() - s_hud_stamp) <= 100 || GameLoop_LastFrameHeld()) &&
            s_hud_x1 > s_hud_x0 && s_hud_y1 > s_hud_y0;
 }
 

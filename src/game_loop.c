@@ -959,6 +959,14 @@ int32_t GameLoop_Active(void) { return s_gameLoopDepth > 0; }
  * over the match -- the weather's rain -- stops there). A REPLAY's own GameLoop runs again. */
 static int32_t s_matchOver;
 int32_t GameLoop_MatchRunning(void) { return s_gameLoopDepth > 0 && !s_matchOver; }
+/* The match's last frame is on the screen and nothing draws another: `_playGame` is 0 and the
+ * match loop has not been left (online, while the session closes), or the frame is fading out.
+ * What was drawn over that frame is still part of the picture (platform_sdl.c, the HUD layer). */
+static int32_t s_lastFrameFading;
+int32_t GameLoop_LastFrameHeld(void)
+{
+    return s_lastFrameFading || (_playGame == 0 && GameLoop_MatchRunning());
+}
 
 void __attribute__((used, externally_visible))
 GameLoop(void)
@@ -1038,7 +1046,9 @@ end_of_match_flow:
 #endif
     { extern void ModMatch_Ended(void); ModMatch_Ended(); }   /* the mods are told, before any menu */
     s_matchOver = 1;                                           /* (ModApi_InMatch: its frames are over) */
+    s_lastFrameFading = 1;
     FadeOutToBlack();
+    s_lastFrameFading = 0;
     /* nullsub_3 — no-op */
     SetHilFileHeader();
     AudioFadeCrowdDownThenPulseMusic();
