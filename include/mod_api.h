@@ -1019,6 +1019,12 @@ void     ModApi_SetShaderParameter(const char *name, float value);
  * same layer: shades multiply, glows add. Drawing only. */
 int32_t  ModApi_LightSize(int32_t *w, int32_t *h);  /* 0 outside a frame's sprites */
 void     ModApi_LightFromWorld(float wx, float wy, float *x, float *y);
+/* While on, pixels and ellipses (not rows, grids or the ambient) light the ground alone: where a man,
+ * the ball or anything else has been drawn on the pitch so far this frame they write nothing, so what
+ * lies on the grass (a puddle, a shadow) is under who stands on it. Off again when done. */
+void     ModApi_LightGroundOnly(int32_t on);
+/* A pixel of the ground itself changed in the frame (no man's): still ground for the above. */
+void     ModApi_LightGroundPaint(int32_t x, int32_t y, uint8_t colour);
 void     ModApi_LightAmbient(float r, float g, float b);   /* the whole picture's shade, this frame */
 void     ModApi_LightShadePixel(int32_t x, int32_t y, float r, float g, float b);
 /* A run of a row at once (the costly per-pixel work): `n` pixels from x, y, shaded by rgb[3*i..] each
@@ -1028,6 +1034,10 @@ void     ModApi_LightShadeRow(int32_t x, int32_t y, int32_t n, const float *rgb)
  * `cell` pixels apart (a power of two, at most 16), the first at picture x0, y0; smooth between
  * them, nothing outside. What is wide and soft (clouds, a stand's shadow) costs one pass this way. */
 void     ModApi_LightShadeGrid(int32_t cell, int32_t x0, int32_t y0, int32_t gw, int32_t gh, const float *rgb);
+/* The same in flat steps, for a shadow with a drawn edge: how dark (0..1) at each point; between them
+ * the nearest whole number of `step`s, times each channel's `tint`. */
+void     ModApi_LightShadeBands(int32_t cell, int32_t x0, int32_t y0, int32_t gw, int32_t gh, const float *dark,
+                                float step, const float tint[3]);
 void     ModApi_LightGlowPixel(int32_t x, int32_t y, float r, float g, float b);
 /* An ellipse centred cx, cy, radii rx, ry, turned `angle` radians, full in its middle and fading
  * to nothing at its edge over `soft` (0..1 of the radius). Shade: the picture times r, g, b at its
