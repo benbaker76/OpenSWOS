@@ -419,6 +419,7 @@ int Video_WideWidth(int dw, int dh, int *aspect)
  * (Video_ApplyDisplayChange): a match or replay on screen keeps the width it started with. */
 static int s_videoFollows;              /* widescreen + resolution=auto */
 static int s_videoPending;
+static int s_videoNarrow;               /* the picture is the view's own, not widened (Video_WidescreenChanged) */
 
 void Video_DisplayChanged(int dw, int dh)
 {
@@ -469,8 +470,10 @@ int Video_ApplyDisplayChange(void)
     if (_sim_draw_width == _screen_width)   /* (offline: this display's; online the agreed one stays) */
         _sim_draw_width = w;
     _screen_width = w;
-    _dos_view_width = w;                    /* (widescreen: the DOS view is the same picture) */
-    _dos_view_height = SCREEN_HEIGHT;
+    if (!s_videoNarrow) {
+        _dos_view_width = w;                /* (widescreen: the DOS view is the same picture) */
+        _dos_view_height = SCREEN_HEIGHT;
+    }
     _menu_draw_x_offset = WIDE_MARGIN;
     Platform_ViewChanged();
     return 1;
@@ -489,6 +492,25 @@ int Video_ResolutionChanged(const PlatformInitOptions *o, int dw, int dh)
     if (s_videoPending == _screen_width)
         s_videoPending = 0;
     return 1;
+}
+
+/* VIDEO OPTIONS' WIDESCREEN changed while the game runs (after SWOS United e9035844): OFF, ON or
+ * STRETCH was set up at the start only, the window keeping its shape until then. What the start
+ * sets -- the picture's width, the DOS view's picture -- is set again; the next menu frame takes
+ * the width (Video_ApplyDisplayChange), the window with it. `dw` x `dh`: the display's shape. */
+void Video_WidescreenChanged(const PlatformInitOptions *o, int dw, int dh)
+{
+    extern int _dos_view_width, _dos_view_height;
+    extern void Platform_SetStretch(int on);
+    const int wide = o->widescreen == 1;
+    const int w = wide && dw > 0 && dh > 0 ? Video_WideWidth(dw, dh, 0) : SCREEN_WIDTH;
+    s_videoFollows = wide && !(o->res_w > 0 && o->res_h > 0);
+    s_videoNarrow = !wide;
+    _dos_view_width  = wide ? w : DOS_VIEW_WIDTH;
+    _dos_view_height = wide ? SCREEN_HEIGHT : DOS_VIEW_HEIGHT;
+    s_videoPending = w == _screen_width ? 0 : w;
+    Platform_SetStretch(o->widescreen == 2);
+    fprintf(stderr, "[video] widescreen now %d: render %d wide\n", o->widescreen, w);
 }
 
 /* --mods=a,b: the mods for this run, over SWOS.ini (include/mods.h); never saved. */

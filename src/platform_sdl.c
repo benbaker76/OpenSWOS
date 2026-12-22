@@ -185,8 +185,16 @@ uint8_t *Platform_HudLayerBuffer(void)
  * dirtied last frame. */
 void Platform_HudLayerReset(void)
 {
+    static int width;                  /* the picture's width the layer was last drawn at */
     if (!s_hud_layer) return;
-    if (s_hud_x1 > s_hud_x0 && s_hud_y1 > s_hud_y0) {
+    if (width != _screen_width) {
+        /* A picture of another width: the rows of the last one lie elsewhere in the buffer, so
+         * clearing its dirty rect by this width left pieces of its HUD behind (WIDESCREEN changed
+         * in VIDEO OPTIONS, or the window gone to a display of another shape). The whole layer,
+         * once. */
+        SDL_memset(s_hud_layer, 0, (size_t)PITCH_VIEW_MAX_WIDTH * PLATFORM_SCREEN_H);
+        width = _screen_width;
+    } else if (s_hud_x1 > s_hud_x0 && s_hud_y1 > s_hud_y0) {
         for (int y = s_hud_y0; y < s_hud_y1; y++)
             SDL_memset(s_hud_layer + (size_t)y * _screen_width + s_hud_x0, 0,
                        (size_t)(s_hud_x1 - s_hud_x0));
@@ -1469,6 +1477,16 @@ PlatformFullscreenMode Platform_GetFullscreenMode(void)
         }
     }
     return PLATFORM_FULLSCREEN_NONE;
+}
+
+/* STRETCH on or off while the game runs (VIDEO OPTIONS' WIDESCREEN): only the scaling and the
+ * window's shape change -- the window kept the old one until the next start. */
+void Platform_SetStretch(int on)
+{
+    if (s_stretch == (on != 0))
+        return;
+    s_stretch = on != 0;
+    Platform_ViewChanged();
 }
 
 void Platform_ViewChanged(void)

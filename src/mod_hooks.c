@@ -229,6 +229,7 @@ void ModHooks_MenuDrawn(void)
 {
 #ifdef SWOS_SDL_BUILD
     { extern void SelectFiles_TestFrame(void); SelectFiles_TestFrame(); }   /* (SWOS_FILES_TEST: file_io.c) */
+    { extern void SettingsMenus_VideoTestFrame(void); SettingsMenus_VideoTestFrame(); }   /* (SWOS_VIDEO_TEST) */
 #endif
     EACH(menuDrawn) (*m_)->menuDrawn();
 }
