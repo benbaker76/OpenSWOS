@@ -1035,9 +1035,10 @@ void     ModApi_LightShadeRow(int32_t x, int32_t y, int32_t n, const float *rgb)
  * them, nothing outside. What is wide and soft (clouds, a stand's shadow) costs one pass this way. */
 void     ModApi_LightShadeGrid(int32_t cell, int32_t x0, int32_t y0, int32_t gw, int32_t gh, const float *rgb);
 /* The same in flat steps, for a shadow with a drawn edge: how dark (0..1) at each point; between them
- * the nearest whole number of `step`s, times each channel's `tint`. */
+ * the nearest whole number of `step`s, times each channel's `tint`. The edge in blocks of `chunk`
+ * pixels (1, 2, 4 .. up to `cell`). */
 void     ModApi_LightShadeBands(int32_t cell, int32_t x0, int32_t y0, int32_t gw, int32_t gh, const float *dark,
-                                float step, const float tint[3]);
+                                float step, const float tint[3], int32_t chunk);
 void     ModApi_LightGlowPixel(int32_t x, int32_t y, float r, float g, float b);
 /* An ellipse centred cx, cy, radii rx, ry, turned `angle` radians, full in its middle and fading
  * to nothing at its edge over `soft` (0..1 of the radius). Shade: the picture times r, g, b at its
