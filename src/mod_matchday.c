@@ -12,6 +12,7 @@
  *   drawn, as the booked and floodlights mods do).
  * - BALL BOYS: round the pitch, each with a ball; they bring it to a throw-in, a corner or a goal kick
  *   and fetch the one that went out (src/matchday_ballboys.c).
+ * `style` pixel: the flares and their smoke in flat, dithered tones; smooth: soft.
  * Each is a setting (on / off). Drawn once a frame's sprites are (spritesEnd), moved once a frame
  * the match moved on; nothing in a re-simulated frame twice (the events' frames, as the rumble mod).
  *
@@ -59,6 +60,7 @@ static int32_t s_flashUntil, s_netUntil, s_netGoal;
 static uint32_t s_rng = 0x9E3779B9u, s_lastFrame, s_newest;
 static int32_t s_on[7] = { 1, 1, 1, 1, 1, 1, 1 };  /* paper, flares, flashes, confetti, breath, net, ballboy */
 static uint8_t s_paperCol[4], s_confCol[6], s_breathCol;
+static int32_t s_pixel = 1;             /* `style`: the flares and their smoke in flat tones */
 static int32_t s_coloured, s_frozen, s_test, s_confettiFrom = -1;
 static struct { int32_t paper, flares, flashes, nets, confetti, breaths, shots; uint32_t shotAt; } s_t;
 
@@ -134,19 +136,28 @@ static void terrace_point(float *x, float *y)
 /* Each team's supporters stand in one place all match -- the first team's in the top stand left of
  * the goal, the second's in the bottom stand right of it (tester, round 2: not anywhere) -- and their
  * flares burn there, in their kit's colour; a goal lights the scorers' end. Team -1: both, n each. */
+/* The stands are the same on every pitch but the training ground, which has none: the people at y
+ * 16..64 and from 816 down, with a stairway up them at x 192..208 and another at 464..480 (the
+ * walkway between the top stand's tiers: y 31..39). A flare burns in somebody's hand: never there. */
+static int32_t on_stairs(float x)
+{
+    const float clear = 7.0f;
+    return (x > 192.0f - clear && x < 208.0f + clear) || (x > 464.0f - clear && x < 480.0f + clear);
+}
+
 static void supporters_point(int32_t team, float *x, float *y)
 {
-    if (team == 0) {
-        *x = 120.0f + rnd() * 150.0f;
-        *y = 64.0f + rnd() * 22.0f;
-    } else {
-        *x = 402.0f + rnd() * 150.0f;
-        *y = 820.0f + rnd() * 20.0f;
-    }
+    do {
+        *x = (team == 0 ? 120.0f : 402.0f) + rnd() * 150.0f;
+    } while (on_stairs(*x));
+    *y = team == 0 ? 44.0f + rnd() * 16.0f : 824.0f + rnd() * 18.0f;
 }
 
 static void light_flares(int32_t n, int32_t frames, int32_t team)
 {
+    extern uint16_t _pitchNumberAndType;
+    if ((_pitchNumberAndType >> 8) == 5)
+        return;                         /* (the training ground: nobody there) */
     if (team < 0) {
         light_flares(n, frames, 0);
         light_flares(n, frames, 1);
@@ -531,6 +542,97 @@ static void smoke_puff(float px, float py, float rx, float ry, const float *shad
     }
 }
 
+/* The grid in flat tones (`style` pixel): how thick the smoke is in four steps, from a tint to a
+ * body of colour, one dithered into the next on the ground's own pixels. */
+static void smoke_tones(int32_t lw, int32_t lh)
+{
+    static const float kShade[5] = { 1.0f, 0.84f, 0.66f, 0.50f, 0.40f }, kGlow[5] = { 0.0f, 0.10f, 0.24f, 0.40f, 0.56f };
+    static const float kDither[2][2] = { { 0.32f, 0.68f }, { 0.80f, 0.50f } };
+    static const float kNone[6] = { 1.0f, 1.0f, 1.0f, 0.0f, 0.0f, 0.0f };
+    for (int32_t j = 0; j + 1 < s_smokeH; j++) {
+        const int32_t in0 = s_smokeL[j] <= s_smokeR[j], in1 = s_smokeL[j + 1] <= s_smokeR[j + 1];
+        if (!in0 && !in1)
+            continue;
+        const int32_t l = !in1 || (in0 && s_smokeL[j] < s_smokeL[j + 1]) ? s_smokeL[j] : s_smokeL[j + 1];
+        const int32_t r = !in1 || (in0 && s_smokeR[j] > s_smokeR[j + 1]) ? s_smokeR[j] : s_smokeR[j + 1];
+        for (int32_t i = l - 1; i <= r; i++) {
+            const float *q[4];
+            for (int32_t k = 0; k < 4; k++) {
+                const int32_t cy = j + (k >> 1), cx = i + (k & 1);
+                q[k] = cx >= s_smokeL[cy] && cx <= s_smokeR[cy] ? s_smoke[cy][cx] : kNone;
+            }
+            float most = 0.0f;
+            for (int32_t k = 0; k < 4; k++)
+                most = fmaxf(most, fmaxf(q[k][3], fmaxf(q[k][4], q[k][5])));
+            if (most < 0.05f)
+                continue;
+            const int32_t px = s_smokeX + i * CELL + CELL / 2, py = s_smokeY + j * CELL + CELL / 2;
+            for (int32_t y = 0; y < CELL; y++) {
+                const float fy = ((float)y + 0.5f) / CELL;
+                for (int32_t x = 0; x < CELL; x++) {
+                    if (px + x < 0 || py + y < 0 || px + x >= lw || py + y >= lh)
+                        continue;
+                    const float fx = ((float)x + 0.5f) / CELL;
+                    float c[3];
+                    for (int32_t k = 0; k < 3; k++) {
+                        const float a = q[0][k + 3] + (q[1][k + 3] - q[0][k + 3]) * fx;
+                        const float b = q[2][k + 3] + (q[3][k + 3] - q[2][k + 3]) * fx;
+                        c[k] = a + (b - a) * fy;
+                    }
+                    const float v = fmaxf(c[0], fmaxf(c[1], c[2]));
+                    int32_t lev = (int32_t)(3.2f * v / (v + 0.35f) * 1.25f + kDither[y & 1][x & 1]);
+                    if (lev <= 0)
+                        continue;
+                    if (lev > 4)
+                        lev = 4;
+                    const float s = kShade[lev], g = kGlow[lev] / v;
+                    ModApi_LightShadePixel(px + x, py + y, s, s, s);
+                    ModApi_LightGlowPixel(px + x, py + y, c[0] * g, c[1] * g, c[2] * g);
+                }
+            }
+        }
+    }
+}
+
+/* A flare in flat tones: its light on the people round it in two dithered rings, the flame a
+ * few pixels -- white, its colour round them -- of a shape that changes, sparks off it. */
+static void flare_tones(float px, float py, const float *c, float big, uint32_t f, int32_t i)
+{
+    static const char *const kFlame[3][7] = {
+        { "..o..", ".owo.", "owwwo", "owwwo", ".owo.", "..o..", "....." },
+        { ".....", "..o..", ".owo.", "owwwo", ".www.", "..o..", "....." },
+        { "...o.", ".oo..", ".owwo", "owwwo", ".www.", "..o..", "....." },
+    };
+    const int32_t x0 = (int32_t)floorf(px), y0 = (int32_t)floorf(py) - 3;
+    const uint32_t step = f / 4u + (uint32_t)i * 7u;    /* (as a sprite's frames: not every frame) */
+    const int32_t frame = (int32_t)((step * 2654435761u >> 16) % 3u);
+    const float r1 = (13.0f + (float)(frame & 1)) * big, r2 = 7.0f * big;
+    for (int32_t dy = -15; dy <= 15; dy++)
+        for (int32_t dx = -15; dx <= 15; dx++) {
+            const float d2 = (float)(dx * dx) + (float)(dy * dy) * 1.5f;
+            if (d2 >= r1 * r1)
+                continue;
+            const float g = d2 < r2 * r2 ? 0.34f : ((dx + dy) & 1) ? 0.20f : 0.0f;
+            if (g > 0.0f)
+                ModApi_LightGlowPixel(x0 + dx, y0 + dy, g * c[0], g * c[1], g * c[2]);
+        }
+    for (int32_t y = 0; y < 7; y++)
+        for (int32_t x = 0; x < 5; x++) {
+            const char p = kFlame[frame][y][x];
+            if (p == '.')
+                continue;
+            ModApi_LightShadePixel(x0 - 2 + x, y0 - 3 + y, 0.2f, 0.2f, 0.2f);
+            if (p == 'w')
+                ModApi_LightGlowPixel(x0 - 2 + x, y0 - 3 + y, 1.0f, 0.97f, 0.86f);
+            else
+                ModApi_LightGlowPixel(x0 - 2 + x, y0 - 3 + y, 0.25f + 0.7f * c[0], 0.25f + 0.7f * c[1], 0.15f + 0.7f * c[2]);
+        }
+    for (int32_t k = 0; k < 3; k++) {
+        const uint32_t h = (step + (uint32_t)k * 31u) * 2246822519u;
+        ModApi_LightGlowPixel(x0 - 5 + (int32_t)((h >> 12) % 11u), y0 - 6 + (int32_t)((h >> 20) % 9u), 0.9f, 0.8f, 0.5f);
+    }
+}
+
 /* the grid over the picture, smoothed between cells */
 static void smoke_end(int32_t lw, int32_t lh)
 {
@@ -620,7 +722,7 @@ static void draw(void)
                         cb = c[2] * tint + 0.78f * (1.0f - tint);
             const float shade[3] = { 1.0f - a * (1.0f - cr) * 0.9f, 1.0f - a * (1.0f - cg) * 0.9f, 1.0f - a * (1.0f - cb) * 0.9f };
             const float glow[3] = { a * cr * 0.7f, a * cg * 0.7f, a * cb * 0.7f };
-            if (grid && r >= BIG_PUFF) {
+            if (grid && (s_pixel || r >= BIG_PUFF)) {
                 smoke_puff(px, py, r, r * 0.8f, shade, glow);
             } else {
                 ModApi_LightShadeEllipse(px, py, r, r * 0.8f, 0.0f, 1.0f, shade[0], shade[1], shade[2]);
@@ -655,7 +757,9 @@ static void draw(void)
     }
     if (!light)
         return;
-    if (grid)
+    if (grid && s_pixel)
+        smoke_tones(lw, lh);
+    else if (grid)
         smoke_end(lw, lh);
     /* the flares: a flickering red-orange glow, a white-hot core */
     for (int32_t i = 0; i < FLARES; i++) {
@@ -667,6 +771,10 @@ static void draw(void)
         const float *c = kFlareRgb[s_flare[i].colour & 1];
         const float fl = 0.75f + 0.25f * sinf((float)f * 1.7f + (float)i) * sinf((float)f * 0.63f + (float)i * 2.0f);
         const float big = s_flare[i].flying ? 0.6f : 1.0f;
+        if (s_pixel) {
+            flare_tones(px, py, c, big, f, i);
+            continue;
+        }
         /* (bigger than 0.3's: tester, round 2) */
         ModApi_LightGlowEllipse(px, py - 3.0f, 38.0f * big, 31.0f * big, 0.0f, 1.0f, 0.40f * c[0] * fl, 0.40f * c[1] * fl,
                                 0.40f * c[2] * fl);
@@ -775,6 +883,7 @@ static void md_start(void)
     static const char *keys[7] = { "paper", "flares", "flashes", "confetti", "breath", "net", "ballboy" };
     for (int32_t i = 0; i < 7; i++)
         s_on[i] = strcmp(ModApi_Setting(SLUG, keys[i], "on"), "off") != 0;
+    s_pixel = strcmp(ModApi_Setting(SLUG, "style", "pixel"), "smooth") != 0;
     s_coloured = 0;                     /* (the match's palette is not up yet: at the first frame) */
     s_n = 0;
     memset(s_flare, 0, sizeof s_flare);
