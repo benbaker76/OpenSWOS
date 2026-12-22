@@ -1024,6 +1024,10 @@ void     ModApi_LightShadePixel(int32_t x, int32_t y, float r, float g, float b)
 /* A run of a row at once (the costly per-pixel work): `n` pixels from x, y, shaded by rgb[3*i..] each
  * (0..1) -- as many ModApi_LightShadePixel calls, at a fraction of their cost. */
 void     ModApi_LightShadeRow(int32_t x, int32_t y, int32_t n, const float *rgb);
+/* A soft shade over the picture from a coarse grid: the light (r, g, b, 0..1) at gw x gh points
+ * `cell` pixels apart (a power of two, at most 16), the first at picture x0, y0; smooth between
+ * them, nothing outside. What is wide and soft (clouds, a stand's shadow) costs one pass this way. */
+void     ModApi_LightShadeGrid(int32_t cell, int32_t x0, int32_t y0, int32_t gw, int32_t gh, const float *rgb);
 void     ModApi_LightGlowPixel(int32_t x, int32_t y, float r, float g, float b);
 /* An ellipse centred cx, cy, radii rx, ry, turned `angle` radians, full in its middle and fading
  * to nothing at its edge over `soft` (0..1 of the radius). Shade: the picture times r, g, b at its
