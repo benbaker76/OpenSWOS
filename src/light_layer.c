@@ -40,7 +40,69 @@ static struct {
     uint32_t serial;
     int16_t camX, camY;         /* the camera of the frame the front layer lit */
     SDL_mutex *mtx;
+    uint8_t *ground;            /* the frame before anything stood on it (Light_GroundKeep) */
+    uint8_t *man;               /* 1: a sprite's pixel is over the ground there (Light_SpriteOver) */
+    int32_t gw, gh, kept;       /* their size; this frame's is there */
+    int32_t only;               /* ModApi_LightGroundOnly */
 } L;
+
+extern volatile uintptr_t _frontbufferBasePtr;
+#define SHADOW_COLOUR 8         /* (a sprite's own drop shadow: on the ground) */
+#define HUD_Z 8000              /* (src/sprites.c HUD_LAYER_Z_MIN: not in the world) */
+
+/* Before a frame's first sprite, live or a replay's: the pitch as drawn, to tell the ground from
+ * what is drawn on it afterwards. */
+void Light_GroundKeep(void)
+{
+    const int32_t w = _screen_width, h = _screen_height;
+    const uint8_t *fb = (const uint8_t *)_frontbufferBasePtr;
+    L.kept = L.only = 0;
+    if (!fb || w <= 0 || h <= 0)
+        return;
+    if (L.gw != w || L.gh != h || !L.ground || !L.man) {
+        free(L.ground);
+        free(L.man);
+        L.ground = (uint8_t *)malloc((size_t)w * h);
+        L.man = (uint8_t *)malloc((size_t)w * h);
+        L.gw = w;
+        L.gh = h;
+        if (!L.ground || !L.man)
+            return;
+    }
+    for (int32_t y = 0; y < h; y++)
+        memcpy(L.ground + (size_t)y * w, fb + (size_t)y * FRONTBUFFER_ROW_STRIDE_BYTES, (size_t)w);
+    memset(L.man, 0, (size_t)w * h);
+    L.kept = 1;
+}
+
+/* A sprite about to be drawn at screen x, y: its pixels are over the ground, whatever their colour
+ * (a white shirt on a white line is no change in the frame). */
+void Light_SpriteOver(const Sprite *spr, const SpriteGraphics *g, int32_t x, int32_t y)
+{
+    if (!L.kept || !g || !g->sprData || spr->z.s.i >= HUD_Z)
+        return;
+    x += _menu_draw_x_offset;
+    const int32_t pitch = g->wquads * 16;
+    for (int32_t r = 0; r < g->nlines; r++) {
+        if (y + r < 0 || y + r >= L.gh)
+            continue;
+        for (int32_t c = 0; c < g->pixWidth && c < pitch; c++) {
+            const uint8_t p = g->sprData[r * pitch + c];
+            if (p && p != SHADOW_COLOUR && x + c >= 0 && x + c < L.gw)
+                L.man[(size_t)(y + r) * L.gw + x + c] = 1;
+        }
+    }
+}
+
+/* May light be written at x, y (in the layer)? Always, but for ModApi_LightGroundOnly's. */
+static inline int32_t lit_here(int32_t x, int32_t y)
+{
+    if (!L.only || !L.kept || x >= L.gw || y >= L.gh)
+        return 1;
+    const size_t at = (size_t)y * L.gw + x;
+    return !L.man[at] &&
+           ((const uint8_t *)_frontbufferBasePtr)[(size_t)y * FRONTBUFFER_ROW_STRIDE_BYTES + x] == L.ground[at];
+}
 
 static int32_t ensure(void)
 {
@@ -187,6 +249,17 @@ void Light_ApplyToArgb(uint32_t *fb, int32_t w, int32_t h, int32_t pitch)
 
 static inline int32_t writable(void) { return L.open && L.w > 0; }
 
+void ModApi_LightGroundOnly(int32_t on) { L.only = on; }
+
+void ModApi_LightGroundPaint(int32_t x, int32_t y, uint8_t colour)
+{
+    if (x < 0 || y < 0 || x >= _screen_width || y >= _screen_height)
+        return;
+    ((uint8_t *)_frontbufferBasePtr)[(size_t)y * FRONTBUFFER_ROW_STRIDE_BYTES + x] = colour;
+    if (L.kept && x < L.gw && y < L.gh)
+        L.ground[(size_t)y * L.gw + x] = colour;
+}
+
 void ModApi_LightAmbient(float r, float g, float b)
 {
     if (!writable())
@@ -200,7 +273,7 @@ static inline void touch_shade(void) { L.shaded = 1; }   /* (clear_back left it 
 
 void ModApi_LightShadePixel(int32_t x, int32_t y, float r, float g, float b)
 {
-    if (!writable() || x < 0 || y < 0 || x >= L.w || y >= L.h)
+    if (!writable() || x < 0 || y < 0 || x >= L.w || y >= L.h || !lit_here(x, y))
         return;
     touch_shade();
     uint16_t *s = L.shade + ((size_t)y * L.w + x) * 3;
@@ -266,9 +339,44 @@ void ModApi_LightShadeGrid(int32_t cell, int32_t x0, int32_t y0, int32_t gw, int
     }
 }
 
+void ModApi_LightShadeBands(int32_t cell, int32_t x0, int32_t y0, int32_t gw, int32_t gh, const float *dark,
+                            float step, const float tint[3])
+{
+    enum { LEVELS = 32 };
+    uint32_t mul[LEVELS][3];
+    if (!writable() || cell <= 0 || gw < 2 || gh < 2 || step <= 0.0f)
+        return;
+    for (int32_t i = 0; i < LEVELS; i++)
+        for (int32_t c = 0; c < 3; c++)
+            mul[i][c] = (uint32_t)(fm_clamp01(1.0f - step * (float)i * tint[c]) * 65536.0f);
+    const float per = 1.0f / step, inv = 1.0f / (float)cell;
+    for (int32_t j = 0; j + 1 < gh; j++)
+        for (int32_t i = 0; i + 1 < gw; i++) {
+            const float *q = dark + j * gw + i;
+            const float a = q[0] * per + 0.5f, b = q[1] * per + 0.5f, c = q[gw] * per + 0.5f, d = q[gw + 1] * per + 0.5f;
+            if (a < 1.0f && b < 1.0f && c < 1.0f && d < 1.0f)
+                continue;
+            const int32_t px = x0 + i * cell, py = y0 + j * cell;
+            for (int32_t y = py < 0 ? -py : 0; y < cell && py + y < L.h; y++) {
+                const float fy = ((float)y + 0.5f) * inv, l = a + (c - a) * fy, r = b + (d - b) * fy;
+                for (int32_t x = px < 0 ? -px : 0; x < cell && px + x < L.w; x++) {
+                    int32_t lev = (int32_t)(l + (r - l) * ((float)x + 0.5f) * inv);
+                    if (lev <= 0)
+                        continue;
+                    if (lev >= LEVELS)
+                        lev = LEVELS - 1;
+                    uint16_t *s = L.shade + ((size_t)(py + y) * L.w + px + x) * 3;
+                    for (int32_t k = 0; k < 3; k++)
+                        s[k] = (uint16_t)((s[k] * (uint64_t)mul[lev][k] + 32768u) >> 16);
+                    touch_shade();
+                }
+            }
+        }
+}
+
 void ModApi_LightGlowPixel(int32_t x, int32_t y, float r, float g, float b)
 {
-    if (!writable() || x < 0 || y < 0 || x >= L.w || y >= L.h)
+    if (!writable() || x < 0 || y < 0 || x >= L.w || y >= L.h || !lit_here(x, y))
         return;
     L.glowed = 1;
     uint16_t *s = L.glow + ((size_t)y * L.w + x) * 3;
@@ -305,7 +413,7 @@ static void ellipse(float cx, float cy, float rx, float ry, float angle, float s
             const float dx = (float)x + 0.5f - cx;
             const float u = dx * aux + dy * auy, v = dx * avx + dy * avy;
             const float d2 = u * u + v * v;
-            if (d2 >= 1.0f)
+            if (d2 >= 1.0f || !lit_here(x, y))
                 continue;
             float wgt = (1.0f - __builtin_sqrtf(d2)) * isoft;
             if (wgt > 1.0f) wgt = 1.0f;

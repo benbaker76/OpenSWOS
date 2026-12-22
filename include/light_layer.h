@@ -22,6 +22,10 @@
 #ifdef SWOS_SDL_BUILD
 
 /* The engine's side (mod_hooks.c). */
+struct Sprite;
+struct SpriteGraphics;
+void Light_GroundKeep(void);            /* the pitch is drawn, no sprite yet (live or a replay's) */
+void Light_SpriteOver(const struct Sprite *spr, const struct SpriteGraphics *g, int32_t x, int32_t y);
 void Light_FrameBegin(void);
 void Light_FrameOpen(void);              /* (spritesEnd: Begin, when the frame had none -- a replay's) */
 void Light_FrameEnd(void);
