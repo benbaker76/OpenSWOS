@@ -13,6 +13,7 @@
 #include <math.h>
 #define MOD_FASTMATH_NAMES       /* (fminf & co inline: the per-pixel loops; include/mod_fastmath.h) */
 #include "mod_fastmath.h"
+#include <stddef.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
@@ -228,6 +229,40 @@ void ModApi_LightShadeRow(int32_t x, int32_t y, int32_t n, const float *rgb)
     for (int32_t i = 0; i < n * 3; i++) {
         const float m = fminf(fmaxf(rgb[i], 0.0f), 1.0f);
         s[i] = (uint16_t)((float)s[i] * m + 0.5f);
+    }
+}
+
+void ModApi_LightShadeGrid(int32_t cell, int32_t x0, int32_t y0, int32_t gw, int32_t gh, const float *rgb)
+{
+    enum { MAXW = 512 };
+    static uint32_t line[MAXW * 3];     /* the grid at this picture row: light x 65536 x cell */
+    int32_t sh = 0;
+    while (sh < 5 && (1 << sh) < cell)
+        sh++;
+    if (!writable() || (1 << sh) != cell || sh > 4 || gw < 2 || gh < 2 || gw > MAXW)
+        return;
+    const uint32_t full = 65536u << sh;
+    const int32_t yEnd = y0 + (gh - 1) * cell < L.h ? y0 + (gh - 1) * cell : L.h;
+    for (int32_t y = y0 > 0 ? y0 : 0; y < yEnd; y++) {
+        const int32_t j = (y - y0) >> sh, f = (y - y0) & (cell - 1);
+        const float *a = rgb + (size_t)j * gw * 3, *b = a + gw * 3;
+        for (int32_t i = 0; i < gw * 3; i++)
+            line[i] = (uint32_t)(fm_clamp01(a[i]) * 65536.0f) * (uint32_t)(cell - f) +
+                      (uint32_t)(fm_clamp01(b[i]) * 65536.0f) * (uint32_t)f;
+        for (int32_t i = 0; i + 1 < gw; i++) {
+            const uint32_t *l = line + i * 3, *r = l + 3;
+            if ((l[0] & l[1] & l[2] & r[0] & r[1] & r[2]) == full)
+                continue;               /* (full light: nothing to do there) */
+            const int32_t px = x0 + i * cell;
+            const int32_t from = px < 0 ? -px : 0, to = px + cell > L.w ? L.w - px : cell;
+            uint16_t *s = L.shade + ((ptrdiff_t)y * L.w + px + from) * 3;
+            for (int32_t k = from; k < to; k++, s += 3)
+                for (int32_t c = 0; c < 3; c++) {
+                    const uint32_t m = (l[c] * (uint32_t)(cell - k) + r[c] * (uint32_t)k) >> (2 * sh);
+                    s[c] = (uint16_t)((s[c] * m + 32768u) >> 16);
+                }
+            touch_shade();
+        }
     }
 }
 
