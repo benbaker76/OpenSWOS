@@ -45,6 +45,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #define SLUG "floodlights"
 #define SHADOW_COLOUR 8
@@ -887,20 +888,30 @@ static void read_settings(void)
     s_eased = 0;
 }
 
+/* 0 .. n - 1, a match's own: the picture only, so the clock will do. (Mixed: the clock's own top bits are
+ * the same for a minute after the game starts, and the first match was always the same one.) */
+static uint32_t dice(uint32_t n)
+{
+    static uint32_t s;
+    uint32_t h = (s += 0x9e3779b9u) ^ (uint32_t)SDL_GetPerformanceCounter() ^ (uint32_t)time(NULL);
+    h = (h ^ (h >> 16)) * 0x7feb352du;
+    h = (h ^ (h >> 15)) * 0x846ca68bu;
+    return (h ^ (h >> 16)) % n;
+}
+
 static void fl_start(void)
 {
-    static uint32_t r;                  /* (a match's own: the picture only, so the clock will do) */
     read_settings();
     if (s_timeRandom && !s_test) {      /* (the test: at night) */
         static const int32_t kDry[8] = { TIME_NIGHT, TIME_NIGHT, TIME_NIGHT, TIME_DAY, TIME_DAY, TIME_SUNSET, TIME_CYCLE, TIME_CYCLE };
-        r = r * 1664525u + 1013904223u + (uint32_t)SDL_GetTicks();
         /* (no sun through the rain or the snow: a pitch that has them is played under the towers) */
-        s_time = ModApi_PitchType() >= 0 && ModApi_PitchType() <= 3 ? TIME_NIGHT : kDry[(r >> 16) % 8u];
+        s_time = ModApi_PitchType() >= 0 && ModApi_PitchType() <= 3 ? TIME_NIGHT : kDry[dice(8)];
     }
     if (s_stadiumSet == ST_RANDOM) {
-        r = r * 1664525u + 1013904223u + (uint32_t)SDL_GetTicks();
-        s_stadium = (int32_t)((r >> 16) % ST_COUNT);
+        s_stadium = (int32_t)dice(ST_COUNT);
     }
+    fprintf(stderr, "[floodlights] this match: time %s, stadium %s\n", s_time == TIME_DAY ? "day" : s_time == TIME_SUNSET ?
+            "sunset" : s_time == TIME_CYCLE ? "cycle" : "night", kStadium[s_stadium]);
     s_taken.g = NULL;
     s_taken.n = 0;
 }
