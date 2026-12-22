@@ -2,8 +2,9 @@
  * matchday_ballboys.c -- the Matchday mod's ball boys (SDL): four along each touchline and two
  * behind each goal, each with a ball in his arms, between the boards and the assistant referee.
  *
- * They are the players themselves, small: a player's own raw frames (playerSetsRaw), each three rows
- * shorter in the body, in a yellow bib and black. No picture of theirs is kept anywhere.
+ * They are the players themselves, small: a player's own raw frames (playerSetsRaw), each two or
+ * three rows shorter, all in one of six kits (the match's, drawn before it). With nothing to do they
+ * sit on the grass, the ball beside them. No picture of theirs is kept anywhere.
  *
  * When the ball goes out the nearest one runs with his to where the restart is taken: he puts it
  * down there for a throw-in or a corner, rolls it to the spot from behind the goal line for a goal
@@ -25,6 +26,7 @@
 #include <math.h>
 #define MOD_FASTMATH_NAMES
 #include "mod_fastmath.h"
+#include <stdlib.h>
 #include <string.h>
 
 #define SPR_BALL 1065                   /* .. 1068: its spin; 1068 lying still */
@@ -85,6 +87,8 @@ typedef struct {
     int16_t timer;                      /* frames into PUT_DOWN, ROLL, PICK_UP; without a ball, at home */
     uint16_t step;
     uint8_t drawn;
+    uint8_t rise;                       /* frames he still needs to stand up */
+    int16_t rest;                       /* frames with nothing to do */
 } Boy;
 
 /* Behind the assistants' lines (x 77 and 594, src/mod_referee.c) and in front of the boards; the
@@ -106,7 +110,7 @@ static const struct { float x, y; uint8_t side; } kPlace[] = {
 static Boy s_boy[BOYS];
 static int32_t s_on, s_coloured;
 static uint32_t s_last;
-static uint8_t s_bib;
+static struct { uint8_t body, sleeve, shorts, leg, sock; } s_kit;    /* (leg 0: bare) */
 static int32_t s_balls;                 /* this frame's balls on the ground are still to draw */
 static uint8_t s_col[3][16];           /* each look's colour for a raw one */
 static struct { int32_t drawn, given, fetched; } s_count;
@@ -140,6 +144,7 @@ void BallBoys_Start(int32_t on)
         b->side = kPlace[i].side;
         b->ball = 1;
         b->look = (uint8_t)(i % 3);
+        b->rest = 1000;                         /* (sitting already) */
     }
 }
 
@@ -246,8 +251,16 @@ static int32_t run_to(Boy *b, float tx, float ty, float v)
     return 0;
 }
 
+/* He sits down a while after he has come back, each in his own time. */
+#define RISE 6
+static int32_t sits_after(const Boy *b) { return 110 + (int32_t)(b - s_boy) * 37 % 90; }
+static int32_t sitting(const Boy *b) { return b->task == IDLE && b->rest >= sits_after(b); }
+
 static void go(Boy *b, uint8_t task)
 {
+    if (task != IDLE && sitting(b))
+        b->rise = RISE;
+    b->rest = 0;
     b->task = task;
     b->timer = 0;
 }
@@ -380,6 +393,10 @@ static void boy_frame(int32_t n)
 {
     Boy *b = &s_boy[n];
     b->moving = 0;
+    if (b->rise) {
+        b->rise--;
+        return;
+    }
     switch (b->task) {
     case GO_GIVE:
         if (s_re.goalKick) {
@@ -448,6 +465,8 @@ static void boy_frame(int32_t n)
             b->ball = 1;
             b->spare = 0;
         }
+        if (b->rest < 1000)
+            b->rest++;
         if (!b->ball || b->spare) {             /* (handed another one, or the second taken, out of the picture) */
             float px, py;
             ModApi_LightFromWorld(b->x, b->y, &px, &py);
@@ -492,6 +511,44 @@ void BallBoys_Begin(void)
 }
 
 /* ---- drawing ---- */
+/* The match's kit: one of six, by the mod's own dice, none whose shirt is a team's while there is
+ * another. */
+static void kit(void)
+{
+    static const struct { uint8_t c[5][3]; int32_t bare; } kKits[] = {  /* shirt, sleeves, shorts, legs, socks */
+        { { { 255, 255, 0 }, { 0, 0, 0 }, { 0, 0, 0 }, { 0, 0, 0 }, { 0, 0, 0 } }, 0 },
+        { { { 255, 255, 0 }, { 0, 0, 255 }, { 0, 0, 255 }, { 0, 0, 255 }, { 0, 0, 0 } }, 0 },
+        { { { 153, 153, 153 }, { 153, 153, 153 }, { 153, 153, 153 }, { 0, 0, 0 }, { 255, 255, 255 } }, 1 },
+        { { { 255, 255, 0 }, { 102, 0, 34 }, { 102, 0, 34 }, { 102, 0, 34 }, { 0, 0, 0 } }, 0 },
+        { { { 153, 153, 255 }, { 153, 153, 255 }, { 255, 255, 255 }, { 0, 0, 0 }, { 153, 153, 255 } }, 1 },
+        { { { 255, 255, 0 }, { 255, 255, 0 }, { 0, 0, 0 }, { 0, 0, 0 }, { 0, 0, 0 } }, 1 },
+    };
+    enum { KITS = sizeof kKits / sizeof kKits[0] };
+    static uint32_t dice;
+    int32_t shirt[2] = { -1, -1 }, other;
+    for (int32_t i = 0; i < 2; i++)
+        if (!ModApi_MatchKit(i, &other, &shirt[i], &other, &other))
+            shirt[i] = -1;
+    dice = (dice ^ ModApi_Ticks()) * 1664525u + 1013904223u;
+    uint32_t k = (dice >> 16) % KITS;
+    for (int32_t i = 0; i < KITS; i++, k = (k + 1) % KITS) {
+        const int32_t c = ModApi_NearestColour(kKits[k].c[0][0], kKits[k].c[0][1], kKits[k].c[0][2]);
+        if (c != shirt[0] && c != shirt[1])
+            break;
+    }
+    const char *asked = getenv("SWOS_MATCHDAY_KIT");    /* (0 .. 5: to look at one) */
+    if (asked)
+        k = (uint32_t)atoi(asked) % KITS;
+    uint8_t c[5];
+    for (int32_t i = 0; i < 5; i++)
+        c[i] = ModApi_NearestColour(kKits[k].c[i][0], kKits[k].c[i][1], kKits[k].c[i][2]);
+    s_kit.body = c[0];
+    s_kit.sleeve = c[1];
+    s_kit.shorts = c[2];
+    s_kit.leg = kKits[k].bare ? 0 : c[3];
+    s_kit.sock = c[4];
+}
+
 static void colours(void)
 {
     for (uint16_t i = 0; i < 3; i++) {          /* (the game's three faces) */
@@ -501,7 +558,7 @@ static void colours(void)
             s_col[i][c] = (uint8_t)t[c];
     }
     s_col[0][9] = s_col[0][12] = s_col[0][13] = ModApi_NearestColour(102, 34, 0);     /* (brown hair) */
-    s_bib = ModApi_NearestColour(255, 255, 0);
+    kit();
     s_coloured = 1;
 }
 
@@ -519,18 +576,41 @@ static void draw_ball(int32_t image, float x, float y, float z, int32_t shadow)
                         g->pixWidth, g->nlines);
 }
 
-/* The boy's picture from a player's frame: a row less of the shirt, the shorts and the legs; bent,
- * the knees and the waist folded and the head and shoulders forward. The shirt a bib, what is
- * outside the body's width (the shorts') its black sleeves; trousers down to the boots. */
+/* The boy's picture from a player's frame: a row less of the shirt and of the shorts, and from in
+ * front or behind one of the hair; bent, the knees and the waist folded and the head and shoulders
+ * forward. The shirt is what lies within the body's width (the shorts'), the rest its sleeves. */
 #define FIG_W 32                        /* (a row: two of the game's 16s) */
 #define FIG_H 20
-#define FIG_X 2                         /* (room to lean) */
-static void make_boy(const Boy *b, int32_t step, int32_t bent, uint8_t *pix, SpriteGraphics *out)
+#define FIG_X 4                         /* (room to lean, and for the legs of one sitting) */
+
+/* one of the raw picture's parts in his kit */
+static uint8_t part(const Boy *b, uint8_t v, int32_t up, int32_t in)
+{
+    const uint8_t *col = s_col[b->look];
+    if (v == 10 || v == 11)
+        return up > 5 && in ? s_kit.body : s_kit.sleeve;
+    if (v == 14)
+        return s_kit.shorts;
+    if (v == 15)
+        return s_kit.sock;
+    if (s_kit.leg && v >= 4 && v <= 6 && (up < 4 || (up == 5 && in)))
+        return s_kit.leg;
+    return v < 16 ? col[v] : v;
+}
+
+/* Sitting on the grass: his own head and shirt, and under them the legs, crossed or the knees drawn
+ * up. b the shirt, w the shorts, s an arm, k the shins, f a sock, 3 a boot, 8 the shadow. */
+static const char *const kSide[] = { "......ss", "bbbbsww.", "bbbbww.k", "bbwww..f", "wwww..33", "..88888888" };
+static const char *const kFront[] = { "s.wwwww.s", ".skwwwks.", "..33.33..", "...8888888" };
+static const char *const kBack[] = { "s.wwwww.s", ".wwwwwww.", "...8888888" };
+
+static void make_boy(const Boy *b, int32_t step, int32_t bent, int32_t sits, uint8_t *pix, SpriteGraphics *out)
 {
     const SpriteGraphics *g = &s_raw.hdr[b->dir][step];
-    const uint8_t *src = s_raw.pix[b->dir][step], *col = s_col[b->look];
+    const uint8_t *src = s_raw.pix[b->dir][step];
     const int32_t foot = g->centerY;    /* (its boots' row; the parts are counted from it) */
     const int32_t lean = !bent ? 0 : b->dir >= UP_RIGHT && b->dir <= DOWN_RIGHT ? 1 : b->dir >= DOWN_LEFT ? -1 : 0;
+    const int32_t across = b->dir == UP || b->dir == DOWN;      /* (seen from in front or behind) */
     int32_t x0 = 16, x1 = -1;           /* the body's width: the shorts' */
     for (int32_t c = 0; c < 16; c++)
         if (src[(foot - 5) * 16 + c] == 14) {
@@ -541,24 +621,34 @@ static void make_boy(const Boy *b, int32_t step, int32_t bent, uint8_t *pix, Spr
     memset(pix, 0, FIG_W * FIG_H);
     for (int32_t r = 0; r < g->nlines; r++) {
         const int32_t up = foot - r;    /* rows above the boots */
-        if (up == 6 || up == 4 || up == 2 || (bent && (up == 5 || up == 3)))
+        if ((up == 6 && !sits) || up == 4 || (across && up == 11) || (bent && (up == 5 || up == 3)))
             continue;
+        if (sits && up < (across ? 6 : 8))
+            break;
         if (up == 0)
             centre = n;
         const int32_t dx = FIG_X + (up >= 7 ? lean : 0);
-        for (int32_t c = 0; c < 16; c++) {
-            const uint8_t v = src[r * 16 + c];
-            if (!v)
-                continue;
-            const int32_t in = c >= x0 && c <= x1;
-            uint8_t p = v < 16 ? col[v] : v;
-            if ((v == 10 || v == 11) && up > 5 && in)
-                p = s_bib;
-            else if (v >= 4 && v <= 6 && (up < 4 || (up == 5 && in)))
-                p = col[14];
-            pix[n * FIG_W + dx + c] = p;
-        }
+        for (int32_t c = 0; c < 16; c++)
+            if (src[r * 16 + c])
+                pix[n * FIG_W + dx + c] = part(b, src[r * 16 + c], up, c >= x0 && c <= x1);
         n++;
+    }
+    if (sits) {
+        const char *const *legs = b->dir == UP ? kBack : b->dir == DOWN ? kFront : kSide;
+        const int32_t rows = b->dir == UP ? 3 : b->dir == DOWN ? 4 : 6;
+        const uint8_t skin = s_col[b->look][5];
+        if (!across)
+            n--;                        /* (the first row of it goes on the last of his own) */
+        for (int32_t r = 0; r < rows; r++, n++)
+            for (int32_t c = 0; legs[r][c]; c++) {
+                const char v = legs[r][c];
+                const int32_t x = FIG_X + (b->dir == TO_LEFT && v != '8' ? 4 - c : c);
+                if (v != '.')
+                    pix[n * FIG_W + x] = v == 'b' ? s_kit.body : v == 'w' ? s_kit.shorts : v == 's' ? skin
+                                       : v == 'k' ? (s_kit.leg ? s_kit.leg : skin) : v == 'f' ? s_kit.sock
+                                       : v == '3' ? s_col[b->look][3] : 8;
+            }
+        centre = n - 2;
     }
     memset(out, 0, sizeof *out);
     out->sprData = pix;
@@ -585,8 +675,10 @@ static void draw_boy(Boy *b)
     static uint8_t pix[FIG_W * FIG_H];
     SpriteGraphics g;
     static const uint8_t kStep[4] = { 0, 1, 2, 1 };     /* (the players' own) */
-    const int32_t bent = b->task == PUT_DOWN || b->task == PICK_UP || (b->task == ROLL && b->timer < ROLL_AT + 5);
-    make_boy(b, !bent && b->moving ? kStep[(b->step / 5) & 3] : 1, bent, pix, &g);
+    const int32_t bent = b->task == PUT_DOWN || b->task == PICK_UP || (b->task == ROLL && b->timer < ROLL_AT + 5) ||
+                         b->rise || (b->task == IDLE && b->rest >= sits_after(b) - RISE);
+    const int32_t sits = sitting(b);
+    make_boy(b, !bent && b->moving ? kStep[(b->step / 5) & 3] : 1, bent && !sits, sits, pix, &g);
     if (Floodlights_FigureBegin && Floodlights_FigureEnd)
         Floodlights_FigureBegin(&g, b->x, b->y);
     const int32_t x0 = fm_floori(px + 0.5f) - g.centerX, y0 = fm_floori(py + 0.5f) - g.centerY;
@@ -598,9 +690,11 @@ static void draw_boy(Boy *b)
             if (p && x >= 0 && y >= 0 && x < _screen_width && y < _screen_height)
                 fb[(size_t)y * FRONTBUFFER_ROW_STRIDE_BYTES + x] = p;
         }
+    if (b->ball && sits)                /* (on the grass by him) */
+        draw_ball(SPR_BALL_STILL, b->x + (b->dir == TO_LEFT ? -9.0f : b->dir == TO_RIGHT ? 9.0f : 8.0f), b->y + 1.0f, 0.0f, 1);
     if (Floodlights_FigureEnd)
         Floodlights_FigureEnd();
-    if (b->ball && b->dir != UP) {
+    if (b->ball && !sits && b->dir != UP) {
         static const int8_t kHold[DIRS] = { 0, 3, 3, 2, 0, -2, -3, -3 };
         draw_ball(SPR_BALL_STILL, b->x + kHold[b->dir] + (bent ? kHold[b->dir] / 2 : 0), b->y, bent ? 0.0f : 1.0f, 0);
     }
