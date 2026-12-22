@@ -2124,9 +2124,33 @@ void Platform_DrawVolumes(void)
  *
  * SWOS_PRESENT_CAPTURE=N writes every Nth frame to swos_presentNNN.png at the
  * OUTPUT resolution (letterbox bars included). */
+/* One presented frame to a file, at the next present (the sandbox: src/mod_sandbox.c). */
+static char s_capture_to[512];
+void Platform_CapturePresentTo(const char *path)
+{
+    snprintf(s_capture_to, sizeof s_capture_to, "%s", path);
+}
+
+static void capture_one_to(void)
+{
+    int ow = 0, oh = 0;
+    if (s_gpu)
+        GpuPresent_OutputSize(&ow, &oh);
+    else if (SDL_GetRendererOutputSize(s_renderer, &ow, &oh) != 0)
+        ow = 0;
+    uint8_t *px = ow > 0 && oh > 0 ? (uint8_t *)malloc((size_t)ow * oh * 4) : NULL;
+    if (px && (s_gpu ? GpuPresent_ReadPixels(px, ow, oh) == 0
+                     : SDL_RenderReadPixels(s_renderer, NULL, SDL_PIXELFORMAT_ABGR8888, px, ow * 4) == 0))
+        stbi_write_png(s_capture_to, ow, oh, 4, px, ow * 4);
+    free(px);
+    s_capture_to[0] = '\0';
+}
+
 static void capture_presented_frame(void)
 {
     static int mod, count, presented;
+    if (s_capture_to[0])
+        capture_one_to();
     if (s_present_capture <= 0 || count >= 60) return;
     /* SWOS_PRESENT_CAPTURE_FROM=F: start at the F-th presented frame, so the 60 files
      * can be spent late in a run (after a match, say) rather than on the boot. */
