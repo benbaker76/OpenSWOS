@@ -374,7 +374,8 @@ static int32_t in_sprite(int32_t x, int32_t y)
 static void untile_goal_shadows(void)
 {
     uint8_t *fb = (uint8_t *)_frontbufferBasePtr;
-    static const float box[2][4] = { { 286.0f, 80.0f, 452.0f, 140.0f }, { 286.0f, 758.0f, 452.0f, 828.0f } };
+    /* (between the hoardings, y 89..95 and 809..815: their black is no shadow) */
+    static const float box[2][4] = { { 286.0f, 97.0f, 452.0f, 140.0f }, { 286.0f, 758.0f, 452.0f, 808.0f } };
     for (int32_t g = 0; g < 2; g++) {
         float ax, ay, bx, by;
         ModApi_LightFromWorld(box[g][0], box[g][1], &ax, &ay);
