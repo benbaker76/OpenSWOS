@@ -21,9 +21,9 @@
  *   one by one with a flicker, dusk, and night in the second half (extra time stays night).
  * - 0.4: the goals (posts and crossbar), the corner flags and the referee cast shadows too; the
  *   stands' shadow takes a STADIUM's shape (stands()); the towers' lamp glow is a setting, off.
- * Settings: `time` night / day / sunset / cycle; `shadows` light / normal / dark; `stands`; `stadium`
+ * Settings: `time` night / day / sunset / cycle / random; `shadows` light / normal / dark; `stands`; `stadium`
  * classic / sansiro / maracana / bombonera / wembley / azteca / random (SWOS_FLOODLIGHTS_STADIUM for a
- * run); `lamps`. (0.1's `night` off reads as day.)
+ * run); `lamps`. (0.1's `night` off reads as day.) SWOS_FLOODLIGHTS_TIME=...: to look at one.
  *
  * 0.7: `style` pixel / smooth: the shadows in flat tones with a hard edge, or soft as they were.
  *
@@ -65,7 +65,7 @@ static const float kTower[4][2] = { { 50, 95 }, { 622, 95 }, { 50, 803 }, { 622,
 #define LIT_Y1 777.0f
 
 enum { TIME_NIGHT, TIME_DAY, TIME_SUNSET, TIME_CYCLE };
-static int32_t s_time = TIME_NIGHT;
+static int32_t s_time = TIME_NIGHT, s_timeRandom;
 static float s_shadow = 0.30f;          /* one tower's shadow at its darkest: the ground times 1 - this */
 static int32_t s_stands = 1;            /* the stands' shadow on the pitch (in the sun) */
 static int32_t s_lamps;                 /* the towers' lamps drawn where they stand (off: the light alone) */
@@ -864,7 +864,10 @@ static void read_settings(void)
 {
     const char *k = ModApi_Setting(SLUG, "shadows", "normal");
     s_shadow = strcmp(k, "light") == 0 ? 0.20f : strcmp(k, "dark") == 0 ? 0.42f : 0.30f;
-    const char *t = ModApi_Setting(SLUG, "time", "night");
+    const char *t = getenv("SWOS_FLOODLIGHTS_TIME");
+    if (!t)
+        t = ModApi_Setting(SLUG, "time", "random");
+    s_timeRandom = strcmp(t, "random") == 0;     /* (drawn at the kick-off; a replay from VIEW: night) */
     s_time = strcmp(t, "day") == 0 ? TIME_DAY : strcmp(t, "sunset") == 0 ? TIME_SUNSET :
              strcmp(t, "cycle") == 0 ? TIME_CYCLE : TIME_NIGHT;
     /* (the 0.1 setting: night off was day) */
@@ -886,9 +889,15 @@ static void read_settings(void)
 
 static void fl_start(void)
 {
+    static uint32_t r;                  /* (a match's own: the picture only, so the clock will do) */
     read_settings();
-    if (s_stadiumSet == ST_RANDOM) {    /* (a match's own: the picture only, so the clock will do) */
-        static uint32_t r;
+    if (s_timeRandom && !s_test) {      /* (the test: at night) */
+        static const int32_t kDry[8] = { TIME_NIGHT, TIME_NIGHT, TIME_NIGHT, TIME_DAY, TIME_DAY, TIME_SUNSET, TIME_CYCLE, TIME_CYCLE };
+        r = r * 1664525u + 1013904223u + (uint32_t)SDL_GetTicks();
+        /* (no sun through the rain or the snow: a pitch that has them is played under the towers) */
+        s_time = ModApi_PitchType() >= 0 && ModApi_PitchType() <= 3 ? TIME_NIGHT : kDry[(r >> 16) % 8u];
+    }
+    if (s_stadiumSet == ST_RANDOM) {
         r = r * 1664525u + 1013904223u + (uint32_t)SDL_GetTicks();
         s_stadium = (int32_t)((r >> 16) % ST_COUNT);
     }
