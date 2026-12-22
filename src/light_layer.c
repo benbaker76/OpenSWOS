@@ -1,0 +1,335 @@
+/*
+ * light_layer.c -- a layer of light over the match's picture (include/light_layer.h,
+ * docs/RENDERING.md "The light layer"): the mods' ModApi_Light* (include/mod_api.h) and what the
+ * presenters (platform_sdl.c, gpu_present.c) and the captures read.
+ *
+ * Two pairs of images: the BACK pair the mods write while a frame's sprites are drawn, and the
+ * FRONT pair the presenters read, copied over at spritesEnd under a lock (the timer thread can
+ * present meanwhile). Shade is kept as 16-bit light per channel while it is written (65535 =
+ * full) so shadows that cross multiply without stepping, and packed to bytes at the copy.
+ */
+#ifdef SWOS_SDL_BUILD
+
+#include <math.h>
+#define MOD_FASTMATH_NAMES       /* (fminf & co inline: the per-pixel loops; include/mod_fastmath.h) */
+#include "mod_fastmath.h"
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+#include <SDL.h>
+
+#include "light_layer.h"
+#include "mod_api.h"
+#include "game_types.h"
+#include "display.h"
+
+extern int32_t GameLoop_Active(void);
+
+extern int _screen_width, _screen_height;
+
+static struct {
+    int32_t w, h;
+    uint16_t *shade;            /* back: R, G, B per pixel, 65535 = full light */
+    uint16_t *glow;             /* back: R, G, B per pixel, added, 65535 = white */
+    int32_t open;               /* between spritesBegin and spritesEnd */
+    int32_t shaded, glowed;     /* this frame: a mod wrote shade / glow */
+    float amb[3];               /* this frame's ambient light (ModApi_LightAmbient) */
+    uint32_t *fShade, *fGlow;   /* front: 0xAARRGGBB */
+    int32_t fw, fh, fOn, fGlowOn;
+    uint32_t serial;
+    int16_t camX, camY;         /* the camera of the frame the front layer lit */
+    SDL_mutex *mtx;
+} L;
+
+static int32_t ensure(void)
+{
+    const int32_t w = _screen_width, h = _screen_height;
+    if (w <= 0 || h <= 0)
+        return 0;
+    if (L.shade && L.w == w && L.h == h)
+        return 1;
+    free(L.shade);
+    free(L.glow);
+    L.shade = (uint16_t *)malloc((size_t)w * h * 3 * sizeof(uint16_t));
+    L.glow = (uint16_t *)malloc((size_t)w * h * 3 * sizeof(uint16_t));
+    L.w = L.shade && L.glow ? w : 0;
+    L.h = L.shade && L.glow ? h : 0;
+    L.shaded = L.glowed = 1;     /* (new: clear_back blanks them) */
+    return L.w > 0;
+}
+
+static void clear_back(void)
+{
+    if (L.shaded)
+        memset(L.shade, 0xFF, (size_t)L.w * L.h * 3 * sizeof(uint16_t));
+    if (L.glowed)
+        memset(L.glow, 0, (size_t)L.w * L.h * 3 * sizeof(uint16_t));
+    L.shaded = L.glowed = 0;
+    L.amb[0] = L.amb[1] = L.amb[2] = 1.0f;
+}
+
+void Light_FrameBegin(void)
+{
+    if (!L.mtx)
+        L.mtx = SDL_CreateMutex();
+    if (!ensure())
+        return;
+    clear_back();
+    L.open = 1;
+}
+
+static inline uint8_t to8(uint32_t v16) { return (uint8_t)((v16 * 255u + 32767u) / 65535u); }
+
+void Light_FrameOpen(void)
+{
+    if (!L.open)
+        Light_FrameBegin();
+}
+
+void Light_FrameEnd(void)
+{
+    if (!L.open)
+        return;
+    L.open = 0;
+    const int32_t ambient = L.amb[0] < 1.0f || L.amb[1] < 1.0f || L.amb[2] < 1.0f;
+    const int32_t on = L.shaded || ambient, glowOn = L.glowed;
+    const size_t n = (size_t)L.w * L.h;
+    Light_Lock();
+    if (on || glowOn) {
+        if (L.fw != L.w || L.fh != L.h || !L.fShade) {
+            free(L.fShade);
+            free(L.fGlow);
+            L.fShade = (uint32_t *)malloc(n * 4);
+            L.fGlow = (uint32_t *)malloc(n * 4);
+            L.fw = L.w;
+            L.fh = L.h;
+        }
+    }
+    if ((on || glowOn) && L.fShade && L.fGlow) {
+        const uint32_t ar = (uint32_t)(fminf(fmaxf(L.amb[0], 0.0f), 1.0f) * 65536.0f);
+        const uint32_t ag = (uint32_t)(fminf(fmaxf(L.amb[1], 0.0f), 1.0f) * 65536.0f);
+        const uint32_t ab = (uint32_t)(fminf(fmaxf(L.amb[2], 0.0f), 1.0f) * 65536.0f);
+        for (size_t i = 0; i < n; i++) {
+            const uint16_t *s = L.shade + i * 3;
+            const uint32_t r = L.shaded ? s[0] : 65535u, g = L.shaded ? s[1] : 65535u, b = L.shaded ? s[2] : 65535u;
+            L.fShade[i] = 0xFF000000u | ((uint32_t)to8((r * ar) >> 16) << 16) |
+                          ((uint32_t)to8((g * ag) >> 16) << 8) | to8((b * ab) >> 16);
+        }
+        if (glowOn)
+            for (size_t i = 0; i < n; i++) {
+                const uint16_t *s = L.glow + i * 3;
+                L.fGlow[i] = 0xFF000000u | ((uint32_t)to8(s[0]) << 16) | ((uint32_t)to8(s[1]) << 8) | to8(s[2]);
+            }
+        L.fOn = 1;
+        L.fGlowOn = glowOn;
+        L.camX = Render_CameraX();
+        L.camY = Render_CameraY();
+        L.serial++;
+    } else {
+        L.fOn = 0;
+    }
+    Light_Unlock();
+}
+
+void Light_Reset(void)
+{
+    Light_Lock();
+    L.fOn = 0;
+    Light_Unlock();
+    L.open = 0;
+}
+
+void Light_Lock(void)   { if (L.mtx) SDL_LockMutex(L.mtx); }
+void Light_Unlock(void) { if (L.mtx) SDL_UnlockMutex(L.mtx); }
+
+int32_t Light_Get(const uint32_t **shade, const uint32_t **glow, int32_t *w, int32_t *h, uint32_t *serial)
+{
+    /* (GameLoop_Active: the match's end too -- its REPLAY / EXIT screen keeps the light it ended in) */
+    if (!L.fOn || !(GameLoop_Active() || ModApi_InReplay()) || L.fw != _screen_width || L.fh != _screen_height)
+        return 0;
+    /* (only over the picture it was made for: a screen after the final whistle that moves the
+     * camera without drawing the sprites -- no spritesEnd, no new layer -- left the last frame's
+     * puddles and shadows floating over a different picture: tester report, 2026-12-12) */
+    if (L.camX != Render_CameraX() || L.camY != Render_CameraY())
+        return 0;
+    *shade = L.fShade;
+    *glow = L.fGlowOn ? L.fGlow : NULL;
+    *w = L.fw;
+    *h = L.fh;
+    *serial = L.serial;
+    return 1;
+}
+
+void Light_ApplyToArgb(uint32_t *fb, int32_t w, int32_t h, int32_t pitch)
+{
+    const uint32_t *shade, *glow;
+    int32_t lw, lh;
+    uint32_t serial;
+    Light_Lock();
+    if (Light_Get(&shade, &glow, &lw, &lh, &serial) && lw == w && lh == h) {
+        for (int32_t y = 0; y < h; y++)
+            for (int32_t x = 0; x < w; x++) {
+                uint32_t *p = fb + (size_t)y * pitch + x;
+                const uint32_t s = shade[(size_t)y * w + x], g = glow ? glow[(size_t)y * w + x] : 0;
+                uint32_t out = *p & 0xFF000000u;
+                for (int32_t sh = 0; sh <= 16; sh += 8) {
+                    uint32_t c = (((*p >> sh) & 0xFF) * ((s >> sh) & 0xFF) + 127) / 255 + ((g >> sh) & 0xFF);
+                    out |= (c > 255 ? 255u : c) << sh;
+                }
+                *p = out;
+            }
+    }
+    Light_Unlock();
+}
+
+/* ---- the mods' side (include/mod_api.h) ---- */
+
+static inline int32_t writable(void) { return L.open && L.w > 0; }
+
+void ModApi_LightAmbient(float r, float g, float b)
+{
+    if (!writable())
+        return;
+    L.amb[0] = r;
+    L.amb[1] = g;
+    L.amb[2] = b;
+}
+
+static inline void touch_shade(void) { L.shaded = 1; }   /* (clear_back left it white) */
+
+void ModApi_LightShadePixel(int32_t x, int32_t y, float r, float g, float b)
+{
+    if (!writable() || x < 0 || y < 0 || x >= L.w || y >= L.h)
+        return;
+    touch_shade();
+    uint16_t *s = L.shade + ((size_t)y * L.w + x) * 3;
+    const float k[3] = { r, g, b };
+    for (int32_t c = 0; c < 3; c++) {
+        const float m = fminf(fmaxf(k[c], 0.0f), 1.0f);
+        s[c] = (uint16_t)((float)s[c] * m + 0.5f);
+    }
+}
+
+void ModApi_LightShadeRow(int32_t x, int32_t y, int32_t n, const float *rgb)
+{
+    if (!writable() || y < 0 || y >= L.h || n <= 0)
+        return;
+    if (x < 0) {
+        rgb -= 3 * x;
+        n += x;
+        x = 0;
+    }
+    if (x + n > L.w)
+        n = L.w - x;
+    if (n <= 0)
+        return;
+    touch_shade();
+    uint16_t *s = L.shade + ((size_t)y * L.w + x) * 3;
+    for (int32_t i = 0; i < n * 3; i++) {
+        const float m = fminf(fmaxf(rgb[i], 0.0f), 1.0f);
+        s[i] = (uint16_t)((float)s[i] * m + 0.5f);
+    }
+}
+
+void ModApi_LightGlowPixel(int32_t x, int32_t y, float r, float g, float b)
+{
+    if (!writable() || x < 0 || y < 0 || x >= L.w || y >= L.h)
+        return;
+    L.glowed = 1;
+    uint16_t *s = L.glow + ((size_t)y * L.w + x) * 3;
+    const float k[3] = { r, g, b };
+    for (int32_t c = 0; c < 3; c++) {
+        const float v = (float)s[c] + fmaxf(k[c], 0.0f) * 65535.0f;
+        s[c] = (uint16_t)(v > 65535.0f ? 65535.0f : v);
+    }
+}
+
+/* An ellipse's weight at a pixel: 1 inside its core, falling to 0 at its edge over `soft` (0..1 of
+ * the radius), the ellipse turned `angle` radians. Calls fn(x, y, weight) for every pixel it
+ * touches. */
+static void ellipse(float cx, float cy, float rx, float ry, float angle, float soft,
+                    void (*fn)(int32_t, int32_t, float, const float *), const float *arg)
+{
+    if (rx <= 0.0f || ry <= 0.0f)
+        return;
+    const float ca = cosf(angle), sa = sinf(angle);
+    const float ex = sqrtf(rx * rx * ca * ca + ry * ry * sa * sa), ey = sqrtf(rx * rx * sa * sa + ry * ry * ca * ca);
+    int32_t x0 = (int32_t)floorf(cx - ex), x1 = (int32_t)ceilf(cx + ex);
+    int32_t y0 = (int32_t)floorf(cy - ey), y1 = (int32_t)ceilf(cy + ey);
+    if (x0 < 0) x0 = 0;
+    if (y0 < 0) y0 = 0;
+    if (x1 > L.w - 1) x1 = L.w - 1;
+    if (y1 > L.h - 1) y1 = L.h - 1;
+    soft = fminf(fmaxf(soft, 0.001f), 1.0f);
+    /* (the same weights as before, worked out with the divisions and the root taken out of the
+     * loop where they are not needed: the clouds' and the puddles' ellipses cover the picture) */
+    const float aux = ca / rx, auy = sa / rx, avx = -sa / ry, avy = ca / ry, isoft = 1.0f / soft;
+    for (int32_t y = y0; y <= y1; y++) {
+        const float dy = (float)y + 0.5f - cy;
+        for (int32_t x = x0; x <= x1; x++) {
+            const float dx = (float)x + 0.5f - cx;
+            const float u = dx * aux + dy * auy, v = dx * avx + dy * avy;
+            const float d2 = u * u + v * v;
+            if (d2 >= 1.0f)
+                continue;
+            float wgt = (1.0f - __builtin_sqrtf(d2)) * isoft;
+            if (wgt > 1.0f) wgt = 1.0f;
+            wgt = wgt * wgt * (3.0f - 2.0f * wgt);
+            fn(x, y, wgt, arg);
+        }
+    }
+}
+
+static void shade_fn(int32_t x, int32_t y, float wgt, const float *k)
+{
+    /* (ModApi_LightShadePixel's arithmetic: the ellipse is clipped to the layer already) */
+    L.shaded = 1;
+    uint16_t *s = L.shade + ((size_t)y * L.w + x) * 3;
+    for (int32_t c = 0; c < 3; c++) {
+        const float m = fm_clamp01(1.0f - wgt * (1.0f - k[c]));
+        s[c] = (uint16_t)((float)s[c] * m + 0.5f);
+    }
+}
+
+static void glow_fn(int32_t x, int32_t y, float wgt, const float *k)
+{
+    L.glowed = 1;
+    uint16_t *s = L.glow + ((size_t)y * L.w + x) * 3;
+    for (int32_t c = 0; c < 3; c++) {
+        const float v = (float)s[c] + fmaxf(wgt * k[c], 0.0f) * 65535.0f;
+        s[c] = (uint16_t)(v > 65535.0f ? 65535.0f : v);
+    }
+}
+
+void ModApi_LightShadeEllipse(float cx, float cy, float rx, float ry, float angle, float soft,
+                              float r, float g, float b)
+{
+    if (!writable())
+        return;
+    const float k[3] = { r, g, b };
+    ellipse(cx, cy, rx, ry, angle, soft, shade_fn, k);
+}
+
+void ModApi_LightGlowEllipse(float cx, float cy, float rx, float ry, float angle, float soft,
+                             float r, float g, float b)
+{
+    if (!writable())
+        return;
+    const float k[3] = { r, g, b };
+    ellipse(cx, cy, rx, ry, angle, soft, glow_fn, k);
+}
+
+void ModApi_LightFromWorld(float wx, float wy, float *x, float *y)
+{
+    *x = wx - (float)Render_CameraX() + (float)_menu_draw_x_offset;
+    *y = wy - (float)Render_CameraY();
+}
+
+int32_t ModApi_LightSize(int32_t *w, int32_t *h)
+{
+    *w = writable() ? L.w : 0;
+    *h = writable() ? L.h : 0;
+    return writable();
+}
+
+#endif /* SWOS_SDL_BUILD */

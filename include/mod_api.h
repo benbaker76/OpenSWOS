@@ -1008,6 +1008,31 @@ int32_t  ModApi_TextImage(const char *text, int32_t small, int32_t colour, uint8
 int32_t  ModApi_SetShaderPreset(const char *path);
 void     ModApi_SetShaderParameter(const char *name, float value);
 
+/* ---- light: a layer of light over the match's picture (src/light_layer.c, include/light_layer.h,
+ * docs/RENDERING.md "The light layer") ----
+ * SHADE multiplies the picture (1 = as it is, 0 = black), GLOW is added to it (0 = nothing, 1 =
+ * white); per channel, so light can be coloured. On the world only, under the HUD, on either
+ * presenter and in the captures; smooth, in true colour. Written while a frame's sprites are
+ * drawn (spritesBegin .. spritesEnd, spriteDraw); each frame starts blank, and a frame no mod
+ * lit shows nothing more. In the picture's pixels: a sprite's x from spriteDraw plus the wide
+ * screen's margin -- ModApi_LightFromWorld turns a pitch point into them. Several mods write the
+ * same layer: shades multiply, glows add. Drawing only. */
+int32_t  ModApi_LightSize(int32_t *w, int32_t *h);  /* 0 outside a frame's sprites */
+void     ModApi_LightFromWorld(float wx, float wy, float *x, float *y);
+void     ModApi_LightAmbient(float r, float g, float b);   /* the whole picture's shade, this frame */
+void     ModApi_LightShadePixel(int32_t x, int32_t y, float r, float g, float b);
+/* A run of a row at once (the costly per-pixel work): `n` pixels from x, y, shaded by rgb[3*i..] each
+ * (0..1) -- as many ModApi_LightShadePixel calls, at a fraction of their cost. */
+void     ModApi_LightShadeRow(int32_t x, int32_t y, int32_t n, const float *rgb);
+void     ModApi_LightGlowPixel(int32_t x, int32_t y, float r, float g, float b);
+/* An ellipse centred cx, cy, radii rx, ry, turned `angle` radians, full in its middle and fading
+ * to nothing at its edge over `soft` (0..1 of the radius). Shade: the picture times r, g, b at its
+ * middle; glow: r, g, b added there. */
+void     ModApi_LightShadeEllipse(float cx, float cy, float rx, float ry, float angle, float soft,
+                                  float r, float g, float b);
+void     ModApi_LightGlowEllipse(float cx, float cy, float rx, float ry, float angle, float soft,
+                                 float r, float g, float b);
+
 /* ---- colours ---- */
 void     ModApi_PaletteColour(uint8_t index, uint8_t *r, uint8_t *g, uint8_t *b);  /* as last shown */
 uint8_t  ModApi_NearestColour(uint8_t r, uint8_t g, uint8_t b);                    /* (not entry 0) */

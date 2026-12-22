@@ -9,6 +9,7 @@
 #include "game_types.h"
 #include "mod_api.h"
 #include "mods.h"
+#include "light_layer.h"
 
 #include "mjson.h"
 
@@ -242,12 +243,21 @@ void ModHooks_PlayerDrawn(const Sprite *sprite, const SpriteGraphics *gfx, int16
 
 void ModHooks_SpritesBegin(void)
 {
+#ifdef SWOS_SDL_BUILD
+    Light_FrameBegin();         /* (the light layer: blank, for the mods to light) */
+#endif
     EACH(spritesBegin) TIMED(MOD_SLOT(), (*m_)->spritesBegin());
 }
 
 void ModHooks_SpritesEnd(void)
 {
+#ifdef SWOS_SDL_BUILD
+    Light_FrameOpen();          /* (a replay's frame has no spritesBegin: its layer opens here) */
+#endif
     EACH(spritesEnd) TIMED(MOD_SLOT(), (*m_)->spritesEnd());
+#ifdef SWOS_SDL_BUILD
+    TIMED(PROF_SLOTS - 1, Light_FrameEnd());           /* (to the presenters) */
+#endif
 }
 
 /* The pitch-side adverts' strips (adverts.c: 113..136) on the training ground, which has no
