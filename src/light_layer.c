@@ -340,11 +340,11 @@ void ModApi_LightShadeGrid(int32_t cell, int32_t x0, int32_t y0, int32_t gw, int
 }
 
 void ModApi_LightShadeBands(int32_t cell, int32_t x0, int32_t y0, int32_t gw, int32_t gh, const float *dark,
-                            float step, const float tint[3])
+                            float step, const float tint[3], int32_t chunk)
 {
     enum { LEVELS = 32 };
     uint32_t mul[LEVELS][3];
-    if (!writable() || cell <= 0 || gw < 2 || gh < 2 || step <= 0.0f)
+    if (!writable() || cell <= 0 || gw < 2 || gh < 2 || step <= 0.0f || chunk < 1)
         return;
     for (int32_t i = 0; i < LEVELS; i++)
         for (int32_t c = 0; c < 3; c++)
@@ -358,9 +358,9 @@ void ModApi_LightShadeBands(int32_t cell, int32_t x0, int32_t y0, int32_t gw, in
                 continue;
             const int32_t px = x0 + i * cell, py = y0 + j * cell;
             for (int32_t y = py < 0 ? -py : 0; y < cell && py + y < L.h; y++) {
-                const float fy = ((float)y + 0.5f) * inv, l = a + (c - a) * fy, r = b + (d - b) * fy;
+                const float fy = ((float)(y / chunk * chunk) + 0.5f * (float)chunk) * inv, l = a + (c - a) * fy, r = b + (d - b) * fy;
                 for (int32_t x = px < 0 ? -px : 0; x < cell && px + x < L.w; x++) {
-                    int32_t lev = (int32_t)(l + (r - l) * ((float)x + 0.5f) * inv);
+                    int32_t lev = (int32_t)(l + (r - l) * ((float)(x / chunk * chunk) + 0.5f * (float)chunk) * inv);
                     if (lev <= 0)
                         continue;
                     if (lev >= LEVELS)
