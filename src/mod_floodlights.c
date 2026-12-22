@@ -439,34 +439,41 @@ static void night(void)
     float whiteOf[256];
     for (int32_t i = 0; i < 256; i++)
         whiteOf[i] = smooth01(184.0f, 235.0f, (float)lum[i]);
+    /* A pixel's shade is a + b x its light: the light smooth between the grid's points, so a row is
+     * worked out at them and walked between; only a white pixel (a line, a shirt) has its own. */
     const float N = S.N, F = S.F, floorL = 0.30f + 0.62f * F;
+    const float a[3] = { S.amb[0] * (1.0f - N), S.amb[1] * (1.0f - N), S.amb[2] * (1.0f - N) };
+    const float b[3] = { 0.88f * N, 0.94f * N, 1.04f * N };
+    const int32_t wx0 = (int32_t)floorf(ox) - WX0, wy0 = (int32_t)floorf(oy) - WY0;    /* (whole pixels) */
+    const int32_t n = w < _screen_width ? (w < 1024 ? w : 1024) : (_screen_width < 1024 ? _screen_width : 1024);
     for (int32_t y = 0; y < h && y < _screen_height; y++) {
-        const float wy = oy + (float)y;
-        const float gyf = (wy - (float)WY0) / (float)G;
-        const int32_t gy = (int32_t)floorf(gyf);
-        const float fy = gyf - (float)gy;
         const uint8_t *row = fb + (size_t)y * FRONTBUFFER_ROW_STRIDE_BYTES;
         static float out[3 * 1024];
-        const int32_t n = w < _screen_width ? w : _screen_width;
-        for (int32_t x = 0; x < n && x < 1024; x++) {
-            const float gxf = (ox + (float)x - (float)WX0) / (float)G;
-            const int32_t gx = (int32_t)floorf(gxf);
-            float on = 0.34f;
-            if (gx >= 0 && gy >= 0 && gx < WCW - 1 && gy < WCH - 1) {
-                const float fx = gxf - (float)gx;
-                const float *c0 = &onW[gy * WCW + gx], *c1 = c0 + WCW;
-                on = (c0[0] * (1.0f - fx) + c0[1] * fx) * (1.0f - fy) + (c1[0] * (1.0f - fx) + c1[1] * fx) * fy;
+        const int32_t gy = (wy0 + y) >> 2;
+        const float fy = (float)((wy0 + y) & (G - 1)) / (float)G;
+        const int32_t in = gy >= 0 && gy < WCH - 1;
+        const float *c = in ? &onW[gy * WCW] : NULL;
+        float *o = out;
+        for (int32_t x = 0; x < n; ) {
+            const int32_t gx = (wx0 + x) >> 2, at = (wx0 + x) & (G - 1);
+            float l0 = 0.34f, l1 = 0.34f;
+            if (in && gx >= 0 && gx < WCW - 1) {
+                l0 = c[gx] + (c[gx + WCW] - c[gx]) * fy;
+                l1 = c[gx + 1] + (c[gx + 1 + WCW] - c[gx + 1]) * fy;
             }
             /* night: the lit pitch (brighter near the towers, by how much they are on) and the
              * dark beyond; the towers off, the pitch as dark as beyond it but for a little sky */
-            float light = 0.30f + (on - 0.30f) * F;
-            const float white = whiteOf[row[x]];
-            light += (fmaxf(light, floorL) - light) * white;
-            out[3 * x] = S.amb[0] + (light * 0.88f - S.amb[0]) * N;
-            out[3 * x + 1] = S.amb[1] + (light * 0.94f - S.amb[1]) * N;
-            out[3 * x + 2] = S.amb[2] + (fminf(light * 1.04f, 1.0f) - S.amb[2]) * N;
+            const float step = (l1 - l0) * F / (float)G;
+            float light = 0.30f + (l0 - 0.30f) * F + step * (float)at;
+            for (int32_t k = at; k < G && x < n; k++, x++, o += 3, light += step) {
+                const float white = whiteOf[row[x]];
+                const float v = white > 0.0f ? light + (fmaxf(light, floorL) - light) * white : light;
+                o[0] = a[0] + v * b[0];
+                o[1] = a[1] + v * b[1];
+                o[2] = a[2] + v * b[2];
+            }
         }
-        ModApi_LightShadeRow(0, y, n < 1024 ? n : 1024, out);
+        ModApi_LightShadeRow(0, y, n, out);
     }
     /* each tower's lamps, where it stands */
     for (int32_t t = 0; t < 4 && s_lamps; t++) {
@@ -599,6 +606,79 @@ static float ground_h(float x, float y)
     }
 }
 
+/* ground_h by 4-pixel squares, made once a ground (a curve's powf at every step of every ray was most
+ * of the march's cost): a square's height, or EDGE where its corners differ -- there ground_h itself
+ * is asked. And the highest there is: no shadow is longer than its. */
+enum { HX0 = -440, HY0 = -440, HW = 390, HH = 446, EDGE = 255 };
+static uint8_t s_height[HW * HH];
+static float s_highest;
+static int32_t s_heightOf = -1;
+
+static void make_heights(void)
+{
+    static uint8_t rows[2][HW + 1];     /* the corners above and below */
+    s_highest = 0.0f;
+    for (int32_t j = 0; j <= HH; j++) {
+        uint8_t *now = rows[j & 1];
+        const uint8_t *up = rows[!(j & 1)];
+        for (int32_t i = 0; i <= HW; i++) {
+            now[i] = (uint8_t)ground_h((float)(HX0 + i * 4), (float)(HY0 + j * 4));
+            s_highest = fmaxf(s_highest, (float)now[i]);
+        }
+        for (int32_t i = 0; j > 0 && i < HW; i++)
+            s_height[(j - 1) * HW + i] = up[i] == up[i + 1] && up[i] == now[i] && up[i] == now[i + 1] ? up[i] : EDGE;
+    }
+    s_heightOf = s_stadium;
+}
+
+static inline float height_at(float x, float y)
+{
+    const int32_t i = (int32_t)((x - (float)HX0) * 0.25f), j = (int32_t)((y - (float)HY0) * 0.25f);
+    if (x < (float)HX0 || y < (float)HY0 || i >= HW || j >= HH || s_height[j * HW + i] == EDGE)
+        return ground_h(x, y);
+    return (float)s_height[j * HW + i];
+}
+
+/* The shade of each 4-pixel cell of the world for one place of the sun: worked out when first
+ * looked at and kept. As the sun moves the next one is made a few rows a frame while the last is
+ * drawn, then they change places: made at once, it held a frame for as long as a whole one takes. */
+enum { SG = 4, SWX0 = -96, SWY0 = -96, SWW = 216, SWH = 264, SLICES = 10 };
+typedef struct { float cell[SWW * SWH]; float dirX, dirY, len; } SunMap;
+static SunMap s_sunMap[2];
+static int32_t s_sunNow, s_sunMade, s_sunRow = -1;
+
+static void sun_map_set(SunMap *m)
+{
+    m->dirX = S.dirX;
+    m->dirY = S.dirY;
+    m->len = S.len;
+    for (int32_t i = 0; i < SWW * SWH; i++)
+        m->cell[i] = -1.0f;
+}
+
+static float sun_shade(SunMap *m, int32_t gx, int32_t gy)
+{
+    if (gx < 0 || gy < 0 || gx >= SWW || gy >= SWH)
+        return 0.0f;
+    float *memo = &m->cell[gy * SWW + gx];
+    if (*memo >= 0.0f)
+        return *memo;
+    const float wx = (float)(SWX0 + gx * SG), wy = (float)(SWY0 + gy * SG);
+    const float soft = 6.0f, step = 3.0f, reach = s_highest * m->len + soft * 0.5f;
+    float in = 0.0f;
+    if (ground_h(wx, wy) <= 0.0f)       /* (on a stand: the game's own picture) */
+        for (float d = step; d <= reach; d += step) {
+            const float hh = height_at(wx - m->dirX * d, wy - m->dirY * d);
+            if (hh > 0.0f) {
+                in = fmaxf(in, fminf((hh * m->len - d) / soft + 0.5f, 1.0f));
+                if (in >= 1.0f)
+                    break;
+            }
+        }
+    *memo = in;
+    return in;
+}
+
 static void stands(void)
 {
     if (S.sun < 0.02f || !s_stands)
@@ -606,72 +686,62 @@ static void stands(void)
     int32_t w, h;
     if (!ModApi_LightSize(&w, &h))
         return;
-    float ox, oy;                       /* (world 0, 0 on the picture) */
-    ModApi_LightFromWorld(0.0f, 0.0f, &ox, &oy);
-    enum { G = 4, MAXC = 200 };
-    const int32_t gw = w / G + 2, gh = h / G + 2;
+    enum { MAXC = 200 };
+    const int32_t gw = w / SG + 2, gh = h / SG + 2;
     if (gw > MAXC || gh > MAXC)
         return;
-    static float cell[MAXC * MAXC];
-    /* the shade of each 4-pixel cell of the WORLD, worked out once and kept while the sun stays where
-     * it is (the march is the costly part: near a goal the stands fill the screen) -- -1 not yet */
-    enum { WX0 = -96, WY0 = -96, WCW = 216, WCH = 264 };
-    static float world[WCW * WCH];
-    static float keyX = 9, keyY = 9, keyL = -1, keyStadium = -1;
-    if (fabsf(keyX - S.dirX) > 0.004f || fabsf(keyY - S.dirY) > 0.004f || fabsf(keyL - S.len) > 0.004f ||
-        keyStadium != (float)s_stadium) {
-        keyX = S.dirX; keyY = S.dirY; keyL = S.len; keyStadium = (float)s_stadium;
-        for (int32_t i = 0; i < WCW * WCH; i++)
-            world[i] = -1.0f;
+    if (s_heightOf != s_stadium) {
+        make_heights();
+        s_sunMade = 0;
     }
-    const float k = s_shadow * 1.15f * S.sun, soft = 6.0f, step = 3.0f;
-    const float reach = 100.0f * S.len;  /* (the tallest tower's shadow) */
+    if (!s_sunMade || !s_eased) {       /* (a new match: its own sun from its first frame) */
+        sun_map_set(&s_sunMap[s_sunNow]);
+        s_sunMade = 1;
+        s_sunRow = -1;
+    }
+    float ox, oy;                       /* (world 0, 0 on the picture) */
+    ModApi_LightFromWorld(0.0f, 0.0f, &ox, &oy);
+    /* the grid's first point: the world's cell at or before the picture's corner */
+    const int32_t wx = -(int32_t)floorf(ox) - SWX0, wy = -(int32_t)floorf(oy) - SWY0;
+    const int32_t gx0 = wx >> 2, gy0 = wy >> 2;
+    SunMap *now = &s_sunMap[s_sunNow], *next = &s_sunMap[!s_sunNow];
+    if (s_sunRow < 0 && (fabsf(now->dirX - S.dirX) > 0.004f || fabsf(now->dirY - S.dirY) > 0.004f ||
+                         fabsf(now->len - S.len) > 0.004f)) {
+        sun_map_set(next);
+        s_sunRow = 0;
+    }
+    if (s_sunRow >= 0) {
+        for (int32_t r = 0; r < gh / SLICES + 1 && s_sunRow < gh; r++, s_sunRow++)
+            for (int32_t cx = 0; cx < gw; cx++)
+                sun_shade(next, gx0 + cx, gy0 + s_sunRow);
+        if (s_sunRow >= gh) {
+            s_sunRow = -1;
+            s_sunNow = !s_sunNow;
+            now = next;
+        }
+    }
+    static float grid[MAXC * MAXC * 3];
+    const float k = s_shadow * 1.15f * S.sun;
     int32_t any = 0;
-    const int32_t sx = (int32_t)floorf(ox), sy = (int32_t)floorf(oy);
-    for (int32_t cy = 0; cy < gh; cy++)
-        for (int32_t cx = 0; cx < gw; cx++) {
-            /* the cell's world corner, snapped to the world grid (so a cell is the same one each frame) */
-            const int32_t wxi = cx * G - sx, wyi = cy * G - sy;
-            const int32_t gx = (wxi - WX0) >> 2, gy = (wyi - WY0) >> 2;
-            float in = 0.0f;
-            float *memo = gx >= 0 && gy >= 0 && gx < WCW && gy < WCH ? &world[gy * WCW + gx] : NULL;
-            if (memo && *memo >= 0.0f)
-                in = *memo;
-            else {
-                const float wx = (float)(WX0 + gx * G), wy = (float)(WY0 + gy * G);
-                if (ground_h(wx, wy) <= 0.0f)  /* (on a stand: the game's own picture) */
-                    for (float d = step; d <= reach; d += step) {
-                        const float hh = ground_h(wx - S.dirX * d, wy - S.dirY * d);
-                        if (hh > 0.0f) {
-                            in = fmaxf(in, fminf((hh * S.len - d) / soft + 0.5f, 1.0f));
-                            if (in >= 1.0f)
-                                break;
-                        }
-                    }
-                if (memo)
-                    *memo = in;
-            }
-            cell[cy * MAXC + cx] = in;
-            any |= in > 0.0f;
-        }
-    if (!any)
-        return;
-    /* (cell cx's world corner is at picture cx*G + the camera's phase within a cell) */
-    const int32_t px0 = (((-sx - WX0) % G) + G) % G, py0 = (((-sy - WY0) % G) + G) % G;
-    for (int32_t y = 0; y < h; y++) {
-        const int32_t yy = y + py0, cy = yy / G;
-        const float fy = (float)(yy % G) / (float)G;
-        for (int32_t x = 0; x < w; x++) {
-            const int32_t xx = x + px0, cx = xx / G;
-            const float fx = (float)(xx % G) / (float)G;
-            const float *c0 = &cell[cy * MAXC + cx], *c1 = c0 + MAXC;
-            const float in = (c0[0] * (1.0f - fx) + c0[1] * fx) * (1.0f - fy) + (c1[0] * (1.0f - fx) + c1[1] * fx) * fy;
-            if (in <= 0.001f)
-                continue;
-            const float m = k * in;
-            ModApi_LightShadePixel(x, y, 1.0f - m, 1.0f - m * 0.95f, 1.0f - m * 0.8f);
+    for (int32_t cy = 0; cy < gh; cy++) {
+        float *g = grid + cy * gw * 3;
+        for (int32_t cx = 0; cx < gw; cx++, g += 3) {
+            const float m = k * sun_shade(now, gx0 + cx, gy0 + cy);
+            any |= m > 0.0f;
+            g[0] = 1.0f - m;
+            g[1] = 1.0f - m * 0.95f;
+            g[2] = 1.0f - m * 0.8f;
         }
     }
+    if (any)
+        ModApi_LightShadeGrid(SG, gx0 * SG - wx, gy0 * SG - wy, gw, gh, grid);
+}
+
+/* The sun's strength now, 0 (night) .. 1, for what it lights in other mods (Skies' clouds); 1 with
+ * this mod off: the game's own afternoon. */
+float Floodlights_Sun(void)
+{
+    return Mods_IsOn(SLUG) && s_eased ? S.sun : 1.0f;
 }
 
 static void fl_end(void)
