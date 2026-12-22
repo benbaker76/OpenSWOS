@@ -456,12 +456,130 @@ static void move(void)
         confetti(10);
 }
 
+/* The smoke's big puffs. A flare keeps ~55 puffs up, most of them wide and nearly clear, one over
+ * another: drawn one by one they were half of the mods' time with a stand in the picture (the
+ * supporters' flares: worst at the top, after a goal). They are smooth, so they are gathered on a
+ * grid of one cell in 4x4 pixels -- the light they let through multiplied, their colour's light
+ * added, as the light layer does -- and laid over the picture once. The grid stays put on the
+ * pitch, not on the screen, so it does not swim as the camera moves. */
+#define CELL 4
+#define SMOKE_W 256
+#define SMOKE_H 160
+#define BIG_PUFF 14.0f          /* (smaller ones are few pixels, and too small for the grid) */
+static float s_smoke[SMOKE_H][SMOKE_W][6];              /* shade r g b, glow r g b */
+static int16_t s_smokeL[SMOKE_H], s_smokeR[SMOKE_H];    /* each row's cells in use, L > R none */
+static int32_t s_smokeW, s_smokeH, s_smokeX, s_smokeY;  /* cells in use; the first cell's pixel */
+
+static int32_t smoke_begin(int32_t lw, int32_t lh)
+{
+    float ox, oy;
+    ModApi_LightFromWorld(0.0f, 0.0f, &ox, &oy);
+    s_smokeX = -CELL + ((fm_floori(ox) % CELL) + CELL) % CELL - CELL / 2;
+    s_smokeY = -CELL + ((fm_floori(oy) % CELL) + CELL) % CELL - CELL / 2;
+    s_smokeW = (lw - s_smokeX) / CELL + 2;
+    s_smokeH = (lh - s_smokeY) / CELL + 2;
+    if (s_smokeW > SMOKE_W || s_smokeH > SMOKE_H)
+        return 0;
+    for (int32_t y = 0; y < s_smokeH; y++) {
+        s_smokeL[y] = SMOKE_W;
+        s_smokeR[y] = -1;
+    }
+    return 1;
+}
+
+/* one puff: ModApi_LightShadeEllipse + ModApi_LightGlowEllipse's weights (soft 1), on the grid */
+static void smoke_puff(float px, float py, float rx, float ry, const float *shade, const float *glow)
+{
+    const float cx = (px - (float)s_smokeX) / CELL, cy = (py - (float)s_smokeY) / CELL;     /* (cells; a cell's */
+    const float ix = CELL / rx, iy = CELL / ry;                                             /* value: its centre) */
+    int32_t x0 = fm_floori(cx - 1.0f / ix), x1 = fm_floori(cx + 1.0f / ix) + 1;
+    int32_t y0 = fm_floori(cy - 1.0f / iy), y1 = fm_floori(cy + 1.0f / iy) + 1;
+    if (x0 < 0) x0 = 0;
+    if (y0 < 0) y0 = 0;
+    if (x1 > s_smokeW - 1) x1 = s_smokeW - 1;
+    if (y1 > s_smokeH - 1) y1 = s_smokeH - 1;
+    if (x0 > x1)
+        return;
+    for (int32_t y = y0; y <= y1; y++) {
+        if (s_smokeL[y] > s_smokeR[y]) {        /* the row's first puff */
+            s_smokeL[y] = (int16_t)x0;
+            s_smokeR[y] = (int16_t)(x0 - 1);
+        }
+        while (s_smokeL[y] > x0) {
+            float *c = s_smoke[y][--s_smokeL[y]];
+            c[0] = c[1] = c[2] = 1.0f;
+            c[3] = c[4] = c[5] = 0.0f;
+        }
+        while (s_smokeR[y] < x1) {
+            float *c = s_smoke[y][++s_smokeR[y]];
+            c[0] = c[1] = c[2] = 1.0f;
+            c[3] = c[4] = c[5] = 0.0f;
+        }
+        const float v = ((float)y + 0.5f - cy) * iy;
+        for (int32_t x = x0; x <= x1; x++) {
+            const float u = ((float)x + 0.5f - cx) * ix, d2 = u * u + v * v;
+            if (d2 >= 1.0f)
+                continue;
+            float w = 1.0f - __builtin_sqrtf(d2);
+            w = w * w * (3.0f - 2.0f * w);
+            float *c = s_smoke[y][x];
+            for (int32_t k = 0; k < 3; k++) {
+                c[k] *= 1.0f - w * (1.0f - shade[k]);
+                c[k + 3] += w * glow[k];
+            }
+        }
+    }
+}
+
+/* the grid over the picture, smoothed between cells */
+static void smoke_end(int32_t lw, int32_t lh)
+{
+    static const float kNone[6] = { 1.0f, 1.0f, 1.0f, 0.0f, 0.0f, 0.0f };
+    static float mix[SMOKE_W + 2][6], row[SMOKE_W * CELL][3];
+    for (int32_t y = 0; y < lh; y++) {
+        const int32_t py = y - s_smokeY - CELL / 2;     /* (from the first cell's centre) */
+        const int32_t j = py / CELL;
+        const float fy = ((float)(py % CELL) + 0.5f) / CELL;
+        if (j < 0 || j + 1 >= s_smokeH)
+            continue;
+        const int32_t in0 = s_smokeL[j] <= s_smokeR[j], in1 = s_smokeL[j + 1] <= s_smokeR[j + 1];
+        if (!in0 && !in1)
+            continue;
+        const int32_t l = !in1 || (in0 && s_smokeL[j] < s_smokeL[j + 1]) ? s_smokeL[j] : s_smokeL[j + 1];
+        const int32_t r = !in1 || (in0 && s_smokeR[j] > s_smokeR[j + 1]) ? s_smokeR[j] : s_smokeR[j + 1];
+        /* mix[i]: cell l - 1 + i of this row, an empty one at each end */
+        const int32_t cells = r - l + 3;
+        for (int32_t i = 0; i < cells; i++) {
+            const int32_t c = l - 1 + i;
+            const float *a = c >= s_smokeL[j] && c <= s_smokeR[j] ? s_smoke[j][c] : kNone;
+            const float *b = c >= s_smokeL[j + 1] && c <= s_smokeR[j + 1] ? s_smoke[j + 1][c] : kNone;
+            for (int32_t k = 0; k < 6; k++)
+                mix[i][k] = a[k] + (b[k] - a[k]) * fy;
+        }
+        const int32_t from = s_smokeX + (l - 1) * CELL + CELL / 2;      /* mix[0]'s centre */
+        int32_t x0 = from < 0 ? 0 : from, x1 = from + (cells - 1) * CELL;
+        if (x1 > lw) x1 = lw;
+        for (int32_t x = x0; x < x1; x++) {
+            const int32_t i = (x - from) / CELL;
+            const float fx = ((float)((x - from) % CELL) + 0.5f) / CELL;
+            const float *a = mix[i], *b = mix[i + 1];
+            for (int32_t k = 0; k < 3; k++)
+                row[x - x0][k] = a[k] + (b[k] - a[k]) * fx;
+            const float gr = a[3] + (b[3] - a[3]) * fx, gg = a[4] + (b[4] - a[4]) * fx, gb = a[5] + (b[5] - a[5]) * fx;
+            if (gr + gg + gb > 0.0f)
+                ModApi_LightGlowPixel(x, y, gr, gg, gb);
+        }
+        ModApi_LightShadeRow(x0, y, x1 - x0, row[0]);
+    }
+}
+
 static void draw(void)
 {
     int32_t lw = 0, lh = 0;
     const int32_t light = ModApi_LightSize(&lw, &lh);
     const uint32_t f = ModApi_MatchFrames();
     uint8_t *fb = (uint8_t *)_frontbufferBasePtr;
+    const int32_t grid = light && smoke_begin(lw, lh);
     for (int32_t i = 0; i < s_n; i++) {
         const Bit *b = &s_p[i];
         float px, py;
@@ -500,9 +618,14 @@ static void draw(void)
             const float tint = 0.65f * (1.0f - age);
             const float cr = c[0] * tint + 0.75f * (1.0f - tint), cg = c[1] * tint + 0.75f * (1.0f - tint),
                         cb = c[2] * tint + 0.78f * (1.0f - tint);
-            ModApi_LightShadeEllipse(px, py, r, r * 0.8f, 0.0f, 1.0f, 1.0f - a * (1.0f - cr) * 0.9f,
-                                     1.0f - a * (1.0f - cg) * 0.9f, 1.0f - a * (1.0f - cb) * 0.9f);
-            ModApi_LightGlowEllipse(px, py, r, r * 0.8f, 0.0f, 1.0f, a * cr * 0.7f, a * cg * 0.7f, a * cb * 0.7f);
+            const float shade[3] = { 1.0f - a * (1.0f - cr) * 0.9f, 1.0f - a * (1.0f - cg) * 0.9f, 1.0f - a * (1.0f - cb) * 0.9f };
+            const float glow[3] = { a * cr * 0.7f, a * cg * 0.7f, a * cb * 0.7f };
+            if (grid && r >= BIG_PUFF) {
+                smoke_puff(px, py, r, r * 0.8f, shade, glow);
+            } else {
+                ModApi_LightShadeEllipse(px, py, r, r * 0.8f, 0.0f, 1.0f, shade[0], shade[1], shade[2]);
+                ModApi_LightGlowEllipse(px, py, r, r * 0.8f, 0.0f, 1.0f, glow[0], glow[1], glow[2]);
+            }
             continue;
         }
         if (sx < 0 || sy < 0 || sx >= _screen_width || sy >= _screen_height)
@@ -532,6 +655,8 @@ static void draw(void)
     }
     if (!light)
         return;
+    if (grid)
+        smoke_end(lw, lh);
     /* the flares: a flickering red-orange glow, a white-hot core */
     for (int32_t i = 0; i < FLARES; i++) {
         if (s_flare[i].life <= 0)
