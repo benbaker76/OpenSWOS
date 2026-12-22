@@ -3,7 +3,7 @@
  "id": "turf",
  "name": "Turf",
  "version": "0.4",
- "author": "OpenSWOS",
+ "author": "gabmartini+Anthropic",
  "about": "The grass flies: a sliding tackle throws up turf and leaves a scar on the pitch that fades; a hard shot kicks up a little burst. The picture only: the match is the same, online too; the pitch wears where it is played on, and on a heavy pitch the men get muddy.",
  "targets": [
   "sdl"
