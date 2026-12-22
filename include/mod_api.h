@@ -1039,6 +1039,11 @@ void     ModApi_LightShadeGrid(int32_t cell, int32_t x0, int32_t y0, int32_t gw,
  * pixels (1, 2, 4 .. up to `cell`). */
 void     ModApi_LightShadeBands(int32_t cell, int32_t x0, int32_t y0, int32_t gw, int32_t gh, const float *dark,
                                 float step, const float tint[3], int32_t chunk);
+/* Where the sun does not reach: with LIGHT_SUN_BLOCKS, the pixels ModApi_LightShadeBands darkens are
+ * kept in mind for the frame (a stand's shadow); with LIGHT_SUN_NEEDED it leaves those alone (a cloud
+ * is higher than the stand: no shadow of its own in there). LIGHT_SUN_ANY again when done. */
+enum { LIGHT_SUN_ANY, LIGHT_SUN_BLOCKS, LIGHT_SUN_NEEDED };
+void     ModApi_LightSun(int32_t how);
 void     ModApi_LightGlowPixel(int32_t x, int32_t y, float r, float g, float b);
 /* An ellipse centred cx, cy, radii rx, ry, turned `angle` radians, full in its middle and fading
  * to nothing at its edge over `soft` (0..1 of the radius). Shade: the picture times r, g, b at its
