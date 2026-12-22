@@ -54,6 +54,8 @@ static struct {
     uint8_t *man;               /* 1: a sprite's pixel is over the ground there (Light_SpriteOver) */
     int32_t gw, gh, kept;       /* their size; this frame's is there */
     int32_t only;               /* ModApi_LightGroundOnly */
+    uint8_t *dim;               /* 1: a stand keeps the sun from there (ModApi_LightSun), w x h */
+    int32_t sun, dimmed;        /* its mode; this frame has some */
 } L;
 
 enum { PX = 4 };                /* a back pixel's values */
@@ -155,11 +157,13 @@ static int32_t ensure(void)
         return 1;
     free(L.shade);
     free(L.glow);
+    free(L.dim);
     L.shade = (uint16_t *)malloc((size_t)w * h * PX * sizeof(uint16_t));
     L.glow = (uint16_t *)malloc((size_t)w * h * PX * sizeof(uint16_t));
-    L.w = L.shade && L.glow ? w : 0;
-    L.h = L.shade && L.glow ? h : 0;
-    L.shaded = L.glowed = 1;     /* (new: clear_back blanks them) */
+    L.dim = (uint8_t *)malloc((size_t)w * h);
+    L.w = L.shade && L.glow && L.dim ? w : 0;
+    L.h = L.shade && L.glow && L.dim ? h : 0;
+    L.shaded = L.glowed = L.dimmed = 1;     /* (new: clear_back blanks them) */
     return L.w > 0;
 }
 
@@ -169,7 +173,10 @@ static void clear_back(void)
         memset(L.shade, 0xFF, (size_t)L.w * L.h * PX * sizeof(uint16_t));
     if (L.glowed)
         memset(L.glow, 0, (size_t)L.w * L.h * PX * sizeof(uint16_t));
-    L.shaded = L.glowed = 0;
+    if (L.dimmed)
+        memset(L.dim, 0, (size_t)L.w * L.h);
+    L.shaded = L.glowed = L.dimmed = 0;
+    L.sun = LIGHT_SUN_ANY;
     L.amb[0] = L.amb[1] = L.amb[2] = 1.0f;
 }
 
@@ -307,6 +314,8 @@ void Light_ApplyToArgb(uint32_t *fb, int32_t w, int32_t h, int32_t pitch)
 static inline int32_t writable(void) { return L.open && L.w > 0; }
 
 void ModApi_LightGroundOnly(int32_t on) { L.only = on; }
+
+void ModApi_LightSun(int32_t how) { L.sun = how; }
 
 void ModApi_LightGroundPaint(int32_t x, int32_t y, uint8_t colour)
 {
@@ -467,6 +476,19 @@ void ModApi_LightShadeBands(int32_t cell, int32_t x0, int32_t y0, int32_t gw, in
                     if (lev >= LEVELS)
                         lev = LEVELS - 1;
                     uint16_t *s = L.shade + ((size_t)(py + y) * L.w + px + x) * PX;
+                    if (L.sun != LIGHT_SUN_ANY) {
+                        uint8_t *dim = L.dim + (size_t)(py + y) * L.w + px + x;
+                        if (L.sun == LIGHT_SUN_BLOCKS) {
+                            memset(dim, 1, (size_t)(to - x));
+                            L.dimmed = 1;
+                        } else if (L.dimmed && memchr(dim, 1, (size_t)(to - x))) {
+                            for (; x < to; x++, s += PX)    /* (the shadow's edge: a pixel at a time) */
+                                for (int32_t k = 0; k < 3 && !L.dim[(size_t)(py + y) * L.w + px + x]; k++)
+                                    s[CH(k)] = (uint16_t)((s[CH(k)] * (uint64_t)mul[lev][k] + 32768u) >> 16);
+                            touch_shade();
+                            continue;
+                        }
+                    }
 #ifdef __SSE2__
                     for (; x + 2 <= to; x += 2, s += 2 * PX)
                         _mm_storeu_si128((__m128i *)s, mul_near(_mm_loadu_si128((const __m128i *)s), m16[lev], full[lev]));
