@@ -247,6 +247,9 @@ void ModHooks_SpritesBegin(void)
     Light_FrameBegin();         /* (the light layer: blank, for the mods to light) */
 #endif
     EACH(spritesBegin) TIMED(MOD_SLOT(), (*m_)->spritesBegin());
+#ifdef SWOS_SDL_BUILD
+    Light_GroundKeep();         /* (the pitch alone, for ModApi_LightGroundOnly) */
+#endif
 }
 
 void ModHooks_SpritesEnd(void)
@@ -278,6 +281,10 @@ int32_t ModHooks_SpriteDraw(const Sprite *sprite, const SpriteGraphics *gfx, int
     EACH(spriteDraw) TIMED(MOD_SLOT(), out |= (*m_)->spriteDraw(sprite, gfx, x, y));
     if (!out && sprite && advert_on_training_ground((uint16_t)sprite->imageIndex))
         out = 1;
+#ifdef SWOS_SDL_BUILD
+    if (!out && sprite)
+        Light_SpriteOver(sprite, gfx, *x, *y);
+#endif
     return out;
 }
 
@@ -290,6 +297,9 @@ void ModHooks_ReplayFrameBegin(int32_t first, int32_t fresh)
 {
     ModApi_NoteReplayFrame();
     EACH(replayFrameBegin) (*m_)->replayFrameBegin(first, fresh);
+#ifdef SWOS_SDL_BUILD
+    Light_GroundKeep();
+#endif
 }
 
 void ModHooks_ReplaySprite(uint16_t image, int16_t left, int16_t top)

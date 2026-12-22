@@ -174,4 +174,7 @@ palette table cannot do (256 colours have no darker twin for every green).
   layer opens at spritesEnd, so what a mod lights there (night, a sky) shows in replays too.
 - **Coordinates.** The picture's pixels: spriteDraw's x plus `_menu_draw_x_offset`;
   `ModApi_LightFromWorld` turns a pitch point into them.
+- **The ground alone.** `Light_GroundKeep` keeps the pitch as drawn before a frame's first sprite, and
+  `Light_SpriteOver` marks each sprite's pixels; while `ModApi_LightGroundOnly(1)` is on, pixels and
+  ellipses skip whatever stands on the grass -- a puddle or a shadow is under the men, not over them.
 - Drawing only: nothing in it is match state, so online, replays and the rigs are untouched.
