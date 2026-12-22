@@ -1044,6 +1044,7 @@ void     ModApi_LightShadeBands(int32_t cell, int32_t x0, int32_t y0, int32_t gw
  * is higher than the stand: no shadow of its own in there). LIGHT_SUN_ANY again when done. */
 enum { LIGHT_SUN_ANY, LIGHT_SUN_BLOCKS, LIGHT_SUN_NEEDED };
 void     ModApi_LightSun(int32_t how);
+int32_t  ModApi_LightSunBlocked(int32_t x, int32_t y);  /* 1: marked so this frame (picture pixels) */
 void     ModApi_LightGlowPixel(int32_t x, int32_t y, float r, float g, float b);
 /* An ellipse centred cx, cy, radii rx, ry, turned `angle` radians, full in its middle and fading
  * to nothing at its edge over `soft` (0..1 of the radius). Shade: the picture times r, g, b at its

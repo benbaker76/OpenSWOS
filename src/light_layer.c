@@ -317,6 +317,11 @@ void ModApi_LightGroundOnly(int32_t on) { L.only = on; }
 
 void ModApi_LightSun(int32_t how) { L.sun = how; }
 
+int32_t ModApi_LightSunBlocked(int32_t x, int32_t y)
+{
+    return L.dimmed && L.dim && x >= 0 && y >= 0 && x < L.w && y < L.h && L.dim[(size_t)y * L.w + x];
+}
+
 void ModApi_LightGroundPaint(int32_t x, int32_t y, uint8_t colour)
 {
     if (x < 0 || y < 0 || x >= _screen_width || y >= _screen_height)
