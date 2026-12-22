@@ -1,0 +1,13 @@
+{
+ "uuid": "8fdab0d1-c5a0-51e6-bb46-4179554f907e",
+ "id": "freekickcarrier",
+ "name": "Free kick carrier",
+ "version": "0.1",
+ "author": "OpenSWOS",
+ "about": "After a foul a man of the side that has the free kick fetches the ball, carries it to the place and puts it down, instead of the ball going there by itself. The picture only: nobody waits for him, and the match is the same, online too.",
+ "targets": [
+  "sdl"
+ ],
+ "changes": "cosmetic",
+ "default": true
+}
