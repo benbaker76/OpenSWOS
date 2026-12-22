@@ -22,6 +22,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef SWOS_WASM_BUILD
+#include <emscripten.h>   /* (EM_ASM: the page's end screen after QUIT) */
+#endif
 #include <signal.h>          /* SIGHUP — see main() (Cygwin-under-gdb startup) */
 
 #ifdef _WIN32
@@ -2059,6 +2062,11 @@ int main(int argc, char **argv)
     MatchReport_Flush(5000);        /* a match report still on its way to the server */
     Platform_Shutdown();
     SDL_Quit();
+#ifdef SWOS_WASM_BUILD
+    /* QUIT: a page cannot close its own tab, so the page says the game is over and offers it
+     * again (wasm/shell.html, Module.swosQuit) instead of a black picture. */
+    EM_ASM({ if (Module.swosQuit) Module.swosQuit(); });
+#endif
     return 0;
 }
 
