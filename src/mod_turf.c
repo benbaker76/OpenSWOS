@@ -332,6 +332,8 @@ static void draw_wear(int32_t lw, int32_t lh)
     }
 }
 
+/* (the Free kick carrier mod's: where it draws him, when not where he is) */
+extern int32_t FreeKick_Where(const Sprite *s, float *x, float *y) __attribute__((weak));
 static void draw_mud(int32_t lw, int32_t lh)
 {
     const uint8_t *fb = (const uint8_t *)_frontbufferBasePtr;
@@ -344,8 +346,10 @@ static void draw_mud(int32_t lw, int32_t lh)
             const float mud = s_mud[ti][i];
             if (!m || !m->visible || mud < 0.05f)
                 continue;
-            float px, py;
-            ModApi_LightFromWorld((float)m->x.raw / 65536.0f, (float)m->y.raw / 65536.0f, &px, &py);
+            float px, py, mx = (float)m->x.raw / 65536.0f, my = (float)m->y.raw / 65536.0f;
+            if (FreeKick_Where)
+                FreeKick_Where(m, &mx, &my);
+            ModApi_LightFromWorld(mx, my, &px, &py);
             /* the legs, the shorts, the shirt's hem: dirtier lower down */
             for (int32_t dy = -11; dy <= 0; dy++)
                 for (int32_t dx = -4; dx <= 4; dx++) {
@@ -453,15 +457,36 @@ static void turf_start(void)
     s_lastFrame = s_newestKick = 0;
 }
 
+/* the man coming on is clean (the mud is kept by his place in the team) */
+static void turf_event(const ModMatchEvent *e)
+{
+    if (e->kind == MODEVENT_SUBSTITUTION && (e->team == 0 || e->team == 1) && e->player >= 0 && e->player < 11)
+        s_mud[e->team][e->player] = 0.0f;
+}
+
+/* (the test: it goes, and only his) */
+static int32_t test_substitution(void)
+{
+    ModMatchEvent e;
+    memset(&e, 0, sizeof e);
+    e.kind = MODEVENT_SUBSTITUTION;
+    e.team = 1;
+    e.player = 4;
+    s_mud[1][4] = s_mud[1][5] = s_mud[0][4] = 0.5f;
+    turf_event(&e);
+    return s_mud[1][4] == 0.0f && s_mud[1][5] == 0.5f && s_mud[0][4] == 0.5f;
+}
+
 static void turf_frame(void)
 {
     if (!s_test)
         return;
     if (++s_testR.frames == 3000) {
-        const int32_t ok = s_testR.slideBits > 8 && s_testR.kickBits > 20 && s_testR.landed > 40 && s_testR.scars > 0;
-        fprintf(stdout, "TURF TEST %s: %d bits from slides, %d from kicks, %d landed, %d scars\n",
+        const int32_t subs = test_substitution();
+        const int32_t ok = s_testR.slideBits > 8 && s_testR.kickBits > 20 && s_testR.landed > 40 && s_testR.scars > 0 && subs;
+        fprintf(stdout, "TURF TEST %s: %d bits from slides, %d from kicks, %d landed, %d scars, a substitution %s\n",
                 ok ? "PASS" : "FAIL", (int)s_testR.slideBits, (int)s_testR.kickBits, (int)s_testR.landed,
-                (int)s_testR.scars);
+                (int)s_testR.scars, subs ? "right" : "WRONG");
         exit(ok ? 0 : 1);
     }
 }
@@ -476,6 +501,7 @@ const ModDef ModDef_turf = {
     .init = turf_init,
     .matchStart = turf_start,
     .matchFrame = turf_frame,
+    .matchEvent = turf_event,
     .soundEvent = turf_sound,
     .spriteDraw = turf_sprite,
     .spritesEnd = turf_end,
