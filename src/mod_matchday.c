@@ -117,8 +117,9 @@ static void paper(int32_t n)
     }
 }
 
-/* Each team's supporters stand in one place all match -- the first team's in the top stand left of
- * the goal, the second's in the bottom stand right of it (tester, round 2: not anywhere) -- and their
+/* Each team's supporters stand in one place all match (tester, round 2: not anywhere) -- left of the
+ * goal in the top stand, right of it in the bottom one, whichever end the game has coloured as theirs
+ * (supporters_top) -- and their
  * flares burn there, in their kit's colour; a goal lights the scorers' end. Team -1: both, n each. */
 /* The stands are the same on every pitch but the training ground, which has none: the people at y
  * 16..64 and from 816 down, with a stairway up them at x 192..208 and another at 464..480 (the
@@ -150,12 +151,21 @@ static int32_t no_crowd(void)
     return (_pitchNumberAndType >> 8) == 5 || ModHooks_PitchBare();
 }
 
+/* Is that team's crowd the top stand's? The game's fans there wear the second team's colours, or the
+ * first's when it has swapped them (pitch.c, by the first team's name); no end changes at half time. */
+static int32_t supporters_top(int32_t team)
+{
+    extern uint16_t _fansSidesSwapped;
+    return (team == 1) != (_fansSidesSwapped != 0);
+}
+
 static void supporters_point(int32_t team, float *x, float *y)
 {
+    const int32_t top = supporters_top(team);
     do {
-        *x = (team == 0 ? 120.0f : 402.0f) + rnd() * 150.0f;
+        *x = (top ? 120.0f : 402.0f) + rnd() * 150.0f;
     } while (on_stairs(*x));
-    *y = team == 0 ? 44.0f + rnd() * 16.0f : 824.0f + rnd() * 18.0f;
+    *y = top ? 44.0f + rnd() * 16.0f : 824.0f + rnd() * 18.0f;
 }
 
 static void light_flares(int32_t n, int32_t frames, int32_t team)
@@ -177,7 +187,7 @@ static void light_flares(int32_t n, int32_t frames, int32_t team)
         n--;
         /* now and then one is thrown onto the track, still burning */
         if (rnd() < 0.12f) {
-            const float tx = s_flare[i].x, ty = team == 0 ? 104.0f + rnd() * 10.0f : 794.0f - rnd() * 10.0f;
+            const float tx = s_flare[i].x, ty = supporters_top(team) ? 104.0f + rnd() * 10.0f : 794.0f - rnd() * 10.0f;
             const float T = 55.0f;
             s_flare[i].flying = 1;
             s_flare[i].z = 12.0f;
