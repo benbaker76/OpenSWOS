@@ -846,6 +846,7 @@ static void md_init(void)
 const ModDef ModDef_matchday = {
     .slug = SLUG,
     .init = md_init,
+    .playerSetsRaw = BallBoys_SetsRaw,
     .matchStart = md_start,
     .matchFrame = md_frame,
     .matchEvent = md_event,

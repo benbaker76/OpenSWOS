@@ -5,6 +5,7 @@
 
 #include "game_types.h"
 
+void BallBoys_SetsRaw(void);            /* playerSetsRaw: the players' frames they are drawn from */
 void BallBoys_Start(int32_t on);        /* a match starts: at their places, or none */
 void BallBoys_Begin(void);              /* spritesBegin: their moves for the frames played since */
 int32_t BallBoys_Sprite(const Sprite *spr, const SpriteGraphics *gfx, int16_t *x);  /* spriteDraw */

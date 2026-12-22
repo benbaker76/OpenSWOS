@@ -2,9 +2,12 @@
  * matchday_ballboys.c -- the Matchday mod's ball boys (SDL): four along each touchline and two
  * behind each goal, each with a ball in his arms, between the boards and the assistant referee.
  *
+ * They are the players themselves, small: a player's own raw frames (playerSetsRaw), each three rows
+ * shorter in the body, in a yellow bib and black. No picture of theirs is kept anywhere.
+ *
  * When the ball goes out the nearest one runs with his to where the restart is taken: he puts it
- * down there for a throw-in or a corner, tosses it to the spot from behind the goal line for a goal
- * kick. The player comes and picks it up. The ball that went out rolls on, stops, and the same boy
+ * down there for a throw-in or a corner, rolls it to the spot from behind the goal line for a goal
+ * kick -- along the ground, by the game's own ball: its pace, its friction, its spin. The player comes and picks it up. The ball that went out rolls on, stops, and the same boy
  * (another when it is far) fetches it and trots back to his place.
  *
  * THE PICTURE ONLY. The engine lets the ball roll, then sets it at the restart's place well before
@@ -17,14 +20,15 @@
 #include "mod_api.h"
 #include "display.h"
 #include "sprites.h"
+#include "math68k.h"
 
 #include <math.h>
 #define MOD_FASTMATH_NAMES
 #include "mod_fastmath.h"
 #include <string.h>
 
-#define SHADOW_COLOUR 8                 /* (mod_floodlights.c: the figures' own shadow's) */
-#define SPR_BALL 1065
+#define SPR_BALL 1065                   /* .. 1068: its spin; 1068 lying still */
+#define SPR_BALL_STILL 1068
 #define SPR_BALL_SHADOW 1069
 #define PITCH_L 81.0f                   /* the lines (ball_physics.c) */
 #define PITCH_R 590.0f
@@ -35,6 +39,8 @@ extern Sprite _ballSprite;
 extern uint16_t _gameState, _gameStatePl, _foulXCoordinate, _foulYCoordinate;
 extern volatile uintptr_t _frontbufferBasePtr, _spriteGraphicsPtr;
 extern int _menu_draw_x_offset, _screen_width, _screen_height;
+extern int16_t _kBallGroundConstant, _pitchBallSpeedFactor;
+extern void ConvertColorTableToSkinColor(uint16_t color, uint16_t *destTable);
 
 /* (the other mods' part, when they are in the build and on) */
 extern int32_t Floodlights_FigureBegin(SpriteGraphics *g, float wx, float wy) __attribute__((weak));
@@ -42,48 +48,41 @@ extern void Floodlights_FigureEnd(void) __attribute__((weak));
 extern int32_t Floodlights_BallShadow(float wx, float wy) __attribute__((weak));
 extern void BallColour_Also(int32_t x, int32_t y, int32_t w, int32_t h) __attribute__((weak));
 
-/* ---- the drawings: a head, a body and legs put together (side views face right) ----
- * h hair, s skin, w the eye, k black (sleeves, trousers), y the bib. The foot is at column 5 of the
- * last row. */
-#define ART_W 11
-#define ART_H 13
-enum { HEAD_SIDE, HEAD_FRONT, HEAD_BACK, HEADS };
-static const char *const kHead[HEADS][5] = {
-    { "...hhhh....", "..hhhhhh...", "..hhhsss...", "..hhsswk...", "...ssss...." },
-    { "...hhhhh...", "..hhhhhhh..", "..hhssshh..", "..hskskhh..", "....sss...." },
-    { "...hhhhh...", "..hhhhhhh..", "..hhhhhhh..", "...hhhhh...", "....sss...." },
+/* ---- the drawings: team 1's first set, raw (the colours still their parts': 1..3 eyes and boots,
+ * 4..6 skin, 8 the shadow, 9, 12, 13 hair, 10, 11 the shirt, 14 shorts, 15 socks) ----
+ * Clockwise from up the screen, as the game's directions: a stride, standing, the other stride. */
+enum { DIRS = 8, STEPS = 3, FRAME_BYTES = 16 * 20 };
+static const uint16_t kRun[DIRS][STEPS] = {
+    { 229, 227, 228 }, { 250, 249, 248 }, { 235, 233, 234 }, { 244, 243, 242 },
+    { 232, 230, 231 }, { 241, 240, 239 }, { 238, 236, 237 }, { 247, 246, 245 },
 };
-enum { BODY_SIDE, BODY_SIDE_BALL, BODY_THROW, BODY_FRONT, BODY_FRONT_BALL, BODIES };
-static const char *const kBody[BODIES][4] = {
-    { "...yyyy....", "...ykyy....", "...ykyy....", "...yysy...." },
-    { "...yyyy....", "...ykkyy...", "...yykkkss.", "...yyyy...." },
-    { "...yyyykkss", "...yykkk...", "...yyyy....", "...yyyy...." },
-    { "..yyyyyyy..", ".kyyyyyyyk.", ".kyyyyyyyk.", ".s.yyyyy.s." },
-    { "..yyyyyyy..", ".kyyyyyyyk.", ".kkyyyyykk.", "...syyys..." },
-};
-enum { LEGS_SIDE, LEGS_SIDE_A, LEGS_SIDE_B, LEGS_FRONT, LEGS_FRONT_A, LEGS_FRONT_B, LEGS };
-static const char *const kLegs[LEGS][4] = {
-    { "...kkkk....", "...kkkk....", "....kk.....", "....kkk...." },
-    { "...kkkk....", "..kkk.kk...", ".kk....kk..", ".k.....kk.." },
-    { "...kkkk....", "...kkkk....", "..kk.kk....", "..k...kk..." },
-    { "...kkkkk...", "...kk.kk...", "...kk.kk...", "...kk.kk..." },
-    { "...kkkkk...", "...kk.kk...", "...kk.kk...", "...kk......" },
-    { "...kkkkk...", "...kk.kk...", "...kk.kk...", "......kk..." },
-};
-static const char *const kCrouch[ART_H] = {
-    "...........", "...........", "...........", "...hhhh....", "..hhhhhh...", "..hhhsss...", "..hhsswk...",
-    "...ssss....", "..yyyykk...", "..yyyyykkss", ".kkkkkkk...", ".kkkk.kk...", ".kk...kkk..",
-};
+static struct { int32_t ok; SpriteGraphics hdr[DIRS][STEPS]; uint8_t pix[DIRS][STEPS][FRAME_BYTES]; } s_raw;
+
+void BallBoys_SetsRaw(void)
+{
+    SpriteGraphics **table = (SpriteGraphics **)_spriteGraphicsPtr;
+    s_raw.ok = 0;
+    for (int32_t d = 0; d < DIRS; d++)
+        for (int32_t f = 0; f < STEPS; f++) {
+            const SpriteGraphics *g = table[kRun[d][f]];
+            if (!g || !g->sprData || g->wquads != 1 || g->nlines * 16 > FRAME_BYTES || g->centerY < 11 || g->centerY >= g->nlines)
+                return;                 /* (other players' art: no boys rather than wrong ones) */
+            s_raw.hdr[d][f] = *g;
+            memcpy(s_raw.pix[d][f], g->sprData, (size_t)g->nlines * 16);
+        }
+    s_raw.ok = 1;
+}
 
 /* ---- the boys ---- */
 enum { LEFT, RIGHT, TOP, BOTTOM };      /* which line he is behind */
-enum { IDLE, GO_GIVE, PUT_DOWN, TOSS, GO_FETCH, PICK_UP, GO_HOME };
-enum { FACE_SIDE, FACE_FRONT, FACE_BACK };
+enum { IDLE, GO_GIVE, PUT_DOWN, ROLL, GO_FETCH, PICK_UP, GO_HOME };
+enum { UP, UP_RIGHT, TO_RIGHT, DOWN_RIGHT, DOWN, DOWN_LEFT, TO_LEFT, UP_LEFT };     /* (kRun's) */
 typedef struct {
     float hx, hy;                       /* his place */
     float x, y;
-    uint8_t side, task, ball, face, left, moving, look;
-    int16_t timer;                      /* frames into PUT_DOWN, TOSS, PICK_UP; without a ball, at home */
+    uint8_t side, task, ball, dir, moving, look;
+    uint8_t spare;                      /* his own ball, left at his place while he fetches the other */
+    int16_t timer;                      /* frames into PUT_DOWN, ROLL, PICK_UP; without a ball, at home */
     uint16_t step;
     uint8_t drawn;
 } Boy;
@@ -99,15 +98,17 @@ static const struct { float x, y; uint8_t side; } kPlace[] = {
 #define RUN 1.75f                       /* (px a frame) */
 #define TROT 0.95f
 #define PUT_FRAMES 18
-#define TOSS_FRAMES 34
-#define TOSS_AT 6                       /* (the ball leaves his hands) */
-#define LATE 85                         /* a boy still on his way by then tosses it from where he is */
+#define ROLL_AT 8                       /* (bent, then the ball leaves his hands) */
+#define ROLL_FRAMES 20
+#define LATE 85                         /* a boy still on his way by then rolls it from where he is */
+#define IN_TIME 112                     /* a rolled ball is at the spot by then */
 
 static Boy s_boy[BOYS];
 static int32_t s_on, s_coloured;
 static uint32_t s_last;
+static uint8_t s_bib;
 static int32_t s_balls;                 /* this frame's balls on the ground are still to draw */
-static uint8_t s_col[3][128];           /* each look's colour for an art letter */
+static uint8_t s_col[3][16];           /* each look's colour for a raw one */
 static struct { int32_t drawn, given, fetched; } s_count;
 
 /* the restart being taken */
@@ -118,14 +119,15 @@ static struct {
 } s_re;
 /* the ball that went out: the match's own until `set`, then left where it was */
 static struct { int32_t on, got, fetcher; float x, y, z; } s_out;
-static struct { int32_t on; float x, y, z; } s_air;     /* a toss */
+/* the ball a boy rolled: the engine's units (speed, taken down by the ground each frame) */
+static struct { int32_t on, image; float x, y, z, speed, brake, ux, uy; int16_t timer; } s_roll;
 
 void BallBoys_Start(int32_t on)
 {
     memset(s_boy, 0, sizeof s_boy);
     memset(&s_re, 0, sizeof s_re);
     memset(&s_out, 0, sizeof s_out);
-    memset(&s_air, 0, sizeof s_air);
+    memset(&s_roll, 0, sizeof s_roll);
     memset(&s_count, 0, sizeof s_count);
     s_re.giver = s_out.fetcher = -1;
     s_on = on;
@@ -148,7 +150,7 @@ void BallBoys_Counts(int32_t *drawn, int32_t *given, int32_t *fetched)
     *fetched = s_count.fetched;
 }
 
-static int32_t playing(void) { return s_on && ModApi_InMatch() && !ModApi_InReplay(); }
+static int32_t playing(void) { return s_on && s_raw.ok && ModApi_InMatch() && !ModApi_InReplay(); }
 
 int32_t BallBoys_HideBall(void)
 {
@@ -208,11 +210,15 @@ static int32_t nearest(float x, float y, int32_t ball, int32_t goalLine, int32_t
 
 static void look_at(Boy *b, float dx, float dy)
 {
-    if (fabsf(dx) >= fabsf(dy) * 0.8f) {
-        b->face = FACE_SIDE;
-        b->left = dx < 0.0f;
-    } else
-        b->face = dy < 0.0f ? FACE_BACK : FACE_FRONT;
+    const float ax = fabsf(dx), ay = fabsf(dy);
+    if (ax < 0.01f && ay < 0.01f)
+        return;
+    if (ay < ax * 0.414f)
+        b->dir = dx < 0.0f ? TO_LEFT : TO_RIGHT;
+    else if (ax < ay * 0.414f)
+        b->dir = dy < 0.0f ? UP : DOWN;
+    else
+        b->dir = dy < 0.0f ? (dx < 0.0f ? UP_LEFT : UP_RIGHT) : (dx < 0.0f ? DOWN_LEFT : DOWN_RIGHT);
 }
 
 /* One step to a point: along behind his line first (the assistant and the players are on the other
@@ -252,7 +258,7 @@ static float give_x(void) { return s_re.x < 336.0f ? s_re.x - 9.0f : s_re.x + 9.
 static void restart_begins(void)
 {
     memset(&s_re, 0, sizeof s_re);
-    memset(&s_air, 0, sizeof s_air);
+    memset(&s_roll, 0, sizeof s_roll);
     for (int32_t i = 0; i < BOYS; i++)          /* (whatever the one before left undone) */
         if (s_boy[i].task != IDLE)
             go(&s_boy[i], GO_HOME);
@@ -274,8 +280,8 @@ static void restart_begins(void)
 static void restart_ends(void)
 {
     s_re.on = 0;
-    s_air.on = 0;
-    if (s_re.giver >= 0 && s_boy[s_re.giver].task <= TOSS && s_boy[s_re.giver].task >= GO_GIVE)
+    s_roll.on = 0;
+    if (s_re.giver >= 0 && s_boy[s_re.giver].task <= ROLL && s_boy[s_re.giver].task >= GO_GIVE)
         go(&s_boy[s_re.giver], GO_HOME);
     s_re.giver = -1;
     /* one still on the pitch as play goes on would be a second ball: it is gone */
@@ -300,7 +306,7 @@ static void restart_frame(void)
         s_out.z = 0.0f;
     if (_gameStatePl == ST_WAITING_ON_PLAYER && !s_re.placed) {     /* the taker is ready: it is there */
         s_re.placed = 1;
-        s_air.on = 0;
+        s_roll.on = 0;
         if (s_re.giver >= 0) {
             s_boy[s_re.giver].ball = 0;
             go(&s_boy[s_re.giver], GO_HOME);
@@ -314,8 +320,59 @@ static void restart_frame(void)
             s_out.fetcher = nearest(s_out.x, s_out.y, 0, 0, s_re.giver);
         if (s_out.fetcher < 0 && s_re.giver >= 0 && s_re.placed && s_boy[s_re.giver].task == GO_HOME)
             s_out.fetcher = s_re.giver;
-        if (s_out.fetcher >= 0)
-            go(&s_boy[s_out.fetcher], GO_FETCH);
+        if (s_out.fetcher >= 0) {
+            Boy *b = &s_boy[s_out.fetcher];
+            b->spare |= b->ball;
+            b->ball = 0;
+            go(b, GO_FETCH);
+        }
+    }
+}
+
+/* From x, y to the restart's spot, to stop there: as fast as the ground's friction asks for, a
+ * firmer push (and more friction) when the time is short. */
+static void roll_starts(float x, float y)
+{
+    const float dx = s_re.x - x, dy = s_re.y - y, d = sqrtf(dx * dx + dy * dy);
+    int32_t ex, ey;                     /* (what the engine moves a ball of this speed a frame) */
+    CalculateDeltaXAndY(1000, 0, 0, 0, 1024, &ex, &ey);
+    const float pace = (float)ex / 65536.0f / 1024.0f;
+    float brake = (float)(_kBallGroundConstant + _pitchBallSpeedFactor);
+    if (d < 1.0f || pace <= 0.0f || brake < 1.0f) {
+        s_re.placed = 1;
+        return;
+    }
+    const float left = s_re.t < IN_TIME - 30 ? (float)(IN_TIME - s_re.t) : 30.0f;
+    brake = fmaxf(brake, 2.0f * d / (pace * left * left));
+    s_roll.on = 1;
+    s_roll.image = SPR_BALL_STILL;
+    s_roll.x = x;
+    s_roll.y = y;
+    s_roll.z = 2.0f;
+    s_roll.brake = brake;
+    s_roll.speed = sqrtf(2.0f * brake * d / pace);
+    s_roll.ux = dx / d * pace;
+    s_roll.uy = dy / d * pace;
+    s_roll.timer = 0;
+}
+
+static void roll_frame(void)
+{
+    if (!s_roll.on)
+        return;
+    s_roll.x += s_roll.ux * s_roll.speed;
+    s_roll.y += s_roll.uy * s_roll.speed;
+    s_roll.z = fmaxf(s_roll.z - 1.0f, 0.0f);
+    s_roll.timer = (int16_t)(s_roll.timer - (((int32_t)s_roll.speed >> 9) + 1));    /* (ball_physics.c) */
+    if (s_roll.timer < 0) {
+        s_roll.timer = _ballSprite.frameDelay;
+        s_roll.image = s_roll.image > SPR_BALL ? s_roll.image - 1 : SPR_BALL_STILL;
+    }
+    s_roll.speed -= s_roll.brake;
+    if (s_roll.speed <= 0.0f) {
+        s_roll.on = 0;
+        s_re.placed = 1;
+        s_count.given++;
     }
 }
 
@@ -327,15 +384,14 @@ static void boy_frame(int32_t n)
     case GO_GIVE:
         if (s_re.goalKick) {
             if (run_to(b, s_re.x, b->hy, RUN) || s_re.t >= LATE - 30)
-                go(b, TOSS);
+                go(b, ROLL);
         } else if (run_to(b, give_x(), s_re.y + 1.0f, RUN))
             go(b, PUT_DOWN);
         else if (s_re.t >= LATE)
-            go(b, TOSS);
+            go(b, ROLL);
         break;
     case PUT_DOWN:
-        b->face = FACE_SIDE;
-        b->left = s_re.x < b->x;
+        b->dir = s_re.x < b->x ? TO_LEFT : TO_RIGHT;
         if (++b->timer == PUT_FRAMES / 2) {
             b->ball = 0;
             s_re.placed = 1;
@@ -343,31 +399,14 @@ static void boy_frame(int32_t n)
         } else if (b->timer >= PUT_FRAMES)
             go(b, GO_HOME);
         break;
-    case TOSS: {
-        static float fromX, fromY;
+    case ROLL:
         look_at(b, s_re.x - b->x, s_re.y - b->y);
-        if (++b->timer < TOSS_AT)
-            break;
-        if (b->timer == TOSS_AT) {
+        if (++b->timer == ROLL_AT) {
             b->ball = 0;
-            fromX = b->x;
-            fromY = b->y;
-        }
-        const float t = (float)(b->timer - TOSS_AT) / (float)(TOSS_FRAMES - TOSS_AT);
-        s_air.on = t < 1.0f;
-        s_air.x = fromX + (s_re.x - fromX) * t;
-        s_air.y = fromY + (s_re.y - fromY) * t;
-        /* up from his hands and down, then two little bounces */
-        const float u = t < 0.6f ? t / 0.6f : t < 0.85f ? (t - 0.6f) / 0.25f : (t - 0.85f) / 0.15f;
-        const float h = t < 0.6f ? 17.0f : t < 0.85f ? 5.0f : 1.5f;
-        s_air.z = 4.0f * h * u * (1.0f - u) + (t < 0.6f ? 8.0f * (1.0f - u) : 0.0f);
-        if (t >= 1.0f) {
-            s_re.placed = 1;
-            s_count.given++;
+            roll_starts(b->x, b->y);
+        } else if (b->timer >= ROLL_FRAMES)
             go(b, GO_HOME);
-        }
         break;
-    }
     case GO_FETCH: {
         if (!s_out.on || s_out.got) {
             go(b, GO_HOME);
@@ -404,22 +443,21 @@ static void boy_frame(int32_t n)
             go(b, IDLE);
         break;
     default:                                    /* watching the play */
-        if (b->side == TOP)
-            b->face = FACE_FRONT;
-        else if (b->side == BOTTOM)
-            b->face = FACE_BACK;
-        else {
-            b->face = FACE_SIDE;
-            b->left = b->side == RIGHT;
+        b->dir = b->side == TOP ? DOWN : b->side == BOTTOM ? UP : b->side == RIGHT ? TO_LEFT : TO_RIGHT;
+        if (!b->ball && b->spare) {
+            b->ball = 1;
+            b->spare = 0;
         }
-        if (!b->ball) {                         /* (handed another one, out of the picture) */
+        if (!b->ball || b->spare) {             /* (handed another one, or the second taken, out of the picture) */
             float px, py;
             ModApi_LightFromWorld(b->x, b->y, &px, &py);
             const int32_t seen = px > -10.0f && py > -4.0f && px < (float)_screen_width + 10.0f && py < (float)_screen_height + 16.0f;
             if (b->timer < 100)
                 b->timer++;
-            else if (!seen)
+            else if (!seen) {
                 b->ball = 1;
+                b->spare = 0;
+            }
         }
         break;
     }
@@ -449,40 +487,88 @@ void BallBoys_Begin(void)
             restart_frame();
         for (int32_t i = 0; i < BOYS; i++)
             boy_frame(i);
+        roll_frame();
     }
 }
 
 /* ---- drawing ---- */
 static void colours(void)
 {
-    static const uint8_t hair[3][3] = { { 102, 34, 0 }, { 0, 0, 0 }, { 187, 68, 0 } };
-    static const uint8_t skin[3][3] = { { 255, 102, 0 }, { 187, 68, 0 }, { 255, 102, 0 } };
-    for (int32_t i = 0; i < 3; i++) {
-        s_col[i]['h'] = ModApi_NearestColour(hair[i][0], hair[i][1], hair[i][2]);
-        s_col[i]['s'] = ModApi_NearestColour(skin[i][0], skin[i][1], skin[i][2]);
-        s_col[i]['w'] = ModApi_NearestColour(255, 255, 255);
-        s_col[i]['k'] = ModApi_NearestColour(0, 0, 0);
-        s_col[i]['y'] = ModApi_NearestColour(255, 255, 0);
+    for (uint16_t i = 0; i < 3; i++) {          /* (the game's three faces) */
+        uint16_t t[16] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 3, 3, 12, 13, 3, 3 };
+        ConvertColorTableToSkinColor(i, t);
+        for (int32_t c = 0; c < 16; c++)
+            s_col[i][c] = (uint8_t)t[c];
     }
+    s_col[0][9] = s_col[0][12] = s_col[0][13] = ModApi_NearestColour(102, 34, 0);     /* (brown hair) */
+    s_bib = ModApi_NearestColour(255, 255, 0);
     s_coloured = 1;
 }
 
 /* a ball on the ground or in the air, as the game draws the match's; in hands: no shadow */
-static void draw_ball(float x, float y, float z, int32_t shadow)
+static void draw_ball(int32_t image, float x, float y, float z, int32_t shadow)
 {
     const int16_t ix = (int16_t)lroundf(x), iy = (int16_t)lroundf(y), iz = (int16_t)lroundf(z);
     SpriteGraphics **table = (SpriteGraphics **)_spriteGraphicsPtr;
     if (shadow && !(Floodlights_BallShadow && Floodlights_BallShadow(x + z * 0.5f, y + z * 0.25f)))
         DrawSpriteHotspotInCameraView(SPR_BALL_SHADOW, (int16_t)(ix + iz / 2), (int16_t)(iy + iz / 4));
-    DrawSpriteHotspotInCameraView(SPR_BALL, ix, (int16_t)(iy - iz));
-    const SpriteGraphics *g = table[SPR_BALL];
+    DrawSpriteHotspotInCameraView((uint16_t)image, ix, (int16_t)(iy - iz));
+    const SpriteGraphics *g = table[image];
     if (BallColour_Also && g)
         BallColour_Also(ix - g->centerX - Render_CameraX() + _menu_draw_x_offset, iy - iz - g->centerY - Render_CameraY(),
                         g->pixWidth, g->nlines);
 }
 
-#define FIG_W 16
-#define FIG_H (ART_H + 1)
+/* The boy's picture from a player's frame: a row less of the shirt, the shorts and the legs; bent,
+ * the knees and the waist folded and the head and shoulders forward. The shirt a bib, what is
+ * outside the body's width (the shorts') its black sleeves; trousers down to the boots. */
+#define FIG_W 32                        /* (a row: two of the game's 16s) */
+#define FIG_H 20
+#define FIG_X 2                         /* (room to lean) */
+static void make_boy(const Boy *b, int32_t step, int32_t bent, uint8_t *pix, SpriteGraphics *out)
+{
+    const SpriteGraphics *g = &s_raw.hdr[b->dir][step];
+    const uint8_t *src = s_raw.pix[b->dir][step], *col = s_col[b->look];
+    const int32_t foot = g->centerY;    /* (its boots' row; the parts are counted from it) */
+    const int32_t lean = !bent ? 0 : b->dir >= UP_RIGHT && b->dir <= DOWN_RIGHT ? 1 : b->dir >= DOWN_LEFT ? -1 : 0;
+    int32_t x0 = 16, x1 = -1;           /* the body's width: the shorts' */
+    for (int32_t c = 0; c < 16; c++)
+        if (src[(foot - 5) * 16 + c] == 14) {
+            x0 = c < x0 ? c : x0;
+            x1 = c;
+        }
+    int32_t n = 0, centre = 0;
+    memset(pix, 0, FIG_W * FIG_H);
+    for (int32_t r = 0; r < g->nlines; r++) {
+        const int32_t up = foot - r;    /* rows above the boots */
+        if (up == 6 || up == 4 || up == 2 || (bent && (up == 5 || up == 3)))
+            continue;
+        if (up == 0)
+            centre = n;
+        const int32_t dx = FIG_X + (up >= 7 ? lean : 0);
+        for (int32_t c = 0; c < 16; c++) {
+            const uint8_t v = src[r * 16 + c];
+            if (!v)
+                continue;
+            const int32_t in = c >= x0 && c <= x1;
+            uint8_t p = v < 16 ? col[v] : v;
+            if ((v == 10 || v == 11) && up > 5 && in)
+                p = s_bib;
+            else if (v >= 4 && v <= 6 && (up < 4 || (up == 5 && in)))
+                p = col[14];
+            pix[n * FIG_W + dx + c] = p;
+        }
+        n++;
+    }
+    memset(out, 0, sizeof *out);
+    out->sprData = pix;
+    out->pixWidth = (int16_t)(g->pixWidth + 2 * FIG_X);
+    out->nlines = (int16_t)n;
+    out->wquads = FIG_W / 16;
+    out->centerX = (int16_t)(g->centerX + FIG_X);
+    out->centerY = (int16_t)centre;
+}
+
 static void draw_boy(Boy *b)
 {
     b->drawn = 1;
@@ -497,46 +583,15 @@ static void draw_boy(Boy *b)
     }
     /* the figure, then its shadow on the ground beside it (the Floodlights mod's instead, if on) */
     static uint8_t pix[FIG_W * FIG_H];
-    memset(pix, 0, sizeof pix);
-    const int32_t cycle = b->moving ? (b->step / 5) & 3 : 1;    /* a stride, together, the other, together */
-    const int32_t legs = cycle == 0 ? 1 : cycle == 2 ? 2 : 0;
-    const int32_t side = b->face == FACE_SIDE, mirror = side && b->left;
-    const int32_t bent = b->task == PUT_DOWN || b->task == PICK_UP;
-    const int32_t thrown = b->task == TOSS && b->timer >= TOSS_AT && b->timer < TOSS_AT + 12;
-    static const int8_t kShadow[3][2] = { { 7, 10 }, { 6, 10 }, { 4, 8 } };     /* (rows 11..13: from, to) */
-    for (int32_t r = 0; r < 3; r++)
-        for (int32_t c = kShadow[r][0]; c <= kShadow[r][1]; c++)
-            pix[(ART_H - 2 + r) * FIG_W + c] = SHADOW_COLOUR;
-    for (int32_t r = 0; r < ART_H; r++) {
-        const char *row;
-        if (bent)
-            row = kCrouch[r];
-        else if (r < 5)
-            row = kHead[side ? HEAD_SIDE : b->face == FACE_BACK ? HEAD_BACK : HEAD_FRONT][r];
-        else if (r < 9)
-            row = kBody[side ? (thrown ? BODY_THROW : b->ball ? BODY_SIDE_BALL : BODY_SIDE)
-                             : b->ball && b->face == FACE_FRONT ? BODY_FRONT_BALL : BODY_FRONT][r - 5];
-        else
-            row = kLegs[(side ? LEGS_SIDE : LEGS_FRONT) + legs][r - 9];
-        for (int32_t c = 0; c < ART_W; c++) {
-            const char ch = row[mirror ? ART_W - 1 - c : c];
-            if (ch != '.')
-                pix[r * FIG_W + c] = s_col[b->look][(int32_t)ch];
-        }
-    }
     SpriteGraphics g;
-    memset(&g, 0, sizeof g);
-    g.sprData = pix;
-    g.pixWidth = FIG_W;
-    g.nlines = FIG_H;
-    g.wquads = 1;
-    g.centerX = 5;
-    g.centerY = ART_H - 1;
+    static const uint8_t kStep[4] = { 0, 1, 2, 1 };     /* (the players' own) */
+    const int32_t bent = b->task == PUT_DOWN || b->task == PICK_UP || (b->task == ROLL && b->timer < ROLL_AT + 5);
+    make_boy(b, !bent && b->moving ? kStep[(b->step / 5) & 3] : 1, bent, pix, &g);
     if (Floodlights_FigureBegin && Floodlights_FigureEnd)
         Floodlights_FigureBegin(&g, b->x, b->y);
     const int32_t x0 = fm_floori(px + 0.5f) - g.centerX, y0 = fm_floori(py + 0.5f) - g.centerY;
     uint8_t *fb = (uint8_t *)_frontbufferBasePtr;
-    for (int32_t r = 0; r < FIG_H; r++)
+    for (int32_t r = 0; r < g.nlines; r++)
         for (int32_t c = 0; c < FIG_W; c++) {
             const int32_t x = x0 + c, y = y0 + r;
             const uint8_t p = pix[r * FIG_W + c];
@@ -545,9 +600,9 @@ static void draw_boy(Boy *b)
         }
     if (Floodlights_FigureEnd)
         Floodlights_FigureEnd();
-    if (b->ball && b->face != FACE_BACK) {
-        const float d = side ? (b->left ? -4.0f : 4.0f) : 0.0f;
-        draw_ball(b->x + d, b->y, bent ? 2.0f : 4.0f, 0);
+    if (b->ball && b->dir != UP) {
+        static const int8_t kHold[DIRS] = { 0, 3, 3, 2, 0, -2, -3, -3 };
+        draw_ball(SPR_BALL_STILL, b->x + kHold[b->dir] + (bent ? kHold[b->dir] / 2 : 0), b->y, bent ? 0.0f : 1.0f, 0);
     }
     s_count.drawn++;
 }
@@ -562,9 +617,14 @@ int32_t BallBoys_Sprite(const Sprite *spr, const SpriteGraphics *gfx, int16_t *x
     if (s_balls) {
         s_balls = 0;
         if (s_out.on && !s_out.got && (s_re.set || !s_re.on))
-            draw_ball(s_out.x, s_out.y, 0.0f, 1);
+            draw_ball(SPR_BALL_STILL, s_out.x, s_out.y, 0.0f, 1);
         if (s_re.on && s_re.placed && !s_re.set)
-            draw_ball(s_re.x, s_re.y, 0.0f, 1);
+            draw_ball(SPR_BALL_STILL, s_re.x, s_re.y, 0.0f, 1);
+        for (int32_t i = 0; i < BOYS; i++)
+            if (s_boy[i].spare)
+                draw_ball(SPR_BALL_STILL, s_boy[i].hx, s_boy[i].hy, 0.0f, 1);
+        if (s_roll.on)
+            draw_ball(s_roll.image, s_roll.x, s_roll.y, s_roll.z, 1);
     }
     for (int32_t i = 0; i < BOYS; i++)
         if (!s_boy[i].drawn && (float)spr->y.s.i >= s_boy[i].y)
@@ -583,7 +643,5 @@ void BallBoys_End(void)
     for (int32_t i = 0; i < BOYS; i++)
         if (!s_boy[i].drawn)
             draw_boy(&s_boy[i]);
-    if (s_air.on)
-        draw_ball(s_air.x, s_air.y, s_air.z, 1);
 }
 #endif
