@@ -42,7 +42,8 @@ enum { CHALLENGE_ET_NORMAL, CHALLENGE_ET_GOLDEN_GOAL, CHALLENGE_ET_SILVER_GOAL }
     /* version 2 (SWOS 2020's scenarios) */                                                        \
     char     category[32];              /* its pack's "category" (or its own): the list's group,   \
                                          * and how online records know it */                       \
-    char     title[32];                 /* "title": shown in place of the name ("" the name) */    \
+    char     title[48];                 /* "title": shown in place of the name ("" the name): SWOS  \
+                                         * 2020's are up to 40 long (the binary pack keeps 31) */  \
     char     lines[5][64];              /* "description": the challenge's page, five lines */      \
     char     winMessage[40];            /* "win_message": what wins it, in a line */               \
     char     teamFile[2][32];           /* teams[t].file: a .EDT in the challenge's mod, its team  \
