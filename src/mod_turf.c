@@ -288,19 +288,6 @@ static float hash01(int32_t x, int32_t y)
     return (float)((h ^ (h >> 16)) & 0xFFFF) / 65535.0f;
 }
 
-static float wear_at(float wx, float wy)        /* bilinear over the grid */
-{
-    const float gx = wx / WCELL - 0.5f, gy = wy / WCELL - 0.5f;
-    const int32_t x0 = (int32_t)floorf(gx), y0 = (int32_t)floorf(gy);
-    const float fx = gx - (float)x0, fy = gy - (float)y0;
-    float v[4];
-    for (int32_t k = 0; k < 4; k++) {
-        const int32_t x = x0 + (k & 1), y = y0 + (k >> 1);
-        v[k] = x < 0 || y < 0 || x >= WW || y >= WH ? 0.0f : s_wear[y][x];
-    }
-    return (v[0] * (1 - fx) + v[1] * fx) * (1 - fy) + (v[2] * (1 - fx) + v[3] * fx) * fy;
-}
-
 static void draw_wear(int32_t lw, int32_t lh)
 {
     const uint8_t *fb = (const uint8_t *)_frontbufferBasePtr;
@@ -309,46 +296,38 @@ static void draw_wear(int32_t lw, int32_t lh)
     float ox, oy;
     ModApi_LightFromWorld(0.0f, 0.0f, &ox, &oy);
     const int32_t w = lw < _screen_width ? lw : _screen_width, h = lh < _screen_height ? lh : _screen_height;
-    /* the cells a worn spot can reach (a cell and its neighbours, for the bilinear): nothing else is
-     * looked at -- most of the pitch has no wear, and per pixel it cost the whole sample */
-    static uint8_t hot[WH][WW];
-    int32_t anyHot = 0;
-    for (int32_t cy = 0; cy < WH; cy++)
-        for (int32_t cx = 0; cx < WW; cx++) {
-            uint8_t on = 0;
-            for (int32_t j = -1; j <= 1 && !on; j++)
-                for (int32_t i = -1; i <= 1; i++) {
-                    const int32_t xx = cx + i, yy = cy + j;
-                    if (xx >= 0 && yy >= 0 && xx < WW && yy < WH && s_wear[yy][xx] >= 0.02f) {
-                        on = 1;
-                        break;
-                    }
-                }
-            hot[cy][cx] = on;
-            anyHot |= on;
-        }
-    if (!anyHot)
-        return;
+    /* the picture's corner on the pitch (whole pixels), moved half a cell: each square between four
+     * cells' middles is smooth between them, and one with no wear at its corners is passed over at
+     * once -- most of the pitch */
+    const int32_t wx0 = -(int32_t)floorf(ox), wy0 = -(int32_t)floorf(oy);
+    enum { HALF = WCELL / 2 };
     for (int32_t y = 0; y < h; y++) {
-        const uint8_t *row = fb + (size_t)y * FRONTBUFFER_ROW_STRIDE_BYTES;
-        const float wy = (float)y - oy;
-        const int32_t cy = (int32_t)floorf(wy / WCELL);
-        if (cy < 0 || cy >= WH)
+        const int32_t wy = wy0 + y, j = (wy - HALF) >> 3;
+        if (wy < 0 || wy >= WH * WCELL)
             continue;
-        for (int32_t x = 0; x < w; x++) {
-            const float wx = (float)x - ox;
-            const int32_t cx = (int32_t)floorf(wx / WCELL);
-            if (cx < 0 || cx >= WW || !hot[cy][cx] || !s_grassLut[row[x]])
+        const uint8_t *row = fb + (size_t)y * FRONTBUFFER_ROW_STRIDE_BYTES;
+        const float fy = (float)((wy - HALF) & (WCELL - 1)) / (float)WCELL;
+        const float *up = j >= 0 ? s_wear[j] : NULL, *down = j + 1 < WH ? s_wear[j + 1] : NULL;
+        for (int32_t x = wx0 < 0 ? -wx0 : 0; x < w && wx0 + x < WW * WCELL; ) {
+            const int32_t i = (wx0 + x - HALF) >> 3, at = (wx0 + x - HALF) & (WCELL - 1);
+            const int32_t end = x + WCELL - at < w ? x + WCELL - at : w;
+            const int32_t l = i >= 0, r = i + 1 < WW;
+            const float v0 = (up && l ? up[i] : 0.0f) * (1.0f - fy) + (down && l ? down[i] : 0.0f) * fy;
+            const float v1 = (up && r ? up[i + 1] : 0.0f) * (1.0f - fy) + (down && r ? down[i + 1] : 0.0f) * fy;
+            if (v0 < 0.04f && v1 < 0.04f) {
+                x = end;
                 continue;
-            float k = wear_at(wx, wy);
-            if (k < 0.04f)
-                continue;
-            /* patchy: worn tufts, by the ground's own two-pixel grain */
-            const int32_t gx = (int32_t)floorf(wx * 0.5f), gy = (int32_t)floorf(wy * 0.5f);
-            k *= 0.55f + 0.9f * hash01(gx, gy);
-            k = fminf(k, 1.0f) * 0.55f;
-            ModApi_LightShadePixel(x, y, 1.0f - 0.22f * k, 1.0f - 0.38f * k, 1.0f - 0.62f * k);
-            ModApi_LightGlowPixel(x, y, 0.07f * k, 0.035f * k, 0.0f);
+            }
+            const float step = (v1 - v0) / (float)WCELL;
+            float v = v0 + step * (float)at;
+            for (; x < end && wx0 + x < WW * WCELL; x++, v += step) {
+                if (v < 0.04f || !s_grassLut[row[x]])
+                    continue;
+                /* patchy: worn tufts, by the ground's own two-pixel grain */
+                const float k = fminf(v * (0.55f + 0.9f * hash01((wx0 + x) >> 1, wy >> 1)), 1.0f) * 0.55f;
+                ModApi_LightShadePixel(x, y, 1.0f - 0.22f * k, 1.0f - 0.38f * k, 1.0f - 0.62f * k);
+                ModApi_LightGlowPixel(x, y, 0.07f * k, 0.035f * k, 0.0f);
+            }
         }
     }
 }
