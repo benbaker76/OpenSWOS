@@ -12,6 +12,24 @@
  "default": false,
  "settings": [
   {
+   "key": "falls",
+   "label": "Falls over",
+   "choices": [
+    "pitch",
+    "screen"
+   ],
+   "default": "pitch"
+  },
+  {
+   "key": "snow",
+   "label": "Snowflakes",
+   "choices": [
+    "soft",
+    "full"
+   ],
+   "default": "soft"
+  },
+  {
    "key": "footprints",
    "label": "Footprints in the mud",
    "choices": [
