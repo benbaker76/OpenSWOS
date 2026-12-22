@@ -1,0 +1,744 @@
+/*
+ * mod_floodlights.c -- the floodlights mod (bin/mods/floodlights): a night match under four
+ * floodlight towers, one off each corner of the pitch. SDL builds; cosmetic (the picture only),
+ * so online too. Drawn on the light layer (src/light_layer.c, docs/RENDERING.md "The light
+ * layer"): smooth, in true colour, on either presenter, and under retrotv's or paletteq's shader.
+ *
+ * - SHADOWS. Every player's frame carries his drop shadow in colour 8 at his feet (one sun, high to
+ *   the left). It is taken out of the frame as it is drawn (spriteDraw: the pixels set to 0, put
+ *   back once the frame is drawn, as the booked mod does) and in its place each tower casts one:
+ *   a soft shade from his feet straight AWAY from that tower, longer the farther he is from it (a
+ *   man under a tower has a short shadow from it, long ones from the other three), lighter for the
+ *   far towers. Where two cross the ground is darker again. The ball's shadow sprite (1069), four
+ *   small ones.
+ * - NIGHT. The picture shaded by where each pixel is on the ground: the pitch lit (a little
+ *   darker and cooler than day, more light near each tower), beyond its lines -- the track, the
+ *   stands -- dark; white (lines, nets, the adverts' letters) keeping its light, as painted lines
+ *   glow under floodlights. Each tower's lamps glow where it stands.
+ * - THE TIME OF DAY (`time`): night; day (the sun's one soft shadow in place of the game's hard
+ *   one); sunset (golden light, long shadows, the towers on); cycle -- the match's own clock: the
+ *   afternoon sun at kick-off swinging round and down, golden by half time, the towers switching on
+ *   one by one with a flicker, dusk, and night in the second half (extra time stays night).
+ * - 0.4: the goals (posts and crossbar), the corner flags and the referee cast shadows too; the
+ *   stands' shadow takes a STADIUM's shape (stands()); the towers' lamp glow is a setting, off.
+ * Settings: `time` night / day / sunset / cycle; `shadows` light / normal / dark; `stands`; `stadium`
+ * classic / sansiro / maracana / bombonera / wembley / azteca / random (SWOS_FLOODLIGHTS_STADIUM for a
+ * run); `lamps`. (0.1's `night` off reads as day.)
+ *
+ * SWOS_FLOODLIGHTS_TEST=1 (with SWOS_MOD_MATCH_TEST=1): after a minute, PASS when shadows were cast
+ * from every tower and no colour-8 shadow pixel was left in a drawn frame. SWOS_SCREENSHOT_DIR +
+ * SWOS_SCREENSHOT_INTERVAL to see it (the captures carry the light layer).
+ */
+#ifdef SWOS_SDL_BUILD
+#include "mod_api.h"
+#include "game_types.h"
+#include "display.h"
+#include "mods.h"
+
+#include <SDL.h>
+
+#include <math.h>
+#define MOD_FASTMATH_NAMES       /* (fminf & co inline: the per-pixel loops; include/mod_fastmath.h) */
+#include "mod_fastmath.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define SLUG "floodlights"
+#define SHADOW_COLOUR 8
+#define NET_SHADOW 3                    /* (the match palette's black: the goal net's shadow) */
+#define SPR_BALL_SHADOW 1069
+#define SPR_CORNER_FLAG0 1070           /* (src/adverts.c: the flag's frames from here) */
+#define SPR_GOAL_TOP 1091               /* the goals' fronts: at the left post's foot on the goal line */
+#define SPR_GOAL_BOTTOM 1092
+
+extern volatile uintptr_t _frontbufferBasePtr;
+extern int _menu_draw_x_offset, _screen_width, _screen_height;
+
+/* The towers, in pitch coordinates (the lines: x 81..590, y 129..769), and the lit ground. */
+static const float kTower[4][2] = { { 50, 95 }, { 622, 95 }, { 50, 803 }, { 622, 803 } };
+#define LIT_X0 73.0f
+#define LIT_X1 598.0f
+#define LIT_Y0 121.0f
+#define LIT_Y1 777.0f
+
+enum { TIME_NIGHT, TIME_DAY, TIME_SUNSET, TIME_CYCLE };
+static int32_t s_time = TIME_NIGHT;
+static float s_shadow = 0.30f;          /* one tower's shadow at its darkest: the ground times 1 - this */
+static int32_t s_stands = 1;            /* the stands' shadow on the pitch (in the sun) */
+static int32_t s_lamps;                 /* the towers' lamps drawn where they stand (off: the light alone) */
+
+/* The ground's shape for the stands' shadow (`stadium`): the stand's height round the pitch, and
+ * towers. The picture's stands are the game's; only the shadow they cast takes the shape. */
+enum { ST_CLASSIC, ST_SANSIRO, ST_MARACANA, ST_BOMBONERA, ST_WEMBLEY, ST_AZTECA, ST_COUNT, ST_RANDOM = ST_COUNT };
+static int32_t s_stadiumSet = ST_CLASSIC, s_stadium = ST_CLASSIC;
+static const char *const kStadium[ST_COUNT + 1] = { "classic", "sansiro", "maracana", "bombonera", "wembley",
+                                                     "azteca", "random" };
+
+/* The light now: the sun (its shadows' direction on the ground, length and strength), the
+ * ambient's colour by day, how far into night (N: 0 day .. 1 night) and the towers' lamps (F: 0
+ * off .. 1 full). Set each frame drawn by the time of day (sky()), eased so a change is smooth. */
+static struct { float dirX, dirY, len, sun, amb[3], N, F; } S;
+static int32_t s_eased;
+static int32_t s_test;
+static struct { int32_t shadows, leftover, frames, lit; } s_testR;
+
+/* The frame whose shadow pixels are 0 now, to put back. */
+/* the grass's own colours (the match palette's greens) */
+static int32_t is_turf(uint8_t c)       /* the grass's own colours (the match palette's greens) */
+{
+    uint8_t r, g, b;
+    ModApi_PaletteColour(c, &r, &g, &b);
+    return g > 100 && g >= r && b < 60;
+}
+
+/* this frame's sprites' rectangles (picture), for untile_goal_shadows to leave alone */
+static struct { int16_t x, y, w, h; } s_rects[96];
+static int32_t s_nRects;
+static struct { SpriteGraphics *g; uint16_t at[2048]; int32_t n; } s_taken, s_takenBlack;
+
+static void put_back(void)
+{
+    if (s_takenBlack.g) {
+        for (int32_t i = 0; i < s_takenBlack.n; i++)
+            s_takenBlack.g->sprData[s_takenBlack.at[i]] = NET_SHADOW;
+        s_takenBlack.g = NULL;
+        s_takenBlack.n = 0;
+    }
+    if (s_taken.g) {
+        for (int32_t i = 0; i < s_taken.n; i++)
+            s_taken.g->sprData[s_taken.at[i]] = SHADOW_COLOUR;
+        s_taken.g = NULL;
+        s_taken.n = 0;
+    }
+}
+
+/* Four shadows from a point on the ground at picture px, py: `len` the shadow of a man (scaled by
+ * each tower's distance), `wide` its half width. */
+static void cast(float px, float py, float len, float wide)
+{
+    if (S.sun > 0.01f) {                /* the sun's: one, long when it is low */
+        const float l = len * S.len, k = s_shadow * 1.25f * S.sun;
+        ModApi_LightShadeEllipse(px + S.dirX * l * 0.5f, py + S.dirY * l * 0.5f, l * 0.5f + wide, wide,
+                                 atan2f(S.dirY, S.dirX), 0.7f, 1.0f - k, 1.0f - k * 0.95f, 1.0f - k * 0.8f);
+    }
+    if (S.F < 0.01f)
+        return;
+    for (int32_t t = 0; t < 4; t++) {
+        float tx, ty;
+        ModApi_LightFromWorld(kTower[t][0], kTower[t][1], &tx, &ty);
+        float vx = px - tx, vy = py - ty;
+        const float d = sqrtf(vx * vx + vy * vy);
+        if (d < 1.0f)
+            continue;
+        vx /= d;
+        vy /= d;
+        const float l = len * fminf(fmaxf(0.45f + d / 420.0f, 0.45f), 2.2f);
+        const float k = s_shadow * (1.15f - 0.45f * fminf(d / 750.0f, 1.0f)) * S.F * (0.35f + 0.65f * S.N);
+        ModApi_LightShadeEllipse(px + vx * l * 0.5f, py + vy * l * 0.5f, l * 0.5f + wide, wide,
+                                 atan2f(vy, vx), 0.7f, 1.0f - k, 1.0f - k, 1.0f - k * 0.85f);
+    }
+}
+
+/* A goal's shadow: its two posts' and, between their tips, the crossbar's -- for each light, the
+ * bar `GOAL_H` up lands where a man's head's shadow would (at the end of his). World x0 (the left
+ * post) and the goal line's y. */
+#define GOAL_W 72.0f
+#define GOAL_H 20.0f
+static void goal_shadow(float x0, float lineY, int32_t top)
+{
+    (void)top;
+    const float len = GOAL_H * 0.5f;    /* (cast(): a man 15 high is 7.5) */
+    float px[2], py[2];
+    for (int32_t i = 0; i < 2; i++) {
+        ModApi_LightFromWorld(x0 + 1.0f + (float)i * (GOAL_W - 2.0f), lineY, &px[i], &py[i]);
+        cast(px[i], py[i], len, 0.8f);
+    }
+    /* the bar: a light's shadow of a point h up is at the end of the shadow of a pole h high */
+    for (int32_t L = 0; L < 5; L++) {
+        float vx, vy, l, k;
+        if (L == 0) {
+            if (S.sun <= 0.01f)
+                continue;
+            vx = S.dirX;
+            vy = S.dirY;
+            l = len * S.len;
+            k = s_shadow * 1.25f * S.sun;
+        } else {
+            if (S.F < 0.01f)
+                continue;
+            float tx, ty;
+            ModApi_LightFromWorld(kTower[L - 1][0], kTower[L - 1][1], &tx, &ty);
+            const float mx = (px[0] + px[1]) * 0.5f, my = (py[0] + py[1]) * 0.5f;
+            vx = mx - tx;
+            vy = my - ty;
+            const float d = sqrtf(vx * vx + vy * vy);
+            if (d < 1.0f)
+                continue;
+            vx /= d;
+            vy /= d;
+            l = len * fminf(fmaxf(0.45f + d / 420.0f, 0.45f), 2.2f);
+            k = s_shadow * (1.15f - 0.45f * fminf(d / 750.0f, 1.0f)) * S.F * (0.35f + 0.65f * S.N);
+        }
+        const float ax = px[0] + vx * l, ay = py[0] + vy * l, bx = px[1] + vx * l, by = py[1] + vy * l;
+        const float n = fmaxf(fabsf(bx - ax), fabsf(by - ay));
+        const float ang = atan2f(by - ay, bx - ax);
+        ModApi_LightShadeEllipse((ax + bx) * 0.5f, (ay + by) * 0.5f, n * 0.5f + 0.8f, 0.9f, ang, 0.5f,
+                                 1.0f - k * 0.8f, 1.0f - k * 0.76f, 1.0f - k * 0.64f);
+    }
+}
+
+extern Sprite _refereeSprite;
+static int32_t fl_sprite(const Sprite *spr, const SpriteGraphics *gfx, int16_t *x, int16_t *y)
+{
+    put_back();                         /* (the frame before is drawn by now) */
+    if (!ModApi_InMatch() || !gfx || !gfx->sprData)
+        return 0;
+    SpriteGraphics *g = (SpriteGraphics *)gfx;
+    if (s_nRects < (int32_t)(sizeof s_rects / sizeof s_rects[0]) && spr->imageIndex != SPR_GOAL_TOP &&
+        spr->imageIndex != SPR_GOAL_BOTTOM) {
+        s_rects[s_nRects].x = (int16_t)(*x + _menu_draw_x_offset);
+        s_rects[s_nRects].y = *y;
+        s_rects[s_nRects].w = g->pixWidth;
+        s_rects[s_nRects].h = g->nlines;
+        s_nRects++;
+    }
+    const float fx = (float)(*x + _menu_draw_x_offset), fy = (float)*y;
+    if (spr->imageIndex == SPR_BALL_SHADOW) {
+        cast(fx + g->centerX + 0.5f, fy + g->centerY + 0.5f, 3.0f, 1.6f);
+        if (s_test)
+            s_testR.shadows++;
+        return 1;                       /* (its four instead of it) */
+    }
+    if (spr->imageIndex >= SPR_CORNER_FLAG0 && spr->imageIndex < SPR_CORNER_FLAG0 + 8) {
+        cast(fx + g->centerX + 0.5f, fy + g->centerY + 0.5f, 6.0f, 0.7f);    /* (the pole: its flag's frame) */
+        return 0;
+    }
+    if (spr->imageIndex == SPR_GOAL_TOP || spr->imageIndex == SPR_GOAL_BOTTOM) {
+        goal_shadow((float)spr->x.s.i, (float)spr->y.s.i, spr->imageIndex == SPR_GOAL_TOP);
+        /* the goal's own shadow in its picture (black at night: the steps beside it, the stripes
+         * in the net) out for the game's draw, as the tiles' are (untile_goal_shadows) */
+        const int32_t pitch = g->wquads * 16;
+        s_taken.g = g;
+        for (int32_t r = 0; r < g->nlines; r++)
+            for (int32_t c = 0; c < g->pixWidth; c++) {
+                const int32_t at = r * pitch + c;
+                if (g->sprData[at] == SHADOW_COLOUR && s_taken.n < (int32_t)(sizeof s_taken.at / sizeof s_taken.at[0])) {
+                    s_taken.at[s_taken.n++] = (uint16_t)at;
+                    g->sprData[at] = 0;
+                }
+            }
+        /* and its net's shadow: black rows with nothing above and below them in the picture */
+        s_takenBlack.g = g;
+        s_takenBlack.n = 0;
+        for (int32_t r = 1; r + 1 < g->nlines; r++)
+            for (int32_t c = 0; c < g->pixWidth; c++) {
+                const int32_t at = r * pitch + c;
+                const uint8_t up = g->sprData[at - pitch], dn = g->sprData[at + pitch];
+                if (g->sprData[at] == NET_SHADOW && (!up || is_turf(up)) && (!dn || is_turf(dn)) &&
+                    s_takenBlack.n < (int32_t)(sizeof s_takenBlack.at / sizeof s_takenBlack.at[0]))
+                    s_takenBlack.at[s_takenBlack.n++] = (uint16_t)at;
+            }
+        /* (the row above's colour: its grass, or nothing -- the tiles' grass under it) */
+        for (int32_t i = s_takenBlack.n - 1; i >= 0; i--) {
+            const int32_t at = s_takenBlack.at[i];
+            const uint8_t up = g->sprData[at - pitch];
+            g->sprData[at] = up == NET_SHADOW ? 0 : up;
+        }
+        return 0;
+    }
+    if (spr->teamNumber != 1 && spr->teamNumber != 2 && spr != &_refereeSprite)
+        return 0;
+    /* his own shadow out of the frame for the game's draw */
+    const int32_t pitch = g->wquads * 16;
+    s_taken.g = g;
+    for (int32_t r = 0; r < g->nlines; r++)
+        for (int32_t c = 0; c < g->pixWidth; c++) {
+            const int32_t at = r * pitch + c;
+            if (g->sprData[at] == SHADOW_COLOUR && s_taken.n < (int32_t)(sizeof s_taken.at / sizeof s_taken.at[0])) {
+                s_taken.at[s_taken.n++] = (uint16_t)at;
+                g->sprData[at] = 0;
+            }
+        }
+    cast(fx + g->centerX + 0.5f, fy + g->centerY + 0.5f, 7.5f, 2.4f);
+    if (s_test) {
+        s_testR.shadows++;
+        for (int32_t i = 0; i < pitch * g->nlines; i++)
+            s_testR.leftover += g->sprData[i] == SHADOW_COLOUR;
+    }
+    return 0;
+}
+
+/* The game's own goal shadow (and the dark dither of its net) is in the pitch's tiles, in the
+ * shadow colour: under the mod's own goal shadow it was a second one, the old one (tester, round
+ * 2). On the frame as drawn (spritesEnd: the tiles are blitted in after spritesBegin, a buffer at a
+ * time), around each goal every shadow-coloured pixel outside the sprites takes its neighbour's colour,
+ * and the net's black shadow rows the grass's: the old shadow gone, the net lighter. */
+
+
+static int32_t in_sprite(int32_t x, int32_t y)
+{
+    for (int32_t i = 0; i < s_nRects; i++)
+        if (x >= s_rects[i].x && y >= s_rects[i].y && x < s_rects[i].x + s_rects[i].w && y < s_rects[i].y + s_rects[i].h)
+            return 1;
+    return 0;
+}
+
+static void untile_goal_shadows(void)
+{
+    uint8_t *fb = (uint8_t *)_frontbufferBasePtr;
+    static const float box[2][4] = { { 286.0f, 80.0f, 452.0f, 140.0f }, { 286.0f, 758.0f, 452.0f, 828.0f } };
+    for (int32_t g = 0; g < 2; g++) {
+        float ax, ay, bx, by;
+        ModApi_LightFromWorld(box[g][0], box[g][1], &ax, &ay);
+        ModApi_LightFromWorld(box[g][2], box[g][3], &bx, &by);
+        const int32_t x0 = ax < 0 ? 0 : (int32_t)ax, y0 = ay < 0 ? 0 : (int32_t)ay;
+        const int32_t x1 = bx > _screen_width ? _screen_width : (int32_t)bx, y1 = by > _screen_height ? _screen_height : (int32_t)by;
+        for (int32_t y = y0; y < y1; y++) {
+            uint8_t *row = fb + (size_t)y * FRONTBUFFER_ROW_STRIDE_BYTES;
+            for (int32_t x = x0; x < x1; x++) {
+                if ((row[x] == NET_SHADOW || row[x] == SHADOW_COLOUR) && in_sprite(x, y))
+                    continue;           /* (a man, the ball: theirs) */
+                if (row[x] == NET_SHADOW && y > 0 && y + 1 < _screen_height) {
+                    /* the net's shadow: black rows between rows of grass (the posts' and the bar's
+                     * black edges have black or the net beside them, and stay) */
+                    const uint8_t up = row[x - FRONTBUFFER_ROW_STRIDE_BYTES], dn = row[x + FRONTBUFFER_ROW_STRIDE_BYTES];
+                    if (is_turf(up))
+                        row[x] = up;
+                    else if (is_turf(dn))
+                        row[x] = dn;
+                    continue;
+                }
+                if (row[x] != SHADOW_COLOUR || y == 0 || y + 1 >= _screen_height)
+                    continue;
+                /* the grass beside it, never anything else (a left neighbour taken blindly carried a
+                 * post's black along the whole row) */
+                const uint8_t up = row[x - FRONTBUFFER_ROW_STRIDE_BYTES], dn = row[x + FRONTBUFFER_ROW_STRIDE_BYTES];
+                const uint8_t rt = x + 1 < _screen_width ? row[x + 1] : SHADOW_COLOUR, lf = x > 0 ? row[x - 1] : SHADOW_COLOUR;
+                if (is_turf(up))
+                    row[x] = up;
+                else if (is_turf(dn))
+                    row[x] = dn;
+                else if (is_turf(rt))
+                    row[x] = rt;
+                else if (is_turf(lf))
+                    row[x] = lf;
+            }
+        }
+    }
+}
+
+/* A figure another mod draws itself, out of the sprites' draw (the Referee mod's officials): its
+ * shadow taken out of its picture and the lights' cast instead, as for the players -- Begin before
+ * the mod draws it, End after (tester, round 2: the referee kept the old shadow). Wx, wy: his feet. */
+static struct { SpriteGraphics *g; uint16_t at[160]; int32_t n; } s_fig;
+
+void Floodlights_FigureEnd(void)
+{
+    if (s_fig.g) {
+        for (int32_t i = 0; i < s_fig.n; i++)
+            s_fig.g->sprData[s_fig.at[i]] = SHADOW_COLOUR;
+        s_fig.g = NULL;
+    }
+}
+
+int32_t Floodlights_FigureBegin(SpriteGraphics *g, float wx, float wy)
+{
+    Floodlights_FigureEnd();
+    if (!Mods_IsOn(SLUG) || !ModApi_InMatch() || !g || !g->sprData)
+        return 0;
+    const int32_t pitch = g->wquads * 16;
+    s_fig.g = g;
+    s_fig.n = 0;
+    for (int32_t r = 0; r < g->nlines; r++)
+        for (int32_t c = 0; c < g->pixWidth; c++) {
+            const int32_t at = r * pitch + c;
+            if (g->sprData[at] == SHADOW_COLOUR && s_fig.n < (int32_t)(sizeof s_fig.at / sizeof s_fig.at[0])) {
+                s_fig.at[s_fig.n++] = (uint16_t)at;
+                g->sprData[at] = 0;
+            }
+        }
+    float px, py;
+    ModApi_LightFromWorld(wx, wy, &px, &py);
+    cast(px + 0.5f, py + 0.5f, 7.5f, 2.4f);
+    return 1;
+}
+
+static void fl_begin(void)
+{
+    put_back();
+    s_nRects = 0;
+}
+
+static inline float smooth01(float a, float b, float v)
+{
+    float t = (v - a) / (b - a);
+    t = t < 0.0f ? 0.0f : t > 1.0f ? 1.0f : t;
+    return t * t * (3.0f - 2.0f * t);
+}
+
+/* Night, over the whole picture: by where each pixel is on the ground. */
+static void night(void)
+{
+    int32_t w, h;
+    if (!ModApi_LightSize(&w, &h))
+        return;
+    float ox, oy;                       /* the picture's 0,0 on the pitch */
+    ModApi_LightFromWorld(0.0f, 0.0f, &ox, &oy);
+    ox = -ox;
+    oy = -oy;
+    const uint8_t *fb = (const uint8_t *)_frontbufferBasePtr;
+    uint8_t lum[256];                   /* the palette's darkest channel: white keeps its light */
+    for (int32_t i = 0; i < 256; i++) {
+        uint8_t r, g, b;
+        ModApi_PaletteColour((uint8_t)i, &r, &g, &b);
+        lum[i] = r < g ? (r < b ? r : b) : (g < b ? g : b);
+    }
+    /* the pitch's light under the towers on: where a point is, nothing else -- worked out once on
+     * a 4-pixel world grid (the costly part: four towers a pixel), each pixel smoothed between */
+    enum { G = 4, WX0 = -96, WY0 = -96, WCW = 216, WCH = 264 };
+    static float onW[WCW * WCH];
+    static int32_t made;
+    if (!made) {
+        for (int32_t gy = 0; gy < WCH; gy++)
+            for (int32_t gx = 0; gx < WCW; gx++) {
+                const float wx = (float)(WX0 + gx * G), wy = (float)(WY0 + gy * G);
+                const float inside = fminf(fminf(wx - LIT_X0, LIT_X1 - wx), fminf(wy - LIT_Y0, LIT_Y1 - wy));
+                const float lit = smooth01(-10.0f, 6.0f, inside);
+                float pool = 0.0f;
+                for (int32_t t = 0; t < 4; t++) {
+                    const float dx = wx - kTower[t][0], dy = wy - kTower[t][1];
+                    const float q = 1.0f / (1.0f + (dx * dx + dy * dy) / (230.0f * 230.0f));
+                    pool = q > pool ? q : pool;
+                }
+                onW[gy * WCW + gx] = 0.34f + (0.62f + 0.22f * pool - 0.34f) * lit;
+            }
+        made = 1;
+    }
+    float whiteOf[256];
+    for (int32_t i = 0; i < 256; i++)
+        whiteOf[i] = smooth01(184.0f, 235.0f, (float)lum[i]);
+    const float N = S.N, F = S.F, floorL = 0.30f + 0.62f * F;
+    for (int32_t y = 0; y < h && y < _screen_height; y++) {
+        const float wy = oy + (float)y;
+        const float gyf = (wy - (float)WY0) / (float)G;
+        const int32_t gy = (int32_t)floorf(gyf);
+        const float fy = gyf - (float)gy;
+        const uint8_t *row = fb + (size_t)y * FRONTBUFFER_ROW_STRIDE_BYTES;
+        static float out[3 * 1024];
+        const int32_t n = w < _screen_width ? w : _screen_width;
+        for (int32_t x = 0; x < n && x < 1024; x++) {
+            const float gxf = (ox + (float)x - (float)WX0) / (float)G;
+            const int32_t gx = (int32_t)floorf(gxf);
+            float on = 0.34f;
+            if (gx >= 0 && gy >= 0 && gx < WCW - 1 && gy < WCH - 1) {
+                const float fx = gxf - (float)gx;
+                const float *c0 = &onW[gy * WCW + gx], *c1 = c0 + WCW;
+                on = (c0[0] * (1.0f - fx) + c0[1] * fx) * (1.0f - fy) + (c1[0] * (1.0f - fx) + c1[1] * fx) * fy;
+            }
+            /* night: the lit pitch (brighter near the towers, by how much they are on) and the
+             * dark beyond; the towers off, the pitch as dark as beyond it but for a little sky */
+            float light = 0.30f + (on - 0.30f) * F;
+            const float white = whiteOf[row[x]];
+            light += (fmaxf(light, floorL) - light) * white;
+            out[3 * x] = S.amb[0] + (light * 0.88f - S.amb[0]) * N;
+            out[3 * x + 1] = S.amb[1] + (light * 0.94f - S.amb[1]) * N;
+            out[3 * x + 2] = S.amb[2] + (fminf(light * 1.04f, 1.0f) - S.amb[2]) * N;
+        }
+        ModApi_LightShadeRow(0, y, n < 1024 ? n : 1024, out);
+    }
+    /* each tower's lamps, where it stands */
+    for (int32_t t = 0; t < 4 && s_lamps; t++) {
+        float tx, ty;
+        ModApi_LightFromWorld(kTower[t][0], kTower[t][1], &tx, &ty);
+        if (tx < -60.0f || ty < -60.0f || tx > (float)w + 60.0f || ty > (float)h + 60.0f)
+            continue;
+        const float g = S.F * (0.4f + 0.6f * S.N);
+        ModApi_LightGlowEllipse(tx, ty, 46.0f, 46.0f, 0.0f, 1.0f, 0.16f * g, 0.16f * g, 0.13f * g);
+        ModApi_LightGlowEllipse(tx, ty, 7.0f, 5.0f, 0.0f, 0.6f, 0.85f * S.F, 0.85f * S.F, 0.75f * S.F);
+    }
+    if (s_test)
+        s_testR.lit++;
+}
+
+/* The time of day now, 0 (the afternoon's start) .. 1 (night), for a match's minute and frame. */
+static float day_time(void)
+{
+    switch (s_time) {
+    case TIME_DAY:    return 0.10f;
+    case TIME_SUNSET: return 0.47f;
+    case TIME_NIGHT:  return 1.0f;
+    default: {
+        /* the clock: 0..90 (and extra time, night), the frames between its minutes smoothing it */
+        static int32_t lastMinute = -1;
+        static uint32_t minuteFrame;
+        const int32_t m = ModApi_MatchMinute();
+        const uint32_t f = ModApi_MatchFrames();
+        if (m != lastMinute) {
+            lastMinute = m;
+            minuteFrame = f;
+        }
+        const float within = fminf((float)(f - minuteFrame) / 120.0f, 1.0f);   /* (~a game minute at 5 min) */
+        return fminf(((float)m + within) / 90.0f, 1.0f);
+    }
+    }
+}
+
+static float lerpf(float a, float b, float t) { return a + (b - a) * t; }
+
+/* The sun, sky and lamps at time t (day_time):
+ *   0.00-0.35 afternoon: the sun from the left and high, swinging round and down; white light
+ *   0.35-0.52 golden hour: long shadows, warm light; the towers switch on at ~0.44, one by one
+ *   0.52-0.64 dusk: the sun gone, the sky blue and darker
+ *   0.64-     night under the towers */
+static void sky(void)
+{
+    const float t = day_time();
+    float az = lerpf(-2.4f, -0.2f, fminf(t / 0.55f, 1.0f));      /* the sun's bearing: shadows the other way */
+    float elev = lerpf(50.0f, 4.0f, fminf(t / 0.55f, 1.0f));     /* degrees above the horizon */
+    float sun = 1.0f - smooth01(0.48f, 0.58f, t);
+    float N = smooth01(0.50f, 0.66f, t);
+    float warm = smooth01(0.30f, 0.46f, t) * (1.0f - smooth01(0.52f, 0.60f, t));
+    float blue = smooth01(0.50f, 0.62f, t);
+    float amb[3];
+    amb[0] = lerpf(1.0f, 1.0f, warm) * lerpf(1.0f, 0.62f, blue);
+    amb[1] = lerpf(1.0f, 0.86f, warm) * lerpf(1.0f, 0.66f, blue);
+    amb[2] = lerpf(1.0f, 0.66f, warm) * lerpf(1.0f, 0.84f, blue);
+    /* the lamps: each tower on at its own moment, a flicker as it warms */
+    float F = 0.0f;
+    if (s_time == TIME_NIGHT || s_time == TIME_SUNSET)
+        F = 1.0f;
+    else if (s_time == TIME_CYCLE) {
+        for (int32_t k = 0; k < 4; k++) {
+            const float on = smooth01(0.44f + 0.012f * (float)k, 0.47f + 0.012f * (float)k, t);
+            const float flick = on > 0.05f && on < 0.95f && ((ModApi_MatchFrames() >> 2) + (uint32_t)k * 3) % 5 == 0 ? 0.4f : 1.0f;
+            F += on * flick * 0.25f;
+        }
+    }
+    if (s_time == TIME_NIGHT) {
+        sun = 0.0f;
+        N = 1.0f;
+        amb[0] = amb[1] = amb[2] = 1.0f;
+    }
+    const float tanE = tanf(elev * 3.14159265f / 180.0f);
+    const float len = fminf(1.0f / fmaxf(tanE, 0.05f) * 0.55f, 3.2f);   /* 1 = the game's own shadow at 60 degrees */
+    const float target[9] = { -cosf(az), -sinf(az), len, sun, amb[0], amb[1], amb[2], N, F };
+    float *now[9] = { &S.dirX, &S.dirY, &S.len, &S.sun, &S.amb[0], &S.amb[1], &S.amb[2], &S.N, &S.F };
+    for (int32_t i = 0; i < 9; i++)     /* eased: no jump at a minute's turn (the lamps' flicker kept) */
+        *now[i] = s_eased && i != 8 ? lerpf(*now[i], target[i], 0.08f) : target[i];
+    s_eased = 1;
+}
+
+/* The stands' shadow: in the sun, a point of the pitch is in shade when, looking from it toward the
+ * sun, some part of the ground (a stand, a tower) stands higher than the sun's rays there -- a height
+ * field marched along the ray. Each `stadium` its own shape: the game's box (fronts at the surround,
+ * ~34 high), San Siro (higher, its four round corner towers), the Maracana (an oval: a curved shadow),
+ * La Bombonera (three steep stands and its flat, tall fourth side), old Wembley (rounded ends, the twin
+ * towers behind one goal), the Azteca (a steep bowl). Worked out on a 4-pixel grid, smoothed between. */
+static int32_t sq_inside(float x, float y, float a, float b, float p)   /* (a superellipse about the centre) */
+{
+    const float u = fabsf(x - 336.0f) / a, v = fabsf(y - 449.0f) / b;
+    return p == 2.0f ? u * u + v * v < 1.0f : powf(u, p) + powf(v, p) < 1.0f;
+}
+
+static float tower(float x, float y, float cx, float cy, float r, float h)
+{
+    const float dx = x - cx, dy = y - cy;
+    return dx * dx + dy * dy < r * r ? h : 0.0f;
+}
+
+/* The ground's height at world x, y (0 on the pitch and its surround). */
+static float ground_h(float x, float y)
+{
+    const int32_t box = x < 56.0f || x > 616.0f || y < 103.0f || y > 795.0f;
+    switch (s_stadium) {
+    case ST_SANSIRO: {
+        float h = box ? 44.0f : 0.0f;
+        static const float c[4][2] = { { 38, 86 }, { 634, 86 }, { 38, 812 }, { 634, 812 } };
+        for (int32_t i = 0; i < 4; i++)
+            h = fmaxf(h, tower(x, y, c[i][0], c[i][1], 26.0f, 78.0f));
+        return h;
+    }
+    case ST_MARACANA:
+        return sq_inside(x, y, 365.0f, 460.0f, 2.0f) ? 0.0f : 36.0f;
+    case ST_BOMBONERA:
+        if (x > 616.0f)
+            return 74.0f;               /* (the flat side: boxes, sheer and tall) */
+        return box ? 50.0f : 0.0f;
+    case ST_WEMBLEY: {
+        float h = sq_inside(x, y, 290.0f, 362.0f, 3.2f) ? 0.0f : 30.0f;
+        h = fmaxf(h, tower(x, y, 290.0f, 62.0f, 13.0f, 96.0f));
+        h = fmaxf(h, tower(x, y, 382.0f, 62.0f, 13.0f, 96.0f));
+        return h;
+    }
+    case ST_AZTECA:
+        return sq_inside(x, y, 300.0f, 390.0f, 4.0f) ? 0.0f : 56.0f;
+    default:
+        return box ? 34.0f : 0.0f;
+    }
+}
+
+static void stands(void)
+{
+    if (S.sun < 0.02f || !s_stands)
+        return;
+    int32_t w, h;
+    if (!ModApi_LightSize(&w, &h))
+        return;
+    float ox, oy;                       /* (world 0, 0 on the picture) */
+    ModApi_LightFromWorld(0.0f, 0.0f, &ox, &oy);
+    enum { G = 4, MAXC = 200 };
+    const int32_t gw = w / G + 2, gh = h / G + 2;
+    if (gw > MAXC || gh > MAXC)
+        return;
+    static float cell[MAXC * MAXC];
+    /* the shade of each 4-pixel cell of the WORLD, worked out once and kept while the sun stays where
+     * it is (the march is the costly part: near a goal the stands fill the screen) -- -1 not yet */
+    enum { WX0 = -96, WY0 = -96, WCW = 216, WCH = 264 };
+    static float world[WCW * WCH];
+    static float keyX = 9, keyY = 9, keyL = -1, keyStadium = -1;
+    if (fabsf(keyX - S.dirX) > 0.004f || fabsf(keyY - S.dirY) > 0.004f || fabsf(keyL - S.len) > 0.004f ||
+        keyStadium != (float)s_stadium) {
+        keyX = S.dirX; keyY = S.dirY; keyL = S.len; keyStadium = (float)s_stadium;
+        for (int32_t i = 0; i < WCW * WCH; i++)
+            world[i] = -1.0f;
+    }
+    const float k = s_shadow * 1.15f * S.sun, soft = 6.0f, step = 3.0f;
+    const float reach = 100.0f * S.len;  /* (the tallest tower's shadow) */
+    int32_t any = 0;
+    const int32_t sx = (int32_t)floorf(ox), sy = (int32_t)floorf(oy);
+    for (int32_t cy = 0; cy < gh; cy++)
+        for (int32_t cx = 0; cx < gw; cx++) {
+            /* the cell's world corner, snapped to the world grid (so a cell is the same one each frame) */
+            const int32_t wxi = cx * G - sx, wyi = cy * G - sy;
+            const int32_t gx = (wxi - WX0) >> 2, gy = (wyi - WY0) >> 2;
+            float in = 0.0f;
+            float *memo = gx >= 0 && gy >= 0 && gx < WCW && gy < WCH ? &world[gy * WCW + gx] : NULL;
+            if (memo && *memo >= 0.0f)
+                in = *memo;
+            else {
+                const float wx = (float)(WX0 + gx * G), wy = (float)(WY0 + gy * G);
+                if (ground_h(wx, wy) <= 0.0f)  /* (on a stand: the game's own picture) */
+                    for (float d = step; d <= reach; d += step) {
+                        const float hh = ground_h(wx - S.dirX * d, wy - S.dirY * d);
+                        if (hh > 0.0f) {
+                            in = fmaxf(in, fminf((hh * S.len - d) / soft + 0.5f, 1.0f));
+                            if (in >= 1.0f)
+                                break;
+                        }
+                    }
+                if (memo)
+                    *memo = in;
+            }
+            cell[cy * MAXC + cx] = in;
+            any |= in > 0.0f;
+        }
+    if (!any)
+        return;
+    /* (cell cx's world corner is at picture cx*G + the camera's phase within a cell) */
+    const int32_t px0 = (((-sx - WX0) % G) + G) % G, py0 = (((-sy - WY0) % G) + G) % G;
+    for (int32_t y = 0; y < h; y++) {
+        const int32_t yy = y + py0, cy = yy / G;
+        const float fy = (float)(yy % G) / (float)G;
+        for (int32_t x = 0; x < w; x++) {
+            const int32_t xx = x + px0, cx = xx / G;
+            const float fx = (float)(xx % G) / (float)G;
+            const float *c0 = &cell[cy * MAXC + cx], *c1 = c0 + MAXC;
+            const float in = (c0[0] * (1.0f - fx) + c0[1] * fx) * (1.0f - fy) + (c1[0] * (1.0f - fx) + c1[1] * fx) * fy;
+            if (in <= 0.001f)
+                continue;
+            const float m = k * in;
+            ModApi_LightShadePixel(x, y, 1.0f - m, 1.0f - m * 0.95f, 1.0f - m * 0.8f);
+        }
+    }
+}
+
+static void fl_end(void)
+{
+    put_back();
+    if (!ModApi_InMatch() && !ModApi_InReplay())
+        return;                         /* (a replay: its night and sky too; the game's own shadows) */
+    if (_frontbufferBasePtr && ModApi_InMatch())
+        untile_goal_shadows();          /* (on the frame as drawn: the tiles come in after spritesBegin) */
+    sky();
+    stands();
+    if (S.N > 0.001f || S.amb[0] < 0.999f || S.amb[1] < 0.999f || S.amb[2] < 0.999f || S.F > 0.001f)
+        night();
+}
+
+static void read_settings(void)
+{
+    const char *k = ModApi_Setting(SLUG, "shadows", "normal");
+    s_shadow = strcmp(k, "light") == 0 ? 0.20f : strcmp(k, "dark") == 0 ? 0.42f : 0.30f;
+    const char *t = ModApi_Setting(SLUG, "time", "night");
+    s_time = strcmp(t, "day") == 0 ? TIME_DAY : strcmp(t, "sunset") == 0 ? TIME_SUNSET :
+             strcmp(t, "cycle") == 0 ? TIME_CYCLE : TIME_NIGHT;
+    /* (the 0.1 setting: night off was day) */
+    if (strcmp(ModApi_Setting(SLUG, "night", "on"), "off") == 0 && s_time == TIME_NIGHT)
+        s_time = TIME_DAY;
+    s_stands = strcmp(ModApi_Setting(SLUG, "stands", "on"), "off") != 0;
+    s_lamps = strcmp(ModApi_Setting(SLUG, "lamps", "off"), "on") == 0;
+    const char *st = getenv("SWOS_FLOODLIGHTS_STADIUM");
+    if (!st)
+        st = ModApi_Setting(SLUG, "stadium", "random");
+    s_stadiumSet = ST_CLASSIC;
+    for (int32_t i = 0; i <= ST_COUNT; i++)
+        if (strcmp(st, kStadium[i]) == 0)
+            s_stadiumSet = i;
+    s_stadium = s_stadiumSet == ST_RANDOM ? ST_CLASSIC : s_stadiumSet;
+    s_eased = 0;
+}
+
+static void fl_start(void)
+{
+    read_settings();
+    if (s_stadiumSet == ST_RANDOM) {    /* (a match's own: the picture only, so the clock will do) */
+        static uint32_t r;
+        r = r * 1664525u + 1013904223u + (uint32_t)SDL_GetTicks();
+        s_stadium = (int32_t)((r >> 16) % ST_COUNT);
+    }
+    s_taken.g = NULL;
+    s_taken.n = 0;
+}
+
+static void fl_frame(void)
+{
+    if (!s_test)
+        return;
+    static int32_t until;
+    if (!until) {
+        const char *v = getenv("SWOS_FLOODLIGHTS_TEST_FRAMES");
+        until = v && atoi(v) > 0 ? atoi(v) : 3000;
+    }
+    if (++s_testR.frames == until) {
+        const int32_t ok = s_testR.shadows > until / 3 && s_testR.leftover == 0 && (s_time == TIME_DAY || s_testR.lit > until / 3);
+        fprintf(stdout, "FLOODLIGHTS TEST %s: %d shadows cast four ways, %d shadow pixels left in a drawn frame, "
+                "%d frames lit at night\n", ok ? "PASS" : "FAIL", (int)s_testR.shadows, (int)s_testR.leftover,
+                (int)s_testR.lit);
+        exit(ok ? 0 : 1);
+    }
+}
+
+static void fl_ended(const ModMatchResult *r)
+{
+    (void)r;
+    put_back();
+}
+
+static void fl_init(void)
+{
+    s_test = getenv("SWOS_FLOODLIGHTS_TEST") != NULL;
+    read_settings();                    /* (a replay from VIEW has no kick-off) */
+}
+
+const ModDef ModDef_floodlights = {
+    .slug = SLUG,
+    .init = fl_init,
+    .matchStart = fl_start,
+    .matchFrame = fl_frame,
+    .matchEnded = fl_ended,
+    .spritesBegin = fl_begin,
+    .spriteDraw = fl_sprite,
+    .spritesEnd = fl_end,
+};
+#endif
