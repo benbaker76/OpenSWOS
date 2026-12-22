@@ -1,0 +1,78 @@
+{
+ "uuid": "f39e0895-a1f8-5c2e-a86c-0d077dfbf0f9",
+ "id": "matchday",
+ "name": "Matchday",
+ "version": "0.4",
+ "author": "OpenSWOS",
+ "about": "The ground's atmosphere: paper streamers that lie by the pitch until the wind takes them; flares up in the terraces -- red, green, blue, yellow, thick coloured smoke, now and then one thrown burning onto the pitch -- at kick-off, now and then and after goals; photographers' flashes; the net billowing like cloth after a goal; confetti at the final whistle; breath on a frozen pitch. The picture only. At a throw-in a ball boy runs up the touchline with a ball.",
+ "targets": [
+  "sdl"
+ ],
+ "changes": "cosmetic",
+ "default": true,
+ "settings": [
+  {
+   "key": "paper",
+   "label": "Paper streamers",
+   "choices": [
+    "on",
+    "off"
+   ],
+   "default": "on"
+  },
+  {
+   "key": "flares",
+   "label": "Flares",
+   "choices": [
+    "on",
+    "off"
+   ],
+   "default": "on"
+  },
+  {
+   "key": "flashes",
+   "label": "Camera flashes",
+   "choices": [
+    "on",
+    "off"
+   ],
+   "default": "on"
+  },
+  {
+   "key": "confetti",
+   "label": "Confetti",
+   "choices": [
+    "on",
+    "off"
+   ],
+   "default": "on"
+  },
+  {
+   "key": "breath",
+   "label": "Breath (frozen)",
+   "choices": [
+    "on",
+    "off"
+   ],
+   "default": "on"
+  },
+  {
+   "key": "net",
+   "label": "Net shakes",
+   "choices": [
+    "on",
+    "off"
+   ],
+   "default": "on"
+  },
+  {
+   "key": "ballboy",
+   "label": "Ball boy",
+   "choices": [
+    "on",
+    "off"
+   ],
+   "default": "on"
+  }
+ ]
+}
