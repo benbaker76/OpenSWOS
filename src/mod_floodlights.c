@@ -123,12 +123,14 @@ static int32_t s_pixel = 1;
 #define PXW 1024
 #define PXH 400
 static uint8_t s_tone[PXH][PXW], s_cross[PXH][PXW];     /* the darkest there, 1/255; more than one */
+static uint8_t s_bySun[PXH][PXW];       /* ... and it is the sun's */
+#define IN_SHADE 0.25f                  /* what is left of the sun's shadow of a man inside a stand's */
 static struct { int32_t x0, y0, x1, y1; } s_toned = { PXW, PXH, -1, -1 };
 static int32_t s_late;                  /* spritesEnd has been: a figure drawn after it has its own turn */
 
 /* One flat shadow from ax, ay to bx, by, `r` its half width: a pole's (round ends) or a man's (an
  * oval). Its ends on whole pixels, so it holds still while he does. */
-static void tone_line(float ax, float ay, float bx, float by, float r, int32_t oval, float k)
+static void tone_line(float ax, float ay, float bx, float by, float r, int32_t oval, float k, int32_t sun)
 {
     bx = ax + roundf(bx - ax);
     by = ay + roundf(by - ay);
@@ -160,8 +162,10 @@ static void tone_line(float ax, float ay, float bx, float by, float r, int32_t o
                     continue;
             }
             s_cross[y][x] = s_tone[y][x] != 0;
-            if (tone > s_tone[y][x])
+            if (tone > s_tone[y][x]) {
                 s_tone[y][x] = tone;
+                s_bySun[y][x] = (uint8_t)sun;
+            }
         }
     if (x0 < s_toned.x0) s_toned.x0 = x0;
     if (y0 < s_toned.y0) s_toned.y0 = y0;
@@ -176,7 +180,8 @@ static void tones_out(void)
         for (int32_t x = s_toned.x0; x <= s_toned.x1; x++) {
             if (!s_tone[y][x])
                 continue;
-            const float k = fminf((float)s_tone[y][x] / 255.0f * (s_cross[y][x] ? 1.6f : 1.0f), 0.8f);
+            const float k = fminf((float)s_tone[y][x] / 255.0f * (s_cross[y][x] ? 1.6f : 1.0f), 0.8f) *
+                            (s_bySun[y][x] && ModApi_LightSunBlocked(x, y) ? IN_SHADE : 1.0f);
             ModApi_LightShadePixel(x, y, 1.0f - k, 1.0f - k, 1.0f - k * 0.85f);
             s_tone[y][x] = s_cross[y][x] = 0;
         }
@@ -186,14 +191,26 @@ static void tones_out(void)
     s_toned.x1 = s_toned.y1 = -1;
 }
 
+/* What is left of the sun's shadow of what stands at picture px, py, `style` smooth (pixel: tones_out,
+ * a pixel at a time). */
+float Floodlights_StandShade(float x, float y);
+static float in_shade(float px, float py)
+{
+    float ox, oy;
+    if (s_pixel)
+        return 1.0f;
+    ModApi_LightFromWorld(0.0f, 0.0f, &ox, &oy);
+    return 1.0f - (1.0f - IN_SHADE) * Floodlights_StandShade(px - ox, py - oy);
+}
+
 /* Four shadows from a point on the ground at picture px, py: `len` the shadow of a man (scaled by
  * each tower's distance), `wide` its half width. */
 static void cast(float px, float py, float len, float wide)
 {
     if (S.sun > 0.01f) {                /* the sun's: one, long when it is low */
-        const float l = len * S.len, k = s_shadow * 1.25f * S.sun;
+        const float l = len * S.len, k = s_shadow * 1.25f * S.sun * in_shade(px, py);
         if (s_pixel)
-            tone_line(px, py, px + S.dirX * l, py + S.dirY * l, fmaxf(wide * 0.8f, 0.8f), wide > 1.0f, k);
+            tone_line(px, py, px + S.dirX * l, py + S.dirY * l, fmaxf(wide * 0.8f, 0.8f), wide > 1.0f, k, 1);
         else
             ModApi_LightShadeEllipse(px + S.dirX * l * 0.5f, py + S.dirY * l * 0.5f, l * 0.5f + wide, wide,
                                  atan2f(S.dirY, S.dirX), 0.7f, 1.0f - k, 1.0f - k * 0.95f, 1.0f - k * 0.8f);
@@ -213,7 +230,7 @@ static void cast(float px, float py, float len, float wide)
         const float k = s_shadow * (1.15f - 0.45f * fminf(d / 750.0f, 1.0f)) * S.F * (0.35f + 0.65f * S.N);
         if (s_pixel) {
             const float in = wide > 1.0f ? 0.85f : 1.0f;   /* (four of them, hard: each a little less) */
-            tone_line(px, py, px + vx * l * in, py + vy * l * in, fmaxf(wide * 0.62f, 0.8f), wide > 1.0f, k * 0.8f);
+            tone_line(px, py, px + vx * l * in, py + vy * l * in, fmaxf(wide * 0.62f, 0.8f), wide > 1.0f, k * 0.8f, 0);
             continue;
         }
         ModApi_LightShadeEllipse(px + vx * l * 0.5f, py + vy * l * 0.5f, l * 0.5f + wide, wide,
@@ -244,7 +261,7 @@ static void goal_shadow(float x0, float lineY, int32_t top)
             vx = S.dirX;
             vy = S.dirY;
             l = len * S.len;
-            k = s_shadow * 1.25f * S.sun;
+            k = s_shadow * 1.25f * S.sun * in_shade((px[0] + px[1]) * 0.5f, py[0]);
         } else {
             if (S.F < 0.01f)
                 continue;
@@ -263,7 +280,7 @@ static void goal_shadow(float x0, float lineY, int32_t top)
         }
         const float ax = px[0] + vx * l, ay = py[0] + vy * l, bx = px[1] + vx * l, by = py[1] + vy * l;
         if (s_pixel) {
-            tone_line(ax, ay, bx, by, 0.8f, 0, k * 0.8f);
+            tone_line(ax, ay, bx, by, 0.8f, 0, k * 0.8f, L == 0);
             continue;
         }
         const float n = fmaxf(fabsf(bx - ax), fabsf(by - ay));
@@ -859,14 +876,16 @@ float Floodlights_StandShade(float x, float y)
 static void fl_end(void)
 {
     put_back();
-    tones_out();
     s_late = 1;
-    if (!ModApi_InMatch() && !ModApi_InReplay())
+    if (!ModApi_InMatch() && !ModApi_InReplay()) {
+        tones_out();
         return;                         /* (a replay: its night and sky too; the game's own shadows) */
+    }
     if (_frontbufferBasePtr && ModApi_InMatch())
         untile_goal_shadows();          /* (on the frame as drawn: the tiles come in after spritesBegin) */
     sky();
     stands();
+    tones_out();                        /* (after the stands: fainter in their shade) */
     if (S.N > 0.001f || S.amb[0] < 0.999f || S.amb[1] < 0.999f || S.amb[2] < 0.999f || S.F > 0.001f)
         night();
 }
