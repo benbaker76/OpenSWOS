@@ -821,7 +821,9 @@ static void stands(void)
         for (int32_t cy = 0; cy < gh; cy++)
             for (int32_t cx = 0; cx < gw; cx++)
                 grid[cy * gw + cx] = k * sun_shade(now, gx0 + cx, gy0 + cy);
+        ModApi_LightSun(LIGHT_SUN_BLOCKS);      /* (no cloud's shadow in it: Skies) */
         ModApi_LightShadeBands(SG, gx0 * SG - wx, gy0 * SG - wy, gw, gh, grid, k, tint, 1);
+        ModApi_LightSun(LIGHT_SUN_ANY);
         return;
     }
     int32_t any = 0;
@@ -844,6 +846,14 @@ static void stands(void)
 float Floodlights_Sun(void)
 {
     return Mods_IsOn(SLUG) && s_eased ? S.sun : 1.0f;
+}
+
+/* How much of the sun a stand keeps from world x, y now, 0 .. 1: no cloud's shadow falls there (Skies). */
+float Floodlights_StandShade(float x, float y)
+{
+    if (!Mods_IsOn(SLUG) || !s_stands || !s_eased || !s_sunMade || S.sun < 0.02f)
+        return 0.0f;
+    return sun_shade(&s_sunMap[s_sunNow], ((int32_t)floorf(x) - SWX0) >> 2, ((int32_t)floorf(y) - SWY0) >> 2);
 }
 
 static void fl_end(void)
