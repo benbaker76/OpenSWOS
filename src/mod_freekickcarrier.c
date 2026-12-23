@@ -497,8 +497,11 @@ static int32_t showing(void)
 }
 
 /* Where this man is drawn, when it is not where the game has him: for the mods that draw on the men. */
+extern int32_t Festejos_Where(const Sprite *s, float *x, float *y) __attribute__((weak));    /* (the Goal celebrations' men too) */
 int32_t FreeKick_Where(const Sprite *s, float *x, float *y)
 {
+    if (Festejos_Where && Festejos_Where(s, x, y))
+        return 1;
     if (!showing() || C.phase == NOBODY || !Mods_IsOn(SLUG) || s != man(C.team, C.slot))
         return 0;
     *x = C.x;

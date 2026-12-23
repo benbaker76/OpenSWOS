@@ -455,6 +455,13 @@ int16_t Render_CameraX(void);
 /* Same origin in 16.16 — the presenter's sub-pixel shift needs the fraction,
  * which under the scaled map is most of the per-frame motion. */
 int32_t Render_CameraX16(void);
+/* A mod's own way for the PICTURE (camera.c): the next frame is drawn from here, 16.16 of the pitch's
+ * pixels, kept inside the stadium. For that frame only, so asked for again every frame. The game's
+ * camera (_cameraX, _cameraY), what it decides and the replays' recording stay as they are.
+ * Render_GameCamera..: where the picture is without it. */
+void    Render_LookAt(int32_t x16, int32_t y16);
+int32_t Render_GameCameraX16(void);
+int32_t Render_GameCameraY16(void);
 /* Sub-pixel scroll residual (16.16 fractions) — see camera.c. SDL-only; the
  * m68k build scrolls in whole pixels on real hardware and defines neither. */
 void    Render_PublishScrollSubpixel(void);
