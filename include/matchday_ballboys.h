@@ -16,4 +16,7 @@ void BallBoys_Counts(int32_t *drawn, int32_t *given, int32_t *fetched);     /* (
  * the Floodlights mod casts no shadow for it then. */
 int32_t BallBoys_HideBall(void);
 
+/* Where a boy is (0 no such boy, or none this match), and whether he runs: the Touchline mod's. */
+int32_t BallBoys_At(int32_t i, float *x, float *y, int32_t *moving);
+
 #endif

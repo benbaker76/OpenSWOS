@@ -48,6 +48,8 @@ extern void ConvertColorTableToSkinColor(uint16_t color, uint16_t *destTable);
 extern int32_t Floodlights_FigureBegin(SpriteGraphics *g, float wx, float wy) __attribute__((weak));
 extern void Floodlights_FigureEnd(void) __attribute__((weak));
 extern int32_t Floodlights_BallShadow(float wx, float wy) __attribute__((weak));
+/* the boys' lane on the left while the substitutes warm up there (the Touchline mod); 0 their own */
+extern float Suplentes_BoysLane(void) __attribute__((weak));
 extern void BallColour_Also(int32_t x, int32_t y, int32_t w, int32_t h) __attribute__((weak));
 
 /* ---- the drawings: team 1's first set, raw (the colours still their parts': 1..3 eyes and boots,
@@ -94,7 +96,7 @@ typedef struct {
 /* Behind the assistants' lines (x 77 and 594, src/mod_referee.c) and in front of the boards; the
  * left side's clear of the dugouts (y 389 and 485), the goals' of the nets. */
 static const struct { float x, y; uint8_t side; } kPlace[] = {
-    { 62, 185, LEFT },  { 62, 315, LEFT },  { 62, 575, LEFT },  { 62, 710, LEFT },
+    { 62, 185, LEFT },  { 64, 315, LEFT },  { 64, 575, LEFT },  { 62, 710, LEFT },     /* (64: room to go by) */
     { 609, 185, RIGHT }, { 609, 315, RIGHT }, { 609, 575, RIGHT }, { 609, 710, RIGHT },
     { 215, 111, TOP }, { 465, 111, TOP }, { 215, 789, BOTTOM }, { 465, 789, BOTTOM },
 };
@@ -156,6 +158,17 @@ void BallBoys_Counts(int32_t *drawn, int32_t *given, int32_t *fetched)
 }
 
 static int32_t playing(void) { return s_on && s_raw.ok && ModApi_InMatch() && !ModApi_InReplay(); }
+
+/* (the Touchline mod: who must not be run into) */
+int32_t BallBoys_At(int32_t i, float *x, float *y, int32_t *moving)
+{
+    if (!playing() || i < 0 || i >= BOYS)
+        return 0;
+    *x = s_boy[i].x;
+    *y = s_boy[i].y;
+    *moving = s_boy[i].moving;
+    return 1;
+}
 
 int32_t BallBoys_HideBall(void)
 {
@@ -232,9 +245,10 @@ static int32_t run_to(Boy *b, float tx, float ty, float v)
 {
     float gx = tx, gy = ty;
     if (fabsf(along_line(b, tx, ty) - along_line(b, b->x, b->y)) > 7.0f) {
-        if (b->side <= RIGHT)
-            gx = b->hx;
-        else
+        if (b->side <= RIGHT) {
+            const float lane = b->side == LEFT && Suplentes_BoysLane ? Suplentes_BoysLane() : 0.0f;
+            gx = lane > 0.0f ? lane : b->hx;
+        } else
             gy = b->hy;
     }
     const float dx = gx - b->x, dy = gy - b->y, d = sqrtf(dx * dx + dy * dy);
@@ -690,8 +704,8 @@ static void draw_boy(Boy *b)
             if (p && x >= 0 && y >= 0 && x < _screen_width && y < _screen_height)
                 fb[(size_t)y * FRONTBUFFER_ROW_STRIDE_BYTES + x] = p;
         }
-    if (b->ball && sits)                /* (on the grass by him) */
-        draw_ball(SPR_BALL_STILL, b->x + (b->dir == TO_LEFT ? -9.0f : b->dir == TO_RIGHT ? 9.0f : 8.0f), b->y + 1.0f, 0.0f, 1);
+    if (b->ball && sits)                /* (on the grass by him; no further in than x 71: the assistant) */
+        draw_ball(SPR_BALL_STILL, b->x + (b->dir == TO_LEFT ? -9.0f : b->dir == TO_RIGHT ? (b->x > 63.0f && b->x < 65.0f ? 7.0f : 9.0f) : 8.0f), b->y + 1.0f, 0.0f, 1);
     if (Floodlights_FigureEnd)
         Floodlights_FigureEnd();
     if (b->ball && !sits && b->dir != UP) {
