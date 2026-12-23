@@ -2,7 +2,7 @@
  "uuid": "4ea3dfd8-670e-4f34-aff3-988473f25105",
  "id": "goalnet",
  "name": "Goal Nets",
- "version": "0.1",
+ "version": "0.2",
  "author": "gabmartini+Anthropic",
  "about": "The goals' nets drawn thread by thread, one pixel each, over the grass: small squares, diamonds, tight diamonds or a honeycomb -- or a different one each match. They are cloth: where the ball hits the net it gives, as hard as the ball came, and swings until it settles -- from outside too. The picture only: the match is the same, online too.",
  "targets": [

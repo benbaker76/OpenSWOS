@@ -43,6 +43,7 @@ extern volatile uintptr_t _frontbufferBasePtr;
 extern int _screen_width, _screen_height;
 extern uint8_t *_s_pitchFullPtrs[];
 extern float Floodlights_Sun(void) __attribute__((weak));
+extern float Floodlights_SunCast(float h, float *vx, float *vy) __attribute__((weak));
 
 /* ---- the goals ---- */
 
@@ -498,8 +499,62 @@ static int32_t gn_replay_sprite(uint16_t image, int16_t left, int16_t top, int16
 
 /* Its shade on the ground: the sun's to the side (the Floodlights mod says how much sun there is), and
  * a little under it always. */
+/* is u, v in the box a..b, c..d thrown along vx, vy? */
+static int32_t thrown(float u, float v, float a, float b, float c, float d, float vx, float vy)
+{
+    float from = 0.0f, to = 1.0f;
+    const float at[2] = { u, v }, lo[2] = { a, c }, hi[2] = { b, d }, by[2] = { vx, vy };
+    for (int32_t i = 0; i < 2; i++) {
+        if (fabsf(by[i]) < 0.5f) {
+            if (at[i] < lo[i] || at[i] > hi[i])
+                return 0;
+            continue;
+        }
+        const float p = (at[i] - hi[i]) / by[i], q = (at[i] - lo[i]) / by[i];
+        from = fmaxf(from, fminf(p, q));
+        to = fminf(to, fmaxf(p, q));
+    }
+    return from <= to;
+}
+
+static void shade_pixel(const Goal *g, int32_t x0, int32_t y0, int32_t x, int32_t y, float k)
+{
+    const uint8_t *p = at(x0 + OX + x, y0 + OY + y);
+    const int32_t in = x >= -OX && x < BW - OX && y >= -OY && y < BH - OY;
+    if (p && y != g->line - g->bar && (!in || *p == g->ground[OY + y][OX + x]))
+        ModApi_LightShadePixel(x0 + OX + x, y0 + OY + y, k, k, k);
+}
+
+/* By the Floodlights mod's sun: the net's shade falls where the posts' and the men's do, the way and as
+ * long as theirs, lighter (one sees through it), and not where a stand keeps the sun off. And what little
+ * there is right under it, sun or no sun. */
+static void shade_by_sun(const Goal *g, int32_t x0, int32_t y0, float sun, float vx, float vy)
+{
+    const int32_t line = g->line - g->bar, c = g->top ? line - DEEP : line, d = g->top ? line : line + DEEP;
+    const float low = (float)BACK / (float)POST;
+    ModApi_LightGroundOnly(1);
+    for (int32_t y = c + (int32_t)fminf(vy, 0.0f); y <= d + (int32_t)fmaxf(vy, 0.0f); y++)
+        for (int32_t x = (int32_t)fminf(vx, 0.0f); x <= W + (int32_t)fmaxf(vx, 0.0f); x++) {
+            const float u = (float)x, v = (float)y;
+            const int32_t under = x >= 0 && x <= W && y >= c && y <= d;
+            float k = under ? 0.95f : 1.0f;
+            if ((thrown(u, v, 0.0f, W, (float)c, (float)d, vx * low, vy * low) || thrown(u, v, 0.0f, W, (float)line, (float)line, vx, vy)) &&
+                !ModApi_LightSunBlocked(x0 + OX + x, y0 + OY + y))
+                k *= 1.0f - 0.15f * sun;
+            if (k < 1.0f)
+                shade_pixel(g, x0, y0, x, y, k);
+        }
+    ModApi_LightGroundOnly(0);
+}
+
 static void shade_ground(const Goal *g, int32_t x0, int32_t y0)
 {
+    float vx, vy;
+    const float cast = Floodlights_SunCast && !ModApi_InReplay() ? Floodlights_SunCast(20.0f, &vx, &vy) : 0.0f;
+    if (cast > 0.0f) {
+        shade_by_sun(g, x0, y0, cast, vx, vy);
+        return;
+    }
     const float sun = Floodlights_Sun ? Floodlights_Sun() : 1.0f, k = 0.90f - 0.10f * sun;
     const int32_t from = g->top ? POST - DEEP : POST + 2, to = from + (sun > 0.05f ? DEEP + 5 : DEEP) - (g->top ? 0 : 1);
     for (int32_t y = from; y < to; y++) {
