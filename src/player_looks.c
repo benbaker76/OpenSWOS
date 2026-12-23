@@ -297,10 +297,20 @@ void PlayerLooks_CopySets(void)
 void PlayerLooks_ConvertSets(int32_t t, uint16_t *colorTable)
 {
     extern void ConvertColorTableToSkinColor(uint16_t color, uint16_t *destTable);
-    if (t < 0 || t > 1 || !s_haveRaw[t])
+    if (t < 0 || t > 1)
         return;
-    if (!s_pix && !(s_pix = calloc(2, sizeof *s_pix)))
+    /* Until its look is made (or when it cannot be), a frame is the original's of that skin: a
+     * recording names a look's picture whether this game could make it or not. */
+    for (int32_t v = 0; v < LOOKS_VARIANTS; v++)
+        for (int32_t f = 0; f < SET; f++)
+            table()[LOOKS_SPRITE_FIRST + (t * LOOKS_VARIANTS + v) * SET + f] =
+                table()[kSetBase[t] + ((v & 1) ? 2 : 0) * SET + f];
+    if (!s_haveRaw[t])
         return;
+    if (!s_pix && !(s_pix = calloc(2, sizeof *s_pix))) {
+        fprintf(stderr, "[looks] no memory for the looks: the original's heads\n");
+        return;
+    }
     for (int32_t v = 0; v < LOOKS_VARIANTS; v++) {
         const int32_t look = v / 2 + 1, dark = v & 1;
         uint16_t tab[16];

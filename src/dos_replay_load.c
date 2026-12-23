@@ -26,6 +26,7 @@
 
 #ifdef SWOS_SDL_BUILD
 
+#include <stdlib.h>
 #include <stdio.h>          /* fprintf(stderr, …) → SWOS.log: log each reel's gameStyle→fps */
 
 extern uint8_t  _hilFileBuffer[];
@@ -226,31 +227,51 @@ static void write_hil_header(const uint8_t *b, uint16_t numScenes)
  * Too big for _hilFileBuffer (192 KB) or the 19000-B scene slots, so load it
  * into a dedicated buffer, convert the frame stream in place, and hand that
  * buffer to the replay engine as a single long scene (game_loop.c picks it up
- * via _rplBufferPtr). The 2020 widescreen RPLs reach ~2.4 MB; size for those. */
-#define RPL_BUFFER_SIZE   (2700u * 1024u)
-static uint8_t s_rplBuffer[RPL_BUFFER_SIZE];
-
-uint8_t  *_rplBufferPtr   = (uint8_t *)0;   /* non-NULL while an RPL is loaded */
-uint32_t  _rplStreamBytes = 0;              /* converted frame-stream length */
+ * via _rplBufferPtr). The 2020 widescreen RPLs reach ~2.4 MB, its .HILs of many goals more. */
+#define RPL_MAX_SIZE   (16u * 1024u * 1024u)
+/* Only while such a file is loaded (DosReplay_ClearRpl lets go of it): kept for good it was a
+ * tenth of what a console with 64 MB has for the whole game. */
+static uint8_t *s_rplBuffer;
 
 extern int16_t CAssetSys_DispatchGetSize(uint16_t opcode, uint16_t param,
                                           void *name, void *dest,
                                           uint32_t *outFileSize);
 #define DOS_ASSET_OP_INIT_SOURCE0   2
+#define DOS_ASSET_OP_SIZE           12      /* (asset_loader.c: the size, no data) */
+
+/* The file whole, in a buffer of its size. Its size; 0 = no such file, too big, or no memory. */
+static uint32_t rpl_read(uint8_t *filename)
+{
+    uint32_t size = 0, got = 0;
+    CAssetSys_DispatchGetSize(DOS_ASSET_OP_SIZE, 0, filename, (void *)0, &size);
+    if (size == 0 || size > RPL_MAX_SIZE)
+        return 0;
+    free(s_rplBuffer);
+    s_rplBuffer = (uint8_t *)malloc(size);
+    if (!s_rplBuffer) {
+        fprintf(stderr, "[replay] no memory for %s (%u KB)\n", (const char *)filename, (unsigned)(size / 1024u));
+        return 0;
+    }
+    CAssetSys_DispatchGetSize(DOS_ASSET_OP_INIT_SOURCE0, 0, filename, s_rplBuffer, &got);
+    return got == size ? size : 0;
+}
+
+uint8_t  *_rplBufferPtr   = (uint8_t *)0;   /* non-NULL while an RPL is loaded */
+uint32_t  _rplStreamBytes = 0;              /* converted frame-stream length */
+
 extern volatile uint16_t _numScenesInHilFile;
+void DosReplay_ClearRpl(void);
 
 /* Load + convert a DOS/2020 .RPL. Returns 0 on success. Bypasses LoadFileEx
  * (which panics past the ~91 KB frontbuffer stage) with the direct asset
  * dispatch — the same path dos_load_pitch uses for the big .BLK banks. */
 int DosReplay_LoadRpl(uint8_t *filename)
 {
-    uint32_t size = 0;
-    CAssetSys_DispatchGetSize(DOS_ASSET_OP_INIT_SOURCE0, 0, filename,
-                               s_rplBuffer, &size);
-    if (size <= DOS_HDR_SIZE || size > RPL_BUFFER_SIZE)
+    const uint32_t size = rpl_read(filename);
+    if (size <= DOS_HDR_SIZE || !DosReplay_IsDosHil(s_rplBuffer, size)) {
+        DosReplay_ClearRpl();
         return 1;
-    if (!DosReplay_IsDosHil(s_rplBuffer, size))
-        return 1;
+    }
 
     uint8_t *b = s_rplBuffer;
 
@@ -284,17 +305,16 @@ int DosReplay_LoadRpl(uint8_t *filename)
 uint8_t  *_dosHilScenesPtr  = (uint8_t *)0;  /* non-NULL while such a .HIL is loaded */
 uint32_t  _dosHilSceneBytes = 0;             /* its scene size */
 
-void DosReplay_ClearRpl(void);
-
 /* 0 loaded, 1 a DOS .HIL that cannot be played, -1 not a DOS .HIL (or no such file):
  * the caller reads it as our own .HIL. */
 int DosReplay_LoadHil(uint8_t *filename)
 {
-    uint32_t size = 0;
     DosReplay_ClearRpl();
-    CAssetSys_DispatchGetSize(DOS_ASSET_OP_INIT_SOURCE0, 0, filename, s_rplBuffer, &size);
-    if (size == 0 || size > RPL_BUFFER_SIZE || !DosReplay_IsDosHil(s_rplBuffer, size))
+    const uint32_t size = rpl_read(filename);
+    if (size == 0 || !DosReplay_IsDosHil(s_rplBuffer, size)) {
+        DosReplay_ClearRpl();
         return -1;
+    }
 
     uint8_t *b = s_rplBuffer;
     uint16_t numScenes = (uint16_t)(b[DOS_NUMSCENES_OFF] | (b[DOS_NUMSCENES_OFF+1] << 8));
@@ -303,6 +323,7 @@ int DosReplay_LoadHil(uint8_t *filename)
     if (numScenes == 0 || stride == 0 || (stride & 3) || stride * numScenes != stream) {
         fprintf(stderr, "[replay] DOS .HIL %s: %u scenes do not divide its %u bytes\n",
                 (const char *)filename, (unsigned)numScenes, (unsigned)stream);
+        DosReplay_ClearRpl();
         return 1;
     }
 
@@ -314,6 +335,7 @@ int DosReplay_LoadHil(uint8_t *filename)
     convert_frames(b + DOS_HDR_SIZE, stream, b);
     if (stride == OUR_SCENE_BYTES && OUR_SCENE_OFF + stream <= K_HIL_MAXSZ) {
         memcpy(_hilFileBuffer + OUR_SCENE_OFF, b, stream);
+        DosReplay_ClearRpl();
     } else {
         _dosHilScenesPtr  = b;
         _dosHilSceneBytes = stride;
@@ -328,6 +350,8 @@ void DosReplay_ClearRpl(void)
     _rplStreamBytes = 0;
     _dosHilScenesPtr = (uint8_t *)0;
     _dosHilSceneBytes = 0;
+    free(s_rplBuffer);
+    s_rplBuffer = NULL;
 }
 
 #endif /* SWOS_SDL_BUILD */

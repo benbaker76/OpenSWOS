@@ -2362,7 +2362,7 @@ void ReplayV2_DrawFrame(void)
         const SpriteGraphics *g;
         (void)Adverts_ApplyStripLine(image, adLine);   /* the ad's window, as the match cut it */
         g = graphics(image);
-        if (!in_render_view(g, sx, sy))
+        if (!g || !in_render_view(g, sx, sy))      /* (none: a picture this game has not got) */
             continue;
         /* The blit adds _menu_draw_x_offset -- WIDE_MARGIN in the highlights viewer, a
          * menu screen -- and the pitch is drawn without it, so it is taken off here, as
