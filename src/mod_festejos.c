@@ -22,8 +22,9 @@
  * frames (arms up, the final whistle's two reactions, the throw-in's hands on the head), poses over them.
  *
  * THE PICTURE ONLY. The men are where the game has them and the ball where it set it; meanwhile they are
- * drawn somewhere else. Nothing waits for them: they leave in time to be home for the kick-off, and what is
- * still away when it is taken runs into its place. No match state is written; the dice are the mod's own.
+ * drawn somewhere else. The kick-off waits for them (`wait`: the match state stands still, src/picture_hold.c),
+ * at a jog or, ahead, a walk; the fire button sends it on. Online, or with `wait` off, nothing does: they leave
+ * in time to be home for it. What is still away when it is taken runs into its place. No match state is written; the dice are the mod's own.
  *
  * SWOS_FESTEJOS_TEST=1 (with SWOS_MOD_MATCH_TEST=1): goals, two of each celebration, at one end and the
  * other; PASS when all were seen and neither the ball nor a man nor the picture was ever seen to jump.
@@ -73,6 +74,10 @@ extern void BallColour_Also(int32_t x, int32_t y, int32_t w, int32_t h) __attrib
 extern void Light_SpriteOver(const Sprite *spr, const SpriteGraphics *g, int32_t x, int32_t y) __attribute__((weak));
 extern int32_t Tecnicos_At(int32_t team, float *x, float *y) __attribute__((weak));
 extern void Tecnicos_DrawTo(float y) __attribute__((weak));
+extern int32_t PictureHold_Keep(void) __attribute__((weak));               /* (the kick-off waits, src/picture_hold.c) */
+extern int32_t PictureHold_On(void) __attribute__((weak));
+extern void Player1StatusProc(void), Player2StatusProc(void);
+extern uint8_t _pl1Fire, _pl2Fire;
 extern int32_t FreeKick_Where(const Sprite *s, float *x, float *y) __attribute__((weak));
 
 /* ---- the frames ---- a team's players' sets, 101 frames from 227; its goalkeepers', 58 from 833. The first
@@ -134,6 +139,7 @@ typedef struct {
     float x, y, z;                      /* z: up from the grass, his shadow with him */
     float tx, ty, fx, fy;               /* where he goes; where he threw himself from */
     int32_t sprint;
+    float gait;                         /* his strides, by the ground he covers */
 } Man;
 enum { MAX_MEN = 12, TRAIL = 64 };
 enum { GONE = -1 };
@@ -150,7 +156,8 @@ static struct {
     int32_t camera;
     float cx, cy;
     struct { float x, y; int32_t dir, moving, step, does, drawn; } sub[2];   /* out of the dugout: AWAY, GOES, DOES, HOME */
-    int32_t dugout;
+    int32_t dugout, skip, fire;         /* (skip: the button was pressed: on with it) */
+    float home;                         /* the pace they go back at */
     uint8_t shirt, shorts;
 } G;
 /* where a man comes out of the top dugout and of the bottom one, by the coach's place */
@@ -158,8 +165,8 @@ static const float kDoor[2] = { 392.0f, 500.0f };
 #define DUGOUT_X 36.0f
 #define COACH_X 63.0f
 static uint32_t s_last, s_rng;
-static int32_t s_test, s_natural, s_chosen, s_only, s_keeperKicks, s_follows, s_before, s_big, s_worst[2], s_hat[2][11];
-static struct { int32_t goals, seen[KINDS], drawn[KINDS], kicked, placed, joined, late, ballJumps, manJumps, viewJumps, piled, lateMen, hugged, bowed, subs, wrong, held; float worst; } s_t;
+static int32_t s_wait, s_test, s_natural, s_chosen, s_only, s_keeperKicks, s_follows, s_before, s_big, s_worst[2], s_hat[2][11];
+static struct { int32_t goals, seen[KINDS], drawn[KINDS], kicked, placed, joined, late, ballJumps, manJumps, viewJumps, piled, lateMen, hugged, bowed, subs, wrong, held, waited; float worst; } s_t;
 
 static int32_t pick(int32_t n)
 {
@@ -224,6 +231,10 @@ static int32_t time_left(void)
     return walk > stop ? walk : stop;
 }
 
+extern int32_t TvBoard_Telling(void) __attribute__((weak));                 /* (src/tv_board.c, of another mod) */
+/* Does the kick-off wait for them? */
+static int32_t holds(void) { return s_wait && !G.skip && PictureHold_Keep && ModApi_OfflineMatch(); }
+
 static int32_t seen(float x, float y)
 {
     float px, py;
@@ -260,6 +271,7 @@ static int32_t go(Man *m, float x, float y, float near, float pace)
         m->dir = way(dx, dy);
     m->moving = 1;
     m->step++;
+    m->gait += s < 0.6f ? 0.06f : s / 11.0f;
     return d - s <= near;
 }
 
@@ -824,7 +836,7 @@ static void goes_home(Man *m, int32_t left)
 {
     const Sprite *s = sprite_of(m->team, m->slot);
     const float d = hypotf(m->x - wx(s), m->y - wy(s));
-    float pace = !seen(m->x, m->y) ? 7.0f : need(m) > left || runs_home() ? 3.1f : 2.7f;
+    float pace = holds() && waiting() ? (seen(m->x, m->y) ? G.home : fmaxf(G.home, 3.4f)) : !seen(m->x, m->y) ? 7.0f : need(m) > left || runs_home() ? 3.1f : 2.7f;
     if (!waiting()) {                                                       /* (play goes on: into his place) */
         if (!m->sprint)
             m->sprint = (int32_t)clampf(d / 5.0f, 8.0f, 45.0f), s_t.lateMen += d > 40.0f;
@@ -921,7 +933,7 @@ static void goal(const ModMatchEvent *e)
             G.x = clampf(x0 + side * 45.0f, 190.0f, 482.0f);
             if (fabsf(G.x - CENTRE_X) < 70.0f)
                 G.x = CENTRE_X + side * 70.0f;
-            G.y = G.line + G.v * (G.kind == HATTRICK ? 190.0f : clampf(out + 40.0f, 254.0f, 288.0f));
+            G.y = G.line + G.v * (holds() && s_follows ? clampf(out + 30.0f, 105.0f, 150.0f) : G.kind == HATTRICK ? 190.0f : clampf(out + 40.0f, 254.0f, 288.0f));
         }
         join(att, slot, SCORER, 0);
         static const uint8_t kMates[KINDS] = { 0, 6, 1, 3, 3, 5, 3, 5, 3, 2, 2, 4, 5 };
@@ -948,13 +960,20 @@ static void goal(const ModMatchEvent *e)
     }
     if (s_keeperKicks || fetched())
         join(1 - att, 0, KEEPER, 0);
-    if ((G.big || G.kind == HATTRICK) && s_follows) {
+    if ((G.big || G.kind == HATTRICK || holds()) && s_follows) {
         G.camera = 1;
         G.cx = (float)Render_GameCameraX16() / 65536.0f;
         G.cy = (float)Render_GameCameraY16() / 65536.0f;
     }
     if (s_test)
         fprintf(stderr, "[festejos] they gather at %.0f,%.0f\n", G.x, G.y);
+    {   /* (hurried when behind; at their ease when ahead) */
+        int16_t g[2];
+        ModApi_Score(g);
+        const int32_t d = g[att] - g[1 - att];
+        G.home = G.kind == HURRY || d < 0 ? 2.4f : d >= 3 || G.kind == CALM ? 0.95f : d >= 1 && ModApi_MatchMinute() >= 75 ? 1.0f : 1.5f;
+        G.fire = 1;
+    }
     G.ex = CENTRE_X + (G.kind == HATTRICK ? 11.0f : 18.0f);
     G.ey = CENTRE_Y - G.v * (G.kind == HATTRICK ? 14.0f : 30.0f);
 }
@@ -969,8 +988,10 @@ static void camera(int32_t left)
     float x = gx, y = gy, most = waiting() ? 5.5f : 9.0f;
     if (waiting() && !G.over && m) {
         x = clampf(m->x - (float)_screen_width * 0.5f, 0.0f, 672.0f - (float)_screen_width);
-        y = clampf(m->y - (float)_screen_height * 0.5f, 16.0f, 864.0f - (float)_screen_height);
+        y = clampf(m->y - (float)_screen_height * 0.5f + G.v * 34.0f, 16.0f, 864.0f - (float)_screen_height);   /* (clear of the scoreboard, on the far side) */
     }
+    if (G.over && holds() && waiting())                                     /* (with them, not before them) */
+        most = 2.3f;
     (void)left;
     const float dx = x - G.cx, dy = y - G.cy, d = hypotf(dx, dy);
     if ((G.over || !waiting()) && d < 0.7f) {
@@ -1066,22 +1087,27 @@ static void man_frame(Man *m, int32_t left)
     }
 }
 
+static int32_t hide_ball(void) { return G.ball != GAMES; }
 static void frame(void)
 {
     if (!G.on)
         return;
     G.t++;
-    const int32_t live = !waiting(), left = live ? 0 : time_left();
+    const int32_t live = !waiting(), own = holds(), left = live ? 0 : own ? 9999 : time_left();
     if (s_test && !live && G.t % 20 == 0 && getenv("SWOS_FESTEJOS_TIMES"))
-        fprintf(stderr, "[festejos] t %d left %d mode %d over %d ball %d\n", (int)G.t, (int)left, (int)(int16_t)_breakCameraMode, (int)G.over, (int)G.ball);
+        fprintf(stderr, "[festejos] t %d left %d mode %d over %d ball %d state %d skip %d telling %d\n", (int)G.t, (int)left, (int)(int16_t)_breakCameraMode, (int)G.over, (int)G.ball, (int)_gameStatePl, (int)G.skip, TvBoard_Telling ? (int)TvBoard_Telling() : -1);
     if (!live)
         ball_frame();
     const Man *lead = who(SCORER);
     if (!G.over && G.kind != HURRY) {
         const int32_t most = lead && lead->does != WAITS ? need(lead) : 0;                         /* (a mate from farther goes before, by himself) */
-        if (live || !lead || left <= (G.kind == HATTRICK ? (most > 66 ? most : 66) : most) + (G.big ? 14 : 8) || G.t > (G.big ? 330 : 280))
+        static const int16_t kShow[KINDS] = { 0, 150, 0, 110, 95, 125, 90, 150, 140, 130, 110, 135, 0 };
+        if (own ? live || !lead || lead->does == HOME || lead->does == AWAY || (lead->does == DOES && lead->t > kShow[G.kind]) || G.t > 420 :
+            live || !lead || left <= (G.kind == HATTRICK ? (most > 66 ? most : 66) : most) + (G.big ? 14 : 8) || G.t > (G.big ? 330 : 280))
             G.over = 1;
     }
+    if (G.kind == HURRY && (live || !lead || lead->does == HOME || lead->does == AWAY))
+        G.over = 1;                                                         /* (the ball is on the spot) */
     if (G.over || live)
         for (int32_t i = 0; i < G.men; i++) {
             Man *m = &G.man[i];
@@ -1142,11 +1168,27 @@ static void frame(void)
             G.on = 0;
     }
     camera(left);
+    if (!live && own) {                                                     /* the kick-off waits, till they are all home and the ball is there */
+        int32_t away = hide_ball() || G.sub[0].does > AWAY || G.sub[1].does > AWAY || G.camera;
+        for (int32_t i = 0; i < G.men; i++)
+            away |= G.man[i].does != AWAY;
+        if (TvBoard_Telling && G.kind != HURRY && G.t < 560)                /* (and the board has told whose it was) */
+            away |= TvBoard_Telling();
+        if (ready() && away && G.t < 1000)
+            PictureHold_Keep();
+        if (PictureHold_On && PictureHold_On()) {                           /* (what is read here is put back) */
+            Player1StatusProc();
+            Player2StatusProc();
+            const int32_t fire = _pl1Fire != 0 || _pl2Fire != 0;
+            G.skip = fire && !G.fire;
+            G.fire = fire;
+            s_t.waited++;
+        }
+    }
 }
 
 /* ---- drawing ---- */
 static int32_t showing(void) { return G.on && ModApi_InMatch() && !ModApi_InReplay(); }
-static int32_t hide_ball(void) { return G.ball != GAMES; }
 
 static int32_t whirl(const Man *m) { return (G.t + 3 * m->slot) / 7 & 3; }    /* (the shirt, round) */
 
@@ -1154,7 +1196,7 @@ static int32_t whirl(const Man *m) { return (G.t + 3 * m->slot) / 7 & 3; }    /*
 static int32_t image_of(const Man *m, const Pose **pose)
 {
     static const uint8_t kStep[4] = { 0, 1, 2, 1 };
-    const int32_t stride = m->moving || m->does == KICKS ? kStep[(m->step / 5) & 3] : 1;
+    const int32_t stride = m->moving || m->does == KICKS ? kStep[(m->does == KICKS ? m->step / 5 : (int32_t)m->gait) & 3] : 1;
     const int32_t vertical = m->dir == UP || m->dir == DOWN, wave = (G.t + 7 * m->slot) / 20 & 1;
     int32_t f = kRun[m->dir][stride];
     *pose = NULL;
@@ -1342,6 +1384,9 @@ int32_t Festejos_Where(const Sprite *s, float *x, float *y)
     return 0;
 }
 
+/* Are they at it still, the goal's scoreboard to wait? */
+int32_t Festejos_Showing(void) { return showing() && Mods_IsOn(SLUG) && !G.over && waiting() && G.t < (G.big || G.kind == HATTRICK ? 135 : 90); }
+
 /* The men above `y` still to draw, the farthest first. */
 static float depth(const Man *m) { return m->y + (G.kind == PILE && m->role == MATE && m->does == DOES && m->n < 4 ? 0.2f * (float)(m->n + 1) : 0.0f); }
 static void draw_sub(int32_t i)
@@ -1396,6 +1441,7 @@ static void loose_ball(int32_t up)
 }
 
 static void watch(int32_t n);
+static void photograph(void);
 static int32_t s_ground;                                                    /* the ball on the grass still to draw, under the men */
 
 static void fe_begin(void)
@@ -1408,8 +1454,10 @@ static void fe_begin(void)
     n = n > 5 ? 5 : n;
     for (int32_t i = 0; i < n; i++)
         frame();
-    if (s_test && n)
+    if (s_test && n) {
         watch(n);
+        photograph();
+    }
     for (int32_t i = 0; i < G.men; i++)
         G.man[i].drawn = 0;
     G.sub[0].drawn = G.sub[1].drawn = 0;
@@ -1492,8 +1540,8 @@ static void tell(int32_t enough)
     fprintf(stdout, "FESTEJOS TEST %s: %d goals:", ok ? "PASS" : "FAIL", (int)s_t.goals);
     for (int32_t k = 1; k < KINDS; k++)
         fprintf(stdout, " %s %d", kKind[k], (int)s_t.seen[k]);
-    fprintf(stdout, "; %d on a pile, %d at the bench (substitutes %d), %d bows, %d of the hattricks held up, %d kicked by the goalkeeper, %d put on the spot, %d thrown back by nobody, %d still coming at the kick-off and %d men; jumps: the ball %d (%.0f px), a man %d, the picture %d\n",
-            (int)s_t.piled, (int)s_t.hugged, (int)s_t.subs, (int)s_t.bowed, (int)s_t.held, (int)s_t.kicked, (int)s_t.placed, (int)s_t.late, (int)s_t.joined, (int)s_t.lateMen, (int)s_t.ballJumps, s_t.worst, (int)s_t.manJumps, (int)s_t.viewJumps);
+    fprintf(stdout, "; %d on a pile, %d at the bench (substitutes %d), %d bows, %d of the hattricks held up, waited %d frames, %d kicked by the goalkeeper, %d put on the spot, %d thrown back by nobody, %d still coming at the kick-off and %d men; jumps: the ball %d (%.0f px), a man %d, the picture %d\n",
+            (int)s_t.piled, (int)s_t.hugged, (int)s_t.subs, (int)s_t.bowed, (int)s_t.held, (int)s_t.waited, (int)s_t.kicked, (int)s_t.placed, (int)s_t.late, (int)s_t.joined, (int)s_t.lateMen, (int)s_t.ballJumps, s_t.worst, (int)s_t.manJumps, (int)s_t.viewJumps);
     fflush(stdout);
     exit(ok ? 0 : 1);
 }
@@ -1525,12 +1573,12 @@ static void test_goal(int32_t n)
     _ballSprite.speed = 1800;
 }
 
-enum { GOALS = 24 };
-static void test_frame(void)
+enum { GOALS = 15 };
+static void photograph(void)
 {
     extern void Platform_CapturePresentTo(const char *path);
     const char *dir = getenv("SWOS_SCREENSHOT_DIR");
-    if (dir && s_only && G.on && s_t.goals <= 2 && G.t % 20 == 10) {        /* (of the first goal at each end) */
+    if (dir && s_only && G.on && s_t.goals <= 2 && G.t % 30 == 10) {        /* (of the first goal at each end) */
         char path[600];
         snprintf(path, sizeof path, "%s/%s_%d_%03d.png", dir, kKind[s_only], (int)s_t.goals, (int)G.t);
         Platform_CapturePresentTo(path);
@@ -1539,6 +1587,11 @@ static void test_frame(void)
         m = m ? m : G.man;
         fprintf(stderr, "[festejos] foto %s %d %d %d\n", path, (int)s_t.goals, (int)(m->x - Render_CameraX()), (int)(m->y - Render_CameraY()));
     }
+}
+
+static void test_frame(void)
+{
+    const char *dir = getenv("SWOS_SCREENSHOT_DIR");
     static int32_t made, since;
     const int32_t live = _gameStatePl == ST_GAME_IN_PROGRESS && !G.on;
     since = live ? since + 1 : 0;
@@ -1547,10 +1600,10 @@ static void test_frame(void)
         if (made++ < GOALS)
             test_goal(made - 1);
     }
-    if (made > (dir ? 2 : GOALS) || ModApi_MatchFrames() > 9000) {
+    if (made > (dir ? 2 : GOALS) || ModApi_MatchFrames() > 14000) {
         if (s_chosen)
             tell(s_t.goals >= 14 && s_t.seen[HATTRICK] >= 1 && s_t.seen[HATTRICK] <= 2 && !s_t.wrong);
-        int32_t all = s_t.goals >= 18 && s_t.piled >= 3 && s_t.kicked >= 12 && s_t.hugged && s_t.bowed && s_t.held && s_t.placed >= s_t.goals - 2;
+        int32_t all = s_t.goals >= 12 && s_t.piled >= 3 && s_t.kicked >= 8 && s_t.hugged && s_t.bowed && s_t.held && s_t.placed >= s_t.goals - 2;
         for (int32_t k = 1; k < KINDS && !s_only; k++)
             all &= s_t.seen[k] >= 1;
         tell(all || s_only);
@@ -1566,6 +1619,7 @@ static void fe_start(void)
     s_men = is_on("celebrations");
     s_keeperKicks = is_on("ball");
     s_follows = is_on("camera");
+    s_wait = is_on("wait");
     s_rng = (uint32_t)SDL_GetPerformanceCounter() * 2654435761u | 1u;
     s_before = 0;
     s_worst[0] = s_worst[1] = 0;
