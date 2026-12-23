@@ -159,7 +159,7 @@ static const float kDoor[2] = { 392.0f, 500.0f };
 #define COACH_X 63.0f
 static uint32_t s_last, s_rng;
 static int32_t s_test, s_natural, s_chosen, s_only, s_keeperKicks, s_follows, s_before, s_big, s_worst[2], s_hat[2][11];
-static struct { int32_t goals, seen[KINDS], drawn[KINDS], kicked, placed, joined, late, ballJumps, manJumps, viewJumps, piled, lateMen, hugged, bowed, subs, wrong; float worst; } s_t;
+static struct { int32_t goals, seen[KINDS], drawn[KINDS], kicked, placed, joined, late, ballJumps, manJumps, viewJumps, piled, lateMen, hugged, bowed, subs, wrong, held; float worst; } s_t;
 
 static int32_t pick(int32_t n)
 {
@@ -363,7 +363,7 @@ static void ball_frame(void)
             return;
         }
         const float x = wx(&_ballSprite), y = wy(&_ballSprite);
-        G.still = hypotf(x - G.bx, y - G.by) < 0.05f && _ballSprite.z.s.i == 0 ? G.still + 1 : 0;
+        G.still = hypotf(x - G.bx, y - G.by) < 0.3f ? G.still + 1 : 0;      /* (it may bounce there, or the net hold it some px up) */
         G.bx = x;
         G.by = y;
         return;
@@ -380,7 +380,7 @@ static void ball_frame(void)
         s_t.placed++;
     }
 }
-static int32_t ball_lies(void) { return G.ball == LIES_THERE || (G.ball == GAMES && G.still > 4 && G.landed != 2); }
+static int32_t ball_lies(void) { return G.ball == LIES_THERE || (G.ball == GAMES && G.still > 4 && _ballSprite.z.s.i < 5 && G.landed != 2); }
 
 /* Up to the ball, stooping, and it is his. In the net, by the goal's mouth. */
 static void fetches(Man *m, float pace)
@@ -456,6 +456,7 @@ static void hattrick(Man *m)
             begins(m, DOES);
         break;
     default:
+        s_t.held += m->t == 20;
         m->looks = HOLDS_UP;
         m->dir = DOWN;
         m->t++;
@@ -1491,8 +1492,8 @@ static void tell(int32_t enough)
     fprintf(stdout, "FESTEJOS TEST %s: %d goals:", ok ? "PASS" : "FAIL", (int)s_t.goals);
     for (int32_t k = 1; k < KINDS; k++)
         fprintf(stdout, " %s %d", kKind[k], (int)s_t.seen[k]);
-    fprintf(stdout, "; %d on a pile, %d at the bench (substitutes %d), %d bows, %d kicked by the goalkeeper, %d put on the spot, %d thrown back by nobody, %d still coming at the kick-off and %d men; jumps: the ball %d (%.0f px), a man %d, the picture %d\n",
-            (int)s_t.piled, (int)s_t.hugged, (int)s_t.subs, (int)s_t.bowed, (int)s_t.kicked, (int)s_t.placed, (int)s_t.late, (int)s_t.joined, (int)s_t.lateMen, (int)s_t.ballJumps, s_t.worst, (int)s_t.manJumps, (int)s_t.viewJumps);
+    fprintf(stdout, "; %d on a pile, %d at the bench (substitutes %d), %d bows, %d of the hattricks held up, %d kicked by the goalkeeper, %d put on the spot, %d thrown back by nobody, %d still coming at the kick-off and %d men; jumps: the ball %d (%.0f px), a man %d, the picture %d\n",
+            (int)s_t.piled, (int)s_t.hugged, (int)s_t.subs, (int)s_t.bowed, (int)s_t.held, (int)s_t.kicked, (int)s_t.placed, (int)s_t.late, (int)s_t.joined, (int)s_t.lateMen, (int)s_t.ballJumps, s_t.worst, (int)s_t.manJumps, (int)s_t.viewJumps);
     fflush(stdout);
     exit(ok ? 0 : 1);
 }
@@ -1549,7 +1550,7 @@ static void test_frame(void)
     if (made > (dir ? 2 : GOALS) || ModApi_MatchFrames() > 9000) {
         if (s_chosen)
             tell(s_t.goals >= 14 && s_t.seen[HATTRICK] >= 1 && s_t.seen[HATTRICK] <= 2 && !s_t.wrong);
-        int32_t all = s_t.goals >= 18 && s_t.piled >= 3 && s_t.kicked >= 12 && s_t.hugged && s_t.bowed && s_t.placed >= s_t.goals - 2;
+        int32_t all = s_t.goals >= 18 && s_t.piled >= 3 && s_t.kicked >= 12 && s_t.hugged && s_t.bowed && s_t.held && s_t.placed >= s_t.goals - 2;
         for (int32_t k = 1; k < KINDS && !s_only; k++)
             all &= s_t.seen[k] >= 1;
         tell(all || s_only);
