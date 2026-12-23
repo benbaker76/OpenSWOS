@@ -355,6 +355,16 @@ void ModApi_LightShadePixel(int32_t x, int32_t y, float r, float g, float b)
     }
 }
 
+void ModApi_LightAt(int32_t x, int32_t y, float shade[3], float glow[3])
+{
+    const int32_t in = writable() && x >= 0 && y >= 0 && x < L.w && y < L.h;
+    const size_t at = in ? ((size_t)y * L.w + x) * PX : 0;
+    for (int32_t c = 0; c < 3; c++) {
+        shade[c] = in ? (float)L.shade[at + CH(c)] / 65535.0f * L.amb[c] : 1.0f;
+        glow[c] = in && L.glowed ? (float)L.glow[at + CH(c)] / 65535.0f : 0.0f;
+    }
+}
+
 void ModApi_LightShadeRow(int32_t x, int32_t y, int32_t n, const float *rgb)
 {
     if (!writable() || y < 0 || y >= L.h || n <= 0)
