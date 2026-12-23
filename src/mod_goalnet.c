@@ -761,7 +761,7 @@ static void test_frame(void)
             b->speed = k->speed;
             s_was.have = 0;
         } else if (t < 25)                          /* (the match goes on: a kick under way still came to it, or it was put on the centre spot) */
-            s_spoiled |= hypotf((float)b->deltaX.raw / 65536.0f, (float)b->deltaY.raw / 65536.0f) > (float)k->speed / 512.0f + 0.3f || (t > 1 && s_was.have && hypotf((float)b->x.raw / 65536.0f - s_was.x, (float)b->y.raw / 65536.0f - s_was.y) > 8.0f);
+            s_spoiled |= hypotf((float)b->deltaX.raw / 65536.0f, (float)b->deltaY.raw / 65536.0f) > (float)k->speed / 512.0f + 0.3f || (s_was.have && hypotf((float)b->x.raw / 65536.0f - s_was.x, (float)b->y.raw / 65536.0f - s_was.y) > 8.0f);
         const char *dir = getenv("SWOS_SCREENSHOT_DIR");
         if (dir && (t == 3 || t == 6 || t == 9 || t == 12 || t == 16 || t == 22 || t == 30 || t == 60)) {
             char path[600];
