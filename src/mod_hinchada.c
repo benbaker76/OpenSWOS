@@ -346,11 +346,14 @@ static void draw_streamers(End *e)
 
 /* The tifo: over the stand behind the goal, from stairway to stairway. Its top hem is at the stand's top row;
  * the other comes down the people towards the pitch (down the picture at the top end, up it at the bottom one). */
+/* (Drawn in the game's own hand: folds, hem and the way down by blocks of two pixels, and moving every few
+ * frames, as its people do, not every one.) */
 static void draw_tifo(End *e)
 {
+    const float t = floorf(e->t / 1.68f) * 1.68f;       /* (six frames) */
     enum { X0 = 212, X1 = 460 };
     const int32_t from = e->top ? 16 : 879, dir = e->top ? 1 : -1, len = e->top ? 46 : 62;
-    const int32_t open = (int32_t)(e->level[TIFO] * (float)len + 0.5f);
+    const int32_t open = (int32_t)(e->level[TIFO] * (float)len * 0.5f + 0.5f) * 2;
     if (open < 1)
         return;
     const int32_t tw = text_width(e->name), k = tw * 4 < X1 - X0 - 16 ? 4 : tw * 3 < X1 - X0 - 8 ? 3 : 2;
@@ -371,8 +374,9 @@ static void draw_tifo(End *e)
                             name[y][x] = (uint8_t)(1 + in);
                     }
     for (int32_t x = X0 > s_x0 ? X0 : s_x0; x < X1 && x < s_x1; x++) {
-        const int32_t i = x - X0, hem = (int32_t)lrintf(0.9f * sinf((float)i * 0.20f - e->t * 0.22f + 0.8f));
-        for (int32_t n = 0; n < open + hem && n < len + 1; n++) {
+        const int32_t i = x - X0, hem = 2 * (int32_t)lrintf(0.8f * sinf((float)(i & ~3) * 0.20f - t * 0.22f + 0.8f));
+        const int32_t rows = open + hem < len + 1 ? open + hem : len + 1;
+        for (int32_t n = 0; n < rows; n++) {
             const int32_t y = from + dir * n, j = e->top ? n : len - 1 - n;     /* (j: rows down the picture) */
             int32_t b;
             switch (e->tifo) {
@@ -384,14 +388,14 @@ static void draw_tifo(End *e)
             uint8_t c = b ? e->b : e->a;
             if (plate && y >= ty - 4 && y < ty + 5 * k + 4)     /* (white letters: not over white) */
                 c = plate;
-            if (i == 0 || i == X1 - X0 - 1 || n == 0 || n >= open + hem - 1)
+            if (i == 0 || i == X1 - X0 - 1 || n == 0 || n >= rows - 1)
                 c = e->dark;
             if (y >= ty - 1 && y < ty - 1 + nh && x >= tx - 1 && x < tx - 1 + nw) {
                 const uint8_t l = name[y - ty + 1][x - tx + 1];
                 c = l == 2 ? e->white : l ? e->dark : c;
             }
             /* (a fold: where the sine of its angle is under -0.72) */
-            const float turn = ((float)i * 0.20f - e->t * 0.22f + (float)j * 0.10f) * 0.1591549f, part = turn - floorf(turn);
+            const float turn = ((float)(i & ~1) * 0.20f - t * 0.22f + (float)(j & ~1) * 0.10f) * 0.1591549f, part = turn - floorf(turn);
             put(e, x, y, c, part > 0.628f && part < 0.872f ? 0.86f : 1.0f);
         }
     }
@@ -569,7 +573,7 @@ static void run_end(End *e)
         to[PEOPLE] = 0.95f;
         to[FLAGS] = fmaxf(to[FLAGS], 0.7f);
     }
-    static const float kBy[LEVELS] = { 0.02f, 0.03f, 0.04f, 0.022f, 0.02f };
+    static const float kBy[LEVELS] = { 0.02f, 0.03f, 0.04f, 0.022f, 0.013f };
     for (int32_t i = 0; i < LEVELS; i++)
         if (i != TIFO || e->seen || to[i] <= 0.0f)  /* (let down only to be seen) */
             e->level[i] = toward(e->level[i], s_on[i] ? to[i] : 0.0f, kBy[i] * (i == PEOPLE ? speed * 1.5f : speed));
