@@ -421,6 +421,17 @@ static uint16_t peerChecksum(void)
     return (uint16_t)(h ^ (h >> 16));
 }
 
+/* For a new match. The frame trace of the one before goes with it: it was only forgotten, 144 KB
+ * a match. */
+static void matchReset(void)
+{
+    free(s_np.traceSim);
+    free(s_np.traceView);
+    free(s_np.traceObs);
+    free(s_np.over);
+    memset(&s_np, 0, sizeof s_np);
+}
+
 static void traceGrow(uint32_t frame)
 {
     uint32_t cap;
@@ -1074,7 +1085,7 @@ int32_t NetplayMatch_StartLive(int32_t localPlayer, const char *peerIp, uint16_t
         InputSDL_ReleaseAll();
     }
 
-    memset(&s_np, 0, sizeof s_np);
+    matchReset();
     s_liveOutcome    = NETPLAY_LIVE_NONE;
     s_liveWhy[0]     = '\0';
     s_np.mode        = NETPLAY_MATCH_P2P;
@@ -2489,7 +2500,7 @@ int32_t NetplayMatch_StartResim(const uint8_t *kickoff, uint32_t kickoffLen, con
 {
     int32_t rc;
 
-    memset(&s_np, 0, sizeof s_np);
+    matchReset();
     memset(&s_resim, 0, sizeof s_resim);
     s_np.mode = NETPLAY_MATCH_RESIM;
     { extern TeamFileEx _selectedTeams[]; LongBench_Prepare(&_selectedTeams[0].team, &_selectedTeams[1].team); }
