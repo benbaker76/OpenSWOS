@@ -1,0 +1,60 @@
+{
+ "uuid": "5ea7f8b8-cec3-40ee-9eea-ad272b4f9652",
+ "id": "arquero",
+ "name": "Goalkeepers",
+ "version": "1.0",
+ "author": "gabmartini+Anthropic",
+ "about": "What a goalkeeper does while play waits. He sets his wall at a free kick, jumps for his crossbar before a corner, spreads his arms at a penalty, claps his men, waits hands on hips and drinks; a bottle and a towel lie by each goal. Only while he stands and play is stopped. The picture only: the match is the same.",
+ "targets": [
+  "sdl"
+ ],
+ "changes": "cosmetic",
+ "default": true,
+ "settings": [
+  {
+   "key": "wall",
+   "label": "Setting the wall",
+   "choices": [
+    "on",
+    "off"
+   ],
+   "default": "on"
+  },
+  {
+   "key": "corner",
+   "label": "Jump at a corner",
+   "choices": [
+    "on",
+    "off"
+   ],
+   "default": "on"
+  },
+  {
+   "key": "penalty",
+   "label": "Arms at a penalty",
+   "choices": [
+    "on",
+    "off"
+   ],
+   "default": "on"
+  },
+  {
+   "key": "waiting",
+   "label": "While he waits",
+   "choices": [
+    "on",
+    "off"
+   ],
+   "default": "on"
+  },
+  {
+   "key": "bottle",
+   "label": "Bottle and towel",
+   "choices": [
+    "on",
+    "off"
+   ],
+   "default": "on"
+  }
+ ]
+}
