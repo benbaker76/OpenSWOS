@@ -42,7 +42,6 @@ extern Sprite _ballSprite;
 extern volatile uintptr_t _frontbufferBasePtr;
 extern int _screen_width, _screen_height;
 extern uint8_t *_s_pitchFullPtrs[];
-int32_t Mods_IsOn(const char *slug);
 extern float Floodlights_Sun(void) __attribute__((weak));
 
 /* ---- the goals ---- */
@@ -774,9 +773,6 @@ static void gn_init(void)
     make_cloth();
     s_goal[0].stale = s_goal[1].stale = 1;
 }
-
-/* The Matchday mod's own shaking of the game's net: not over this one. */
-int32_t GoalNet_Drawn(void) { return Mods_IsOn(SLUG) && here(); }
 
 const ModDef ModDef_goalnet = {
     .slug = SLUG,
