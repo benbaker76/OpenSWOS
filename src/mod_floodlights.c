@@ -305,10 +305,12 @@ static void bar_shadow(const float px[2], const float py[2], float len, float r,
  * post) and the goal line's y. */
 #define GOAL_W 72.0f
 #define GOAL_H 20.0f
+#define GOAL_LINE_BOTTOM 769.0f
 static void goal_shadow(float x0, float lineY, int32_t top)
 {
-    (void)top;
     const float len = GOAL_H * 0.5f;    /* (cast(): a man 15 high is 7.5) */
+    if (!top)
+        lineY = GOAL_LINE_BOTTOM;       /* (that sprite's own y is behind its net) */
     float px[2], py[2];
     for (int32_t i = 0; i < 2; i++) {
         ModApi_LightFromWorld(x0 + 1.0f + (float)i * (GOAL_W - 2.0f), lineY, &px[i], &py[i]);
@@ -910,6 +912,17 @@ static void stands(void)
 float Floodlights_Sun(void)
 {
     return Mods_IsOn(SLUG) && s_eased ? S.sun : 1.0f;
+}
+
+/* Where the sun throws what is `h` px off the ground, and how strongly, 0 .. 1: 0 with no sun, or with
+ * this mod off (the Goal Nets' shade, to fall as the posts'). */
+float Floodlights_SunCast(float h, float *vx, float *vy)
+{
+    if (!Mods_IsOn(SLUG) || !s_eased || S.sun < 0.02f)
+        return 0.0f;
+    *vx = roundf(S.dirX * S.len * h * 0.5f);
+    *vy = roundf(S.dirY * S.len * h * 0.5f);
+    return S.sun;
 }
 
 /* How much of the sun a stand keeps from world x, y now, 0 .. 1: no cloud's shadow falls there (Skies). */
