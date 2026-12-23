@@ -591,7 +591,7 @@ static void draw_ball(int32_t image, float x, float y, float z, int32_t shadow)
 }
 
 /* The boy's picture from a player's frame: a row less of the shirt and of the shorts, and from in
- * front or behind one of the hair; bent, the knees and the waist folded and the head and shoulders
+ * front or behind one of the hair, a column less of the head and two of the shoulders; bent, the knees and the waist folded and the head and shoulders
  * forward. The shirt is what lies within the body's width (the shorts'), the rest its sleeves. */
 #define FIG_W 32                        /* (a row: two of the game's 16s) */
 #define FIG_H 20
@@ -615,8 +615,18 @@ static uint8_t part(const Boy *b, uint8_t v, int32_t up, int32_t in)
 /* Sitting on the grass: his own head and shirt, and under them the legs, crossed or the knees drawn
  * up. b the shirt, w the shorts, s an arm, k the shins, f a sock, 3 a boot, 8 the shadow. */
 static const char *const kSide[] = { "......ss", "bbbbsww.", "bbbbww.k", "bbwww..f", "wwww..33", "..88888888" };
-static const char *const kFront[] = { "s.wwwww.s", ".skwwwks.", "..33.33..", "...8888888" };
-static const char *const kBack[] = { "s.wwwww.s", ".wwwwwww.", "...8888888" };
+static const char *const kFront[] = { ".swwwwws.", ".skwwwks.", "..33.33..", "...8888888" };
+static const char *const kBack[] = { ".swwwwws.", ".wwwwwww.", "...8888888" };
+
+/* Where a column of his goes, -1 nowhere: a child's head is narrower than a man's, and his shoulders. */
+static int32_t narrow(int32_t c, int32_t up, int32_t across, int32_t head)
+{
+    if (up >= 9)
+        return c == head ? -1 : c - (c > head);
+    if (!across || up < 5)
+        return c;
+    return c == 1 || c == 7 ? -1 : c == 0 ? 1 : c == 8 ? 7 : c;
+}
 
 static void make_boy(const Boy *b, int32_t step, int32_t bent, int32_t sits, uint8_t *pix, SpriteGraphics *out)
 {
@@ -642,9 +652,9 @@ static void make_boy(const Boy *b, int32_t step, int32_t bent, int32_t sits, uin
         if (up == 0)
             centre = n;
         const int32_t dx = FIG_X + (up >= 7 ? lean : 0);
-        for (int32_t c = 0; c < 16; c++)
-            if (src[r * 16 + c])
-                pix[n * FIG_W + dx + c] = part(b, src[r * 16 + c], up, c >= x0 && c <= x1);
+        for (int32_t c = 0, to; c < 16; c++)
+            if (src[r * 16 + c] && (to = src[r * 16 + c] == 8 ? c : narrow(c, up, across, across ? 3 : 1)) >= 0)
+                pix[n * FIG_W + dx + to] = part(b, src[r * 16 + c], up, c >= x0 && c <= x1);
         n++;
     }
     if (sits) {
