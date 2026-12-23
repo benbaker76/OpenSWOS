@@ -731,19 +731,25 @@ static const Shot kShots[SHOTS] = {
     { 330, 772, 328, 800, 900, 1 }, { 330, 772, 328, 800, 900, 1 }, { 345, 772, 350, 800, 2600, 1 },
 };
 static float s_moved[SHOTS];
-static int32_t s_rested;
+static int32_t s_rested, s_shot, s_from = 300, s_spoiled, s_again;
 
 static void test_frame(void)
 {
     extern TeamGeneralInfo _topTeamData, _bottomTeamData;
+    extern uint16_t _gameState;
     extern void Platform_CapturePresentTo(const char *path);
-    const int32_t f = (int32_t)ModApi_MatchFrames() - 300, i = f / EACH_ONE, t = f % EACH_ONE;
-    if (f < 0)
+    const int32_t i = s_shot, t = (int32_t)ModApi_MatchFrames() - s_from;
+    if (t < 0)
         return;
+    const int32_t kept = _gameState == ST_KEEPER_HOLDS_BALL;    /* (never out of a goalkeeper's hands: the engine loses its man) */
+    if (t == 0 && kept) {
+        s_from++;
+        return;
+    }
     if (i < SHOTS) {
         const Shot *k = &kShots[i];
         Sprite *b = &_ballSprite;
-        if (t < 12)                                 /* (on its way: nobody takes it) */
+        if (t < 12 && !kept)                        /* (on its way: nobody takes it) */
             _topTeamData.playerHasBall = _bottomTeamData.playerHasBall = 0;
         if (t == 0) {
             b->x.raw = (int32_t)(k->x * 65536.0f);
@@ -754,7 +760,8 @@ static void test_frame(void)
             b->destY = (int16_t)(k->y + (k->ty - k->y) * 20.0f);
             b->speed = k->speed;
             s_was.have = 0;
-        }
+        } else if (t < 25)                          /* (the match goes on: a kick under way still came to it, or it was put on the centre spot) */
+            s_spoiled |= hypotf((float)b->deltaX.raw / 65536.0f, (float)b->deltaY.raw / 65536.0f) > (float)k->speed / 512.0f + 0.3f || (t > 1 && s_was.have && hypotf((float)b->x.raw / 65536.0f - s_was.x, (float)b->y.raw / 65536.0f - s_was.y) > 8.0f);
         const char *dir = getenv("SWOS_SCREENSHOT_DIR");
         if (dir && (t == 3 || t == 6 || t == 9 || t == 12 || t == 16 || t == 22 || t == 30 || t == 60)) {
             char path[600];
@@ -766,14 +773,24 @@ static void test_frame(void)
         for (int32_t j = 0; j < NV; j++)
             for (int32_t n = 0; n < NX; n++)
                 s_moved[i] = fmaxf(s_moved[i], fabsf(s_cloth[k->c].p[j][n].d - s_rest[j][n].d));
-        s_rested += t == EACH_ONE - 1 && !s_cloth[k->c].awake;
+        if (t >= EACH_ONE - 1) {
+            if (s_spoiled && s_again < 30) {        /* (not the shot meant: once more) */
+                s_moved[i] = 0.0f;
+                s_again++;
+            } else {
+                s_rested += !s_cloth[k->c].awake;
+                s_shot++;
+            }
+            s_spoiled = 0;
+            s_from += EACH_ONE;
+        }
         return;
     }
     const int32_t ok = s_ready && s_threadsDrawn > 1000 && !s_left && s_rested == SHOTS && s_moved[1] > 0.5f &&
                        s_moved[5] > 0.5f && s_moved[2] > 1.5f * s_moved[1] && s_moved[6] > 1.5f * s_moved[5] && s_moved[3] > 1.0f;
     fprintf(stdout, "GOALNET TEST %s: mesh %s, gave %.1f slow and %.1f fast, %.1f and %.1f, from behind %.1f pixels; %d at rest; "
-            "%d of the old net's left; %d thread pixels\n", ok ? "PASS" : "FAIL", kMesh[s_mesh], s_moved[1], s_moved[2], s_moved[5],
-            s_moved[6], s_moved[3], (int)s_rested, (int)s_left, (int)s_threadsDrawn);
+            "%d of the old net's left; %d thread pixels; %d shots again\n", ok ? "PASS" : "FAIL", kMesh[s_mesh], s_moved[1], s_moved[2], s_moved[5],
+            s_moved[6], s_moved[3], (int)s_rested, (int)s_left, (int)s_threadsDrawn, (int)s_again);
     exit(ok ? 0 : 1);
 }
 
