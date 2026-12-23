@@ -278,9 +278,10 @@ static int32_t md_sprite(const Sprite *spr, const SpriteGraphics *gfx, int16_t *
  * the net as a wave, the threads swinging and settling over ~3 s; the posts and the crossbar stay.
  * Where it stretches it catches the light. */
 static float s_netHitX = 336.0f;
+extern int32_t GoalNet_Drawn(void) __attribute__((weak));      /* (the Goal Nets mod's net moves by itself) */
 static void net_cloth(void)
 {
-    if (!s_on[5] || !s_netGoal)
+    if (!s_on[5] || !s_netGoal || (GoalNet_Drawn && GoalNet_Drawn()))
         return;
     const int32_t f = (int32_t)ModApi_MatchFrames();
     const float t = (float)(f - (s_netUntil - 150));    /* frames since the goal */
