@@ -258,21 +258,11 @@ static void cast(float px, float py, float len, float wide, int32_t sunBy)
     }
 }
 
-/* A goal's shadow: its two posts' and, between their tips, the crossbar's -- for each light, the
- * bar `GOAL_H` up lands where a man's head's shadow would (at the end of his). World x0 (the left
- * post) and the goal line's y. */
-#define GOAL_W 72.0f
-#define GOAL_H 20.0f
-static void goal_shadow(float x0, float lineY, int32_t top)
+/* What is level and off the ground, between picture points px[0], py[0] and px[1], py[1]: a light's
+ * shadow of a point h up is at the end of the shadow of a pole h high, `len` cast()'s. `r` its half
+ * width, `dark` how dark beside a man's. */
+static void bar_shadow(const float px[2], const float py[2], float len, float r, float dark)
 {
-    (void)top;
-    const float len = GOAL_H * 0.5f;    /* (cast(): a man 15 high is 7.5) */
-    float px[2], py[2];
-    for (int32_t i = 0; i < 2; i++) {
-        ModApi_LightFromWorld(x0 + 1.0f + (float)i * (GOAL_W - 2.0f), lineY, &px[i], &py[i]);
-        cast(px[i], py[i], len, 0.8f, BY_SUN);
-    }
-    /* the bar: a light's shadow of a point h up is at the end of the shadow of a pole h high */
     for (int32_t L = 0; L < 5; L++) {
         float vx, vy, l, k;
         if (L == 0) {
@@ -300,14 +290,31 @@ static void goal_shadow(float x0, float lineY, int32_t top)
         }
         const float ax = px[0] + vx * l, ay = py[0] + vy * l, bx = px[1] + vx * l, by = py[1] + vy * l;
         if (s_pixel) {
-            tone_line(ax, ay, bx, by, 0.8f, 0, k * 0.8f, L == 0 ? BY_SUN : BY_LAMP);
+            tone_line(ax, ay, bx, by, r, 0, k * dark, L == 0 ? BY_SUN : BY_LAMP);
             continue;
         }
         const float n = fmaxf(fabsf(bx - ax), fabsf(by - ay));
         const float ang = atan2f(by - ay, bx - ax);
-        ModApi_LightShadeEllipse((ax + bx) * 0.5f, (ay + by) * 0.5f, n * 0.5f + 0.8f, 0.9f, ang, 0.5f,
-                                 1.0f - k * 0.8f, 1.0f - k * 0.76f, 1.0f - k * 0.64f);
+        ModApi_LightShadeEllipse((ax + bx) * 0.5f, (ay + by) * 0.5f, n * 0.5f + r, r + 0.1f, ang, 0.5f,
+                                 1.0f - k * dark, 1.0f - k * dark * 0.95f, 1.0f - k * dark * 0.8f);
     }
+}
+
+/* A goal's shadow: its two posts' and, between their tips, the crossbar's -- for each light, the
+ * bar `GOAL_H` up lands where a man's head's shadow would (at the end of his). World x0 (the left
+ * post) and the goal line's y. */
+#define GOAL_W 72.0f
+#define GOAL_H 20.0f
+static void goal_shadow(float x0, float lineY, int32_t top)
+{
+    (void)top;
+    const float len = GOAL_H * 0.5f;    /* (cast(): a man 15 high is 7.5) */
+    float px[2], py[2];
+    for (int32_t i = 0; i < 2; i++) {
+        ModApi_LightFromWorld(x0 + 1.0f + (float)i * (GOAL_W - 2.0f), lineY, &px[i], &py[i]);
+        cast(px[i], py[i], len, 0.8f, BY_SUN);
+    }
+    bar_shadow(px, py, len, 0.8f, 0.8f);
 }
 
 extern int32_t BallBoys_HideBall(void) __attribute__((weak));   /* (the Matchday mod's, when it is in the build) */
@@ -507,6 +514,26 @@ int32_t Floodlights_BallShadow(float wx, float wy)
     float px, py;
     ModApi_LightFromWorld(wx, wy, &px, &py);
     cast(px + 0.5f, py + 0.5f, 3.0f, 1.6f, BALL_BY_SUN);
+    return 1;
+}
+
+/* And for a flat thing another mod carries or lays on the grass (Medics' stretcher): `half` its half
+ * length, level, `lift` pixels up, over world wx, wy. */
+int32_t Floodlights_BoardShadow(float wx, float wy, float half, float lift)
+{
+    if (!Mods_IsOn(SLUG) || !ModApi_InMatch())
+        return 0;
+    float px[2], py[2];
+    ModApi_LightFromWorld(wx - half, wy, &px[0], &py[0]);
+    ModApi_LightFromWorld(wx + half, wy, &px[1], &py[1]);
+    bar_shadow(px, py, lift * 0.5f, 3.0f, 1.0f);
+    if (s_nRects < (int32_t)(sizeof s_rects / sizeof s_rects[0])) {     /* (untile_goal_shadows leaves it alone) */
+        s_rects[s_nRects].x = (int16_t)(px[0] - 5.0f);
+        s_rects[s_nRects].y = (int16_t)(py[0] - 12.0f);
+        s_rects[s_nRects].w = (int16_t)(2.0f * half + 10.0f);
+        s_rects[s_nRects].h = 16;
+        s_nRects++;
+    }
     return 1;
 }
 
