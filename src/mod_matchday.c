@@ -45,11 +45,11 @@ enum { K_PAPER, K_CONFETTI, K_SMOKE, K_BREATH };
 /* A bit: world x, y (confetti: the screen's), its height z, how it moves, its life. */
 typedef struct { float x, y, z, vx, vy, vz, phase; int16_t life, age; uint8_t kind, colour; const Sprite *man; } Bit;
 /* A flare: where it burns (world), its colour, and -- one thrown onto the pitch -- its flight. */
-typedef struct { float x, y, z, vx, vy, vz; int16_t life; uint8_t colour, flying; } Flare;   /* colour: its team, 0 / 1 */
+typedef struct { float x, y, z, vx, vy, vz; int16_t life; uint8_t colour, flying; } Flare;   /* colour: its team, 0 / 1, and 2 for the shirt's second colour */
 #define FLARES 20
 /* each team's flares and smoke in its kit's colour (made at the first frames: build_colours); a
- * white kit's flares burn a warm white */
-static float kFlareRgb[2][3] = { { 1.0f, 0.22f, 0.06f }, { 0.30f, 0.45f, 1.0f } };
+ * white kit's flares burn a warm white. A shirt of two colours: half of them in each */
+static float kFlareRgb[4][3] = { { 1.0f, 0.22f, 0.06f }, { 0.30f, 0.45f, 1.0f }, { 1.0f, 0.22f, 0.06f }, { 0.30f, 0.45f, 1.0f } };
 
 static Bit s_p[MAX_P];
 static int32_t s_n;
@@ -166,6 +166,9 @@ static void supporters_point(int32_t team, float *x, float *y)
     *y = top ? 44.0f + rnd() * 16.0f : 824.0f + rnd() * 18.0f;
 }
 
+/* (the Supporters mod: the flares at the start are lit when it calls for them) */
+extern int32_t Hinchada_LightsFlares(void) __attribute__((weak));
+
 static void light_flares(int32_t n, int32_t frames, int32_t team)
 {
     if (no_crowd())
@@ -180,7 +183,7 @@ static void light_flares(int32_t n, int32_t frames, int32_t team)
             continue;
         memset(&s_flare[i], 0, sizeof s_flare[i]);
         supporters_point(team, &s_flare[i].x, &s_flare[i].y);
-        s_flare[i].colour = (uint8_t)team;
+        s_flare[i].colour = (uint8_t)(team + (n & 1) * 2);
         s_flare[i].life = (int16_t)(frames + rnd() * frames * 0.5f);
         n--;
         /* now and then one is thrown onto the track, still burning */
@@ -216,6 +219,29 @@ static void confetti(int32_t n)
     }
 }
 
+/* The first of these palette entries that is light enough for a flare, as its light; that entry, -1 none. */
+static int32_t flare_colour(const int32_t *pick, int32_t n, float rgb[3])
+{
+    for (int32_t k = 0; k < n; k++) {
+        uint8_t r, g, b;
+        if (pick[k] < 0 || pick[k] > 255)
+            continue;
+        ModApi_PaletteColour((uint8_t)pick[k], &r, &g, &b);
+        if (r + g + b < 120)
+            continue;
+        const float m = (float)(r > g ? (r > b ? r : b) : (g > b ? g : b));
+        rgb[0] = (float)r / m;
+        rgb[1] = (float)g / m;
+        rgb[2] = (float)b / m;
+        if (rgb[0] > 0.85f && rgb[1] > 0.85f && rgb[2] > 0.85f) {
+            rgb[1] = 0.88f;                         /* (white: a warm white) */
+            rgb[2] = 0.70f;
+        }
+        return pick[k];
+    }
+    return -1;
+}
+
 static void build_colours(void)
 {
     static const uint8_t paper[4][3] = { { 250, 250, 250 }, { 200, 220, 255 }, { 255, 250, 200 }, { 235, 235, 235 } };
@@ -233,23 +259,10 @@ static void build_colours(void)
         if (!ModApi_MatchKit(t, &type, &shirt, &stripes, &shorts))
             continue;
         const int32_t pick[3] = { shirt, type ? stripes : shorts, shorts };
-        for (int32_t k = 0; k < 3; k++) {
-            uint8_t r, g, b;
-            if (pick[k] < 0 || pick[k] > 255)
-                continue;
-            ModApi_PaletteColour((uint8_t)pick[k], &r, &g, &b);
-            if (r + g + b < 120)
-                continue;
-            const float m = (float)(r > g ? (r > b ? r : b) : (g > b ? g : b));
-            kFlareRgb[t][0] = (float)r / m;
-            kFlareRgb[t][1] = (float)g / m;
-            kFlareRgb[t][2] = (float)b / m;
-            if (kFlareRgb[t][0] > 0.85f && kFlareRgb[t][1] > 0.85f && kFlareRgb[t][2] > 0.85f) {
-                kFlareRgb[t][1] = 0.88f;            /* (white: a warm white) */
-                kFlareRgb[t][2] = 0.70f;
-            }
-            break;
-        }
+        const int32_t first = flare_colour(pick, 3, kFlareRgb[t]), other = first == stripes ? shirt : stripes;
+        memcpy(kFlareRgb[t + 2], kFlareRgb[t], sizeof kFlareRgb[t]);
+        if (type)                                   /* (one near black gives no light: all in the first) */
+            flare_colour(&other, 1, kFlareRgb[t + 2]);
     }
 }
 
@@ -351,7 +364,7 @@ static void move(void)
     /* paper for the first seconds, flares at kick-off */
     if (s_on[0] && f < 400 && f % 3 == 0)
         paper(3);
-    if (s_on[1] && f == 20)
+    if (s_on[1] && f == 20 && !(Hinchada_LightsFlares && Hinchada_LightsFlares()))
         light_flares(4, 1500, -1);
     if (s_on[1] && f > 600 && f % 1500 == 0 && rnd() < 0.5f)   /* (and now and then in the match) */
         light_flares(1 + (int32_t)(rnd() * 2.0f), 700, rnd() < 0.5f ? 0 : 1);
@@ -631,7 +644,7 @@ static void draw(void)
             const float age = (float)b->age / (float)b->life;     /* 0 .. 1 */
             const float r = 6.0f + age * 28.0f;
             const float a = 0.30f * (1.0f - age) * (1.0f - age * 0.3f);
-            const float *c = kFlareRgb[b->colour & 1];
+            const float *c = kFlareRgb[b->colour & 3];
             /* a coloured haze: shade toward its colour, and its colour's light (whiter as it thins) */
             const float tint = 0.65f * (1.0f - age);
             const float cr = c[0] * tint + 0.75f * (1.0f - tint), cg = c[1] * tint + 0.75f * (1.0f - tint),
@@ -684,7 +697,7 @@ static void draw(void)
         float px, py;
         ModApi_LightFromWorld(s_flare[i].x, s_flare[i].y, &px, &py);
         py -= s_flare[i].z;
-        const float *c = kFlareRgb[s_flare[i].colour & 1];
+        const float *c = kFlareRgb[s_flare[i].colour & 3];
         const float fl = 0.75f + 0.25f * sinf((float)f * 1.7f + (float)i) * sinf((float)f * 0.63f + (float)i * 2.0f);
         const float big = s_flare[i].flying ? 0.6f : 1.0f;
         if (s_pixel) {
@@ -777,6 +790,14 @@ static void md_event(const ModMatchEvent *e)
     default:
         break;
     }
+}
+
+/* The Supporters mod's: flares for a team's end. Nothing while this mod or its flares are off. */
+void Matchday_Flares(int32_t team, int32_t n, int32_t frames)
+{
+    extern int32_t Mods_IsOn(const char *slug);
+    if (Mods_IsOn(SLUG) && s_on[1] && team >= 0 && team < 2)
+        light_flares(n, frames, team);
 }
 
 static void md_start(void)
