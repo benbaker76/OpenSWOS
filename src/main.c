@@ -36,6 +36,22 @@
 #include <sys/stat.h>        /* stat: the Mac bundle's Resources */
 #endif
 
+#ifdef __amigaos4__
+/* AmigaOS version string and stack cookie (visible with Version and the Shell). The stack is
+ * 1 MB: the mod loader recurses through a mod's folders, and the default task stack is small.
+ * RELEASE_DATE (dd.mm.yyyy) is passed by Makefile.ppc-amigaos: the day the binary was compiled. */
+#ifndef RELEASE_DATE
+#define RELEASE_DATE "unknown"
+#endif
+#ifndef AMIGA_VERSION
+#define AMIGA_VERSION "1.0"
+#endif
+#define VSTRING "OpenSWOS " AMIGA_VERSION " (" RELEASE_DATE ")"
+#define VERSTAG "\0$VER: " VSTRING
+static const char stack[] __attribute__((used)) = "$STACK:1000000";
+static const char version[] __attribute__((used)) = VERSTAG;
+#endif // __amigaos4__
+
 #include "test_rules.h"
 #include "platform_sdl.h"
 #include "swos_settings.h"

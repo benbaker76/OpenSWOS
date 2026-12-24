@@ -358,7 +358,13 @@ void swos_save_dir_init(void)
     char user[512];
 
 # if defined(__amigaos4__)
-    const int portable = swos_progdir(user, sizeof user) == 0;   /* OS4: PROGDIR: is the player's folder */
+    /* OS4: PROGDIR:userdata is the player's folder, as upstream's portable mode: SWOS.ini, save/ and
+     * DLC mods there, so the player's mods/ is never the canonical PROGDIR:mods. */
+    int portable = swos_progdir(user, sizeof user - 16) == 0;
+    if (portable) {
+        size_t n = strlen(user);     /* (a volume root, "Games2:", takes no "/") */
+        strcpy(user + n, n && user[n - 1] == ':' ? "userdata" : "/userdata");
+    }
 # elif defined(SWOS_PORTABLE_DIR)
     const int portable = portable_user_dir(user, sizeof user);
 # else

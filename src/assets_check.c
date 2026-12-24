@@ -222,8 +222,15 @@ void AssetsCheck_Run(PlatformInitOptions *opts, const char *iniPath)
         const SDL_MessageBoxData box = { SDL_MESSAGEBOX_WARNING, NULL, "No game data", msg,
                                          haveSetup ? 2 : 1, buttons, NULL };
         int hit = 0;
+        /* The 50 Hz timer thread (started by Platform_Init) renders the empty window and pumps audio
+         * on its own while this box waits: on the software renderer that is a busy CPU for as long
+         * as the box is open. Nothing of the game runs until the player answers, so stop it. */
+        { extern void Platform_QuiesceTimerThread(void); Platform_QuiesceTimerThread(); }
         if (SDL_ShowMessageBox(&box, &hit) == 0 && hit == 1)
             AssetsCheck_LaunchSetupHeadless();   /* (the window only when it needs the player) */
+#ifdef __amigaos4__
+        { extern void Platform_Shutdown(void); Platform_Shutdown(); }   /* the timer and audio pump threads */
+#endif
         SDL_Quit();
         exit(1);
     }

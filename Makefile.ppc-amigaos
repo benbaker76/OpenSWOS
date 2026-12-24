@@ -43,6 +43,7 @@ CFLAGS  = -mcrt=$(LIBC) -O2 -g -std=gnu11 -fno-strict-aliasing -fno-builtin \
           -U amiga -U amigaos -U AMIGA -U AMIGAOS -DSTBI_NO_THREAD_LOCALS \
           -Wno-braces -Wno-address-of-packed-member -Wno-strict-aliasing \
           -Wno-array-bounds -Wno-stringop-overflow \
+          -DRELEASE_DATE=\"$(shell date +%d.%m.%Y)\" \
           -include $(INCDIR)/swos_platform.h -I$(SRCDIR) -I$(INCDIR) $(SDL2_CFLAGS) $(EXTRA_CFLAGS)
 
 LDFLAGS = -mcrt=$(LIBC)

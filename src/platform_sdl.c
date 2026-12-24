@@ -549,6 +549,16 @@ void Platform_QuiesceTimerThread(void)
     SDL_Delay(100);
 }
 
+#ifdef __amigaos4__
+/* atexit: the timer callback first (it calls AudioSDL_Tick), then the audio pump thread and device.
+ * Both are safe to run again from Platform_Shutdown. */
+static void os4_stop_threads(void)
+{
+    Platform_QuiesceTimerThread();
+    AudioSDL_Shutdown();
+}
+#endif
+
 /* A live netplay match hands the machine back to the menus when it ends
  * (src/netplay_match.c, liveEnd): the ISR, the audio tick and the fallback render go
  * back to the timer worker. The rollback rig and the corpus runs never call it. */
@@ -1222,6 +1232,12 @@ int Platform_Init(const PlatformInitOptions *opts)
      * wasm need SharedArrayBuffer/COOP+COEP — avoided entirely). */
     SDL_InitSubSystem(SDL_INIT_TIMER);
     s_tick_timer = SDL_AddTimer((Uint32)(1000 / Platform_ActivePacingFps()), tick_timer_cb, NULL);
+#ifdef __amigaos4__
+    /* Many paths leave through exit() without Platform_Shutdown (the "No game data" box, errors).
+     * On OS4 SDL's threads are tasks of their own and outlive the program -- the audio pump kept
+     * running on a closed device. Stop them on every exit. */
+    { static int s_atexitDone; if (!s_atexitDone) { s_atexitDone = 1; atexit(os4_stop_threads); } }
+#endif
 #endif
 
     return 0;
@@ -1229,6 +1245,13 @@ int Platform_Init(const PlatformInitOptions *opts)
 
 void Platform_Shutdown(void)
 {
+#ifdef __amigaos4__
+    /* SDL_RemoveTimer does not wait for a callback already running: the 50 Hz one could be inside
+     * AudioSDL_Tick (SDL_GetQueuedAudioSize) as AudioSDL_Shutdown closed the device -- a DSI in the
+     * SDLTimer thread on OS4. Quiesce first: it flags the callback to return at once and waits out
+     * the one in flight. */
+    Platform_QuiesceTimerThread();
+#endif
     if (s_tick_timer) { SDL_RemoveTimer(s_tick_timer); s_tick_timer = 0; }
     if (s_render_mtx) { SDL_DestroyMutex(s_render_mtx); s_render_mtx = NULL; }
     if (s_isr_mtx)    { SDL_DestroyMutex(s_isr_mtx);    s_isr_mtx    = NULL; }
