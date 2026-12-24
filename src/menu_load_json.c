@@ -669,11 +669,15 @@ int MenuJson_BuildPacked(const char *j, int jl, uint8_t *out, int outcap)
 #endif /* MENU_JSON_BUILD */
 
 #ifdef SWOS_SDL_BUILD
+/* (SDL) Where menu_slurp last read from; s_slurpOwn: the game's own beside the binary, not a mod's. */
+static char s_slurpWhere[1024];
+static int  s_slurpOwn;
+
 static uint8_t *menu_slurp(const char *path, int *out_len)
 {
     /* Anchored at the data root — rom:/ on the Switch (swos_io.h). */
     char anchored[1024];
-    const char *where = swos_data_path(path, anchored, (uint32_t)sizeof anchored);
+    const char *where = s_slurpOwn ? path : swos_data_path(path, anchored, (uint32_t)sizeof anchored);
     {   /* Never the assets folder's: it holds what the setup makes from the player's own game,
          * and menus are the project's own (the setup writes none) -- so one there is a stale
          * copy, and it took a beta's MODS row and MODES button (2026-11-05). A mod's menu
@@ -686,6 +690,7 @@ static uint8_t *menu_slurp(const char *path, int *out_len)
             where = path;
         }
     }
+    snprintf(s_slurpWhere, sizeof s_slurpWhere, "%s", where);
     FILE *f = fopen(where, "rb");
     if (!f) return NULL;
     fseek(f, 0, SEEK_END);
@@ -960,8 +965,162 @@ uint8_t *MenuJson_Load(const char *name)
     return copy;
 }
 #else
+#ifdef SWOS_SDL_BUILD
+#include "mods.h"
+
+/* The "items" array of a menu's JSON at the top level: the offsets of its '[' and ']'. 0 if none. */
+static int items_span(const char *s, int len, int *open, int *close)
+{
+    int depth = 0, inStr = 0, i, key = -1;
+    for (i = 0; i < len; i++) {
+        const char c = s[i];
+        if (inStr) {
+            if (c == '\\')
+                i++;
+            else if (c == '"')
+                inStr = 0;
+            continue;
+        }
+        if (c == '"') {
+            if (depth == 1 && key < 0 && len - i > 8 && !memcmp(s + i, "\"items\"", 7))
+                key = i;
+            inStr = 1;
+        } else if (c == '{' || c == '[') {
+            if (c == '[' && depth == 1 && key >= 0 && *open < 0)
+                *open = i;
+            depth++;
+        } else if (c == '}' || c == ']') {
+            depth--;
+            if (c == ']' && depth == 1 && *open >= 0) {
+                *close = i;
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
+/* A mod's menu file that names a handler of that mod's ("<slug>.<name>") which its code does not
+ * have: a file left over from another version of the mod -- an update that put the new files over
+ * the old ones and removed none (an installer run over an older game, a zip unpacked over one, a
+ * copy). Built, the entries would call nothing; a whole menu copied (the overlay) would stand for
+ * the game's own with them. Such a file is not used, whatever put it there (2026-12-16: 0.9b's
+ * MY CUSTOM TEAMS copy, after the mod went to an addition, broke the menu for a tester). */
+static int names_missing_handler(const char *slug, const char *j, int jl, const char *file)
+{
+    const size_t sl = strlen(slug);
+    for (int i = 0; i + (int)sl + 2 < jl; i++) {
+        char name[80];
+        int k = 0, q = i + 1;
+        if (j[i] != '"' || strncmp(j + q, slug, sl) != 0 || j[q + (int)sl] != '.')
+            continue;
+        while (q < jl && j[q] != '"' && k < (int)sizeof name - 1)
+            name[k++] = j[q++];
+        name[k] = 0;
+        if (!resolve_symbol(name)) {
+            fprintf(stderr, "[menu-json] %s: not used -- it names %s, which the mod does not have "
+                            "(a file of another version of it)\n", file, name);
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* The enabled mod whose folder `where` is in, -1 none. */
+static int32_t mod_of_file(const char *where)
+{
+    for (int32_t m = 0; m < Mods_Count(); m++) {
+        const char *dir = Mods_Dir(m);
+        const size_t n = strlen(dir);
+        if (n && strncmp(where, dir, n) == 0 && (where[n] == '/' || where[n] == '\\'))
+            return m;
+    }
+    return -1;
+}
+
+/* A mod's additions to a menu (docs/MODS.md "Menu additions"): data_json/menus/<name>.add.json in
+ * an enabled mod's folder holds only "items" -- the entries it adds, after the menu's own, so their
+ * ordinals follow the menu's last. Each mod's are put in, in the mods' order; the menu itself is
+ * the game's (or a mod's whole copy, the overlay). Returns the JSON to build, `j` or a new one. */
+static uint8_t *merge_mod_additions(const char *name, uint8_t *j, int *jl)
+{
+    for (int32_t m = 0; m < Mods_Count(); m++) {
+        char mp[1300];
+        int al = 0, ao = -1, ac = -1, bo = -1, bc = -1;
+        snprintf(mp, sizeof mp, "%s/data_json/menus/%s.add.json", Mods_Dir(m), name);
+        FILE *f = fopen(mp, "rb");
+        if (!f)
+            continue;
+        fseek(f, 0, SEEK_END);
+        al = (int)ftell(f);
+        fseek(f, 0, SEEK_SET);
+        char *a = al > 0 ? (char *)malloc((size_t)al) : NULL;
+        if (a && fread(a, 1, (size_t)al, f) != (size_t)al) {
+            free(a);
+            a = NULL;
+        }
+        fclose(f);
+        if (!a || !items_span(a, al, &ao, &ac) || !items_span((const char *)j, *jl, &bo, &bc)) {
+            fprintf(stderr, "[menu-json] %s: %s has no \"items\" to add (or the menu none) -- left out\n", name, mp);
+            free(a);
+            continue;
+        }
+        if (names_missing_handler(Mods_Id(m), a, al, mp)) {
+            free(a);
+            continue;
+        }
+        {   /* the menu's items, a comma if it had any, the mod's, the rest of the menu */
+            int k, empty = 1, added = 0;
+            for (k = bo + 1; k < bc; k++)
+                if ((unsigned char)j[k] > ' ') { empty = 0; break; }
+            for (k = ao + 1; k < ac; k++)
+                if ((unsigned char)a[k] > ' ') { added = 1; break; }
+            if (!added) {
+                free(a);
+                continue;
+            }
+            const int nl = *jl + (ac - ao - 1) + 1;
+            uint8_t *n = (uint8_t *)malloc((size_t)nl);
+            if (!n) {
+                free(a);
+                continue;
+            }
+            int w = 0;
+            memcpy(n, j, (size_t)bc); w = bc;
+            if (!empty) n[w++] = ',';
+            memcpy(n + w, a + ao + 1, (size_t)(ac - ao - 1)); w += ac - ao - 1;
+            memcpy(n + w, j + bc, (size_t)(*jl - bc)); w += *jl - bc;
+            free(j);
+            j = n;
+            *jl = w;
+            fprintf(stderr, "[menu-json] %s: entries added by %s\n", name, mp);
+        }
+        free(a);
+    }
+    return j;
+}
+#endif
+
 /* `name` is the path under data_json/menus/ without ".json", e.g. "swos2020/logInMenu".
  * Returns the packed menu for ShowMenu, or NULL (logged) if it cannot be built. */
+#ifdef SWOS_SDL_BUILD
+uint8_t *MenuJson_WithAdditions(const char *name, uint8_t *compiled)
+{
+    for (int32_t m = 0; m < Mods_Count(); m++) {
+        char mp[1300];
+        FILE *f;
+        snprintf(mp, sizeof mp, "%s/data_json/menus/%s.add.json", Mods_Dir(m), name);
+        if ((f = fopen(mp, "rb")) != NULL) {
+            uint8_t *menu;
+            fclose(f);
+            menu = MenuJson_Load(name);
+            return menu ? menu : compiled;
+        }
+    }
+    return compiled;
+}
+#endif
+
 uint8_t *MenuJson_Load(const char *name)
 {
     for (int i = 0; i < s_numDynamicMenus; i++)
@@ -981,10 +1140,24 @@ uint8_t *MenuJson_Load(const char *name)
     snprintf(path, sizeof path, "data_json/menus/%s.json", name);
     int jl = 0;
     uint8_t *j = menu_slurp(path, &jl);
+#ifdef SWOS_SDL_BUILD
+    {   /* (a mod's whole copy of the menu that names a handler the mod no longer has: the game's own) */
+        const int32_t m = j ? mod_of_file(s_slurpWhere) : -1;
+        if (m >= 0 && names_missing_handler(Mods_Id(m), (const char *)j, jl, s_slurpWhere)) {
+            free(j);
+            s_slurpOwn = 1;
+            j = menu_slurp(path, &jl);
+            s_slurpOwn = 0;
+        }
+    }
+#endif
     if (!j) {
         fprintf(stderr, "[menu-json] Load %s: cannot open %s\n", name, path);
         return NULL;
     }
+#ifdef SWOS_SDL_BUILD
+    j = merge_mod_additions(name, j, &jl);
+#endif
 
 #ifdef SWOS_SDL_BUILD
     static uint8_t packed[32768];

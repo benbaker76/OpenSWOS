@@ -29,6 +29,7 @@
 #include "conti_view.h"         /* VIEW WORLD: a world's cup rows */
 #include "conti_season.h"       /* Conti_ReplacesCopa */
 #include "swos_io.h"
+#include "mod_hooks.h"         /* ModHooks_TeamListOpens: a mod's closed countries (the moon mod) */
 #include <stdlib.h>            /* getenv — SWOS_DATA_JSON team-load wire-in; malloc (TeamFile_PutAside) */
 #include <string.h>            /* (TeamFile_PutAside) */
 
@@ -3019,6 +3020,31 @@ void SetTeamsCoordinates(void)
 static void style_marker_rows(void);   /* (below, with the world list's markers) */
 
 __attribute__((used, externally_visible))
+/* The countries or continents the list shows now (a5's bytes, in its order), NULL for a list of
+ * anything else: those a mod keeps closed are shown grey (closed_rows). */
+static const uint8_t *s_listCountries;
+
+/* SelectTeamsReinit, after SetCountryNames: a country or continent a mod keeps closed (ModDef
+ * teamListOpens: the moon mod's -- only the MILKY WAY and the three planets open, as in the demo's
+ * lists) grey. The cursor still goes to it and it blinks, but fire on it does nothing (loc_E3DC).
+ * (The entries come fresh from the menu's template every time it is shown.) */
+static void closed_rows(void)
+{
+#ifdef SWOS_SDL_BUILD
+    if (!s_listCountries)
+        return;
+    uint16_t k = _startingTeamIndex;
+    for (uint16_t o = 21; o < 87 && k < _chooseTeamsNumTeams; o++) {
+        MenuEntry *e = &_menuEntries[o];
+        if (e->isInvisible)
+            continue;
+        if (!ModHooks_TeamListOpens(s_listCountries[k]))
+            e->bgColor = (uint16_t)((e->bgColor & 0xFFF0) | PINK_TO_BROWN_7);
+        k++;
+    }
+#endif
+}
+
 void SelectTeamsReinit(void)
 {
     /* Adjust Y of entries 87-90 if too many teams+leagues */
@@ -3105,6 +3131,7 @@ void SelectTeamsReinit(void)
     SetLeagueNames();
     style_marker_rows();
     SetCountryNames();
+    closed_rows();
 
     /* Set cursor to previous selection if valid */
     uint16_t prevEntry = _prevSelectedTeamEntry;
@@ -3164,6 +3191,15 @@ void ChooseTeamsInit(void)
         _menuEntries[1].y += d7;
         _menuEntries[1].y += d7; /* same: y += 2*d7 total */
     }
+
+#ifdef SWOS_SDL_BUILD
+    /* A mod's closed NATIONAL TEAMS (ModDef teamListOpens -1: the moon mod's -- the demo had none to
+     * choose): grey and passed over */
+    if (!_menuEntries[1].isInvisible && !ModHooks_TeamListOpens(-1)) {
+        _menuEntries[1].isDisabled = 1;
+        _menuEntries[1].bgColor = (uint16_t)((_menuEntries[1].bgColor & 0xFFF0) | PINK_TO_BROWN_7);
+    }
+#endif
 
     if (d6 == 1) {
         if (_showClubTeams != 0) {
@@ -3679,6 +3715,7 @@ loc_E2D0:
     /* Build country names list */
     countryNamesPtr = _countryNames;
     cnCount = 0;
+    s_listCountries = NULL;
 
     if (d7 == 254 || (d7 >= CN_EUROPE && d7 <= CN_OCEANIA)) {
         /* loc_13E2F4: enumerate countries from the QualifyingGroup's countries[]
@@ -3712,6 +3749,7 @@ loc_E2D0:
             a5 = (void **)s_regions;
         }
         cPtr = (uint8_t *)a5;
+        s_listCountries = cPtr;
         for (;;) {
             cByte = *cPtr++;
             if (cByte == 255)
@@ -3809,6 +3847,16 @@ loc_E2D0:
     goto loc_E50A;
 
 loc_E3DC:
+#ifdef SWOS_SDL_BUILD
+    /* A country or continent a mod keeps closed (ModDef teamListOpens: the moon mod's): a press on
+     * it does nothing -- the list stays, the cursor where it was (the list shown again puts it on
+     * the stack's row: this one). */
+    if (!ModHooks_TeamListOpens(((uint8_t *)a5)[d7])) {
+        PushLastSelectedTeam();
+        d7 = d6;
+        goto loc_E012;
+    }
+#endif
     PushLastSelectedTeam();
 
     if (_showCupsAndOther != 0 || _playSeason != 0 || _teamsType != 0) {

@@ -140,11 +140,16 @@ static const char kHex[] = "0123456789abcdef";
 
 void Sd_TeamUuid5(const char *name, char out[37])
 {
+    Sd_Uuid5(kTeamNamespace, name, out);
+}
+
+void Sd_Uuid5(const uint8_t ns[16], const char *name, char out[37])
+{
     Sha1 s;
     uint8_t d[20];
     int32_t i, o = 0;
     sha1_init(&s);
-    sha1_update(&s, kTeamNamespace, 16);
+    sha1_update(&s, ns, 16);
     sha1_update(&s, (const uint8_t *)name, (uint32_t)strlen(name));
     sha1_final(&s, d);
     d[6] = (uint8_t)((d[6] & 0x0F) | 0x50);
@@ -467,6 +472,11 @@ static void team_checksum(const uint8_t *rec, char out[17])
     out[16] = 0;
 }
 
+/* The ids' namespace and the prefix of their names: 96/97's ("96-97/team/..."), or a mod's own
+ * (Sd_TeamFileToJsonNs: the moon mod's, "team/..."). */
+static const uint8_t *s_idNs = kTeamNamespace;
+static const char *s_idPrefix = "96-97/";
+
 static void emit_team(Jw *w, const uint8_t *b, int32_t withIds)
 {
     static const char *const kKit[10] = {
@@ -480,8 +490,8 @@ static void emit_team(Jw *w, const uint8_t *b, int32_t withIds)
 
     open_(w, NULL, "{");
     if (withIds) {
-        snprintf(name, sizeof name, "96-97/team/%d/%d", (int)b[0], (int)b[1]);
-        Sd_TeamUuid5(name, uuid);
+        snprintf(name, sizeof name, "%steam/%d/%d", s_idPrefix, (int)b[0], (int)b[1]);
+        Sd_Uuid5(s_idNs, name, uuid);
         team_checksum(b, sum);
         j_cstr(w, "uuid", uuid);
         j_cstr(w, "checksum", sum);
@@ -510,8 +520,8 @@ static void emit_team(Jw *w, const uint8_t *b, int32_t withIds)
     for (i = 0; i < PLAYERS_PER_TEAM; i++) {
         open_(w, NULL, "{");
         if (withIds) {
-            snprintf(name, sizeof name, "96-97/team/%d/%d/player/%d", (int)b[0], (int)b[1], (int)i);
-            Sd_TeamUuid5(name, uuid);
+            snprintf(name, sizeof name, "%steam/%d/%d/player/%d", s_idPrefix, (int)b[0], (int)b[1], (int)i);
+            Sd_Uuid5(s_idNs, name, uuid);
         }
         emit_player(w, b + 76 + i * PLAYER_REC_SIZE, withIds ? uuid : NULL);
         close_(w, "}");
@@ -604,4 +614,17 @@ int32_t Sd_TeamFileToJson(const char *fileName, const SgBuf *raw, SgBuf *outJson
     outJson->data = w.data;
     outJson->size = w.size;
     return 0;
+}
+
+/* Sd_TeamFileToJson with the ids derived from `ns` and named "<prefix>team/<country>/<ordinal>"
+ * (a mod's own teams: the moon mod's, ns its uuid, prefix ""). */
+int32_t Sd_TeamFileToJsonNs(const char *fileName, const SgBuf *raw, SgBuf *outJson, char *err,
+                            const uint8_t ns[16], const char *prefix)
+{
+    s_idNs = ns;
+    s_idPrefix = prefix;
+    const int32_t rc = Sd_TeamFileToJson(fileName, raw, outJson, err);
+    s_idNs = kTeamNamespace;
+    s_idPrefix = "96-97/";
+    return rc;
 }

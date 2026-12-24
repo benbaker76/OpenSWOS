@@ -411,6 +411,19 @@ static int32_t loadPitchMap2020(uint16_t mapIndex)
  * Loads a pitch map file by index into pitchDatBuffer.
  * Panics if file exceeds maximum size.
  * ================================================================ */
+/* The pitch map to load: the game's SWCPICHn.MAP, or a mod's in its place (ModDef pitchMapFile:
+ * the moon mod's crater pitch), whatever the pitch's number. The crowd's table reads the same
+ * file (Pitch_CrowdLayout). */
+static const char *pitch_map_file(uint16_t mapIndex)
+{
+#ifdef SWOS_SDL_BUILD
+    const char *mod = ModHooks_PitchMapFile();
+    if (mod)
+        return mod;
+#endif
+    return (const char *)_swcPitchMapFiles[mapIndex];
+}
+
 __attribute__((used, externally_visible))
 void LoadPitchMap(uint16_t mapIndex)
 {
@@ -426,7 +439,7 @@ void LoadPitchMap(uint16_t mapIndex)
     if (_pitchStyleOption && loadPitchMap2020(mapIndex))
         return;
 #endif
-    uint8_t *filename = (uint8_t *)_swcPitchMapFiles[mapIndex];
+    uint8_t *filename = (uint8_t *)pitch_map_file(mapIndex);
     uint32_t fileSize = 0;
     int16_t result;
 
@@ -1061,7 +1074,7 @@ int32_t Pitch_CrowdLayout(uint16_t mapIndex, uint16_t out[PITCH_CROWD_CELLS])
     }
     /* FixupAndColorPitchFile, Steps 1 and 1b: a slot's tile is its file offset over the
      * file's tile size, the slot's own number for an offset past the tiles. */
-    buf = crowd_file((const char *)_swcPitchMapFiles[mapIndex], &size);
+    buf = crowd_file(pitch_map_file(mapIndex), &size);
     if (!buf)
         return 0;
     if (size <= PITCH_POINTER_COUNT * 4u) {

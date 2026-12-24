@@ -1556,12 +1556,40 @@ void OnlineMenus_DrawOverlay(void)
 }
 #else   /* the game's own font (chat_style.h): the rows hold the text, two to a line */
 
-static void chat_row(int32_t row, const char *text, uint16_t color)
+static void chat_row_n(int32_t row, const char *text, int32_t len, uint16_t color)
 {
     MenuEntry *e = entry_at(MpGameSetupMenu_chatMsg00 + row);
-    snprintf(s_chatRow[row], sizeof s_chatRow[row], "%s", text);
+    snprintf(s_chatRow[row], sizeof s_chatRow[row], "%.*s", (int)len, text);
     e->fg = (uintptr_t)s_chatRow[row];
     e->stringFlags = (uint16_t)(kLeftAligned | color);
+}
+
+static void chat_row(int32_t row, const char *text, uint16_t color)
+{
+    chat_row_n(row, text, (int32_t)strlen(text), color);
+}
+
+/* How much of a line one row takes. The font's letters are not one width, and a line's length is
+ * counted in letters: 28 wide ones (a controller's name in USING ..., from this game or the other
+ * player's) ran out of the chat's column into MATCH's. Cut at a space where one is; the rest goes
+ * onto the next row. */
+static int32_t chat_fits(const char *text)
+{
+    extern int32_t ModApi_TextWidth(const char *text, int32_t small);
+    const int32_t room = (int32_t)entry_at(MpGameSetupMenu_chatMsg00)->dwWidth - 3, len = (int32_t)strlen(text);
+    char part[LOBBY_CHAT_TEXT + 1];
+    int32_t k, s;
+    for (k = len < LOBBY_CHAT_TEXT ? len : LOBBY_CHAT_TEXT; k > 1; k--) {
+        snprintf(part, sizeof part, "%.*s", (int)k, text);
+        if (ModApi_TextWidth(part, 1) <= room)
+            break;
+    }
+    if (k >= len)
+        return len;
+    for (s = k; s > 0; s--)
+        if (text[s] == ' ')
+            return s;
+    return k;
 }
 
 /* A line's colour: the bot's in yellow when someone arrives, green otherwise (SWOS 2020's colours);
@@ -1591,7 +1619,22 @@ static void chat_draw(void)
         char name[LOBBY_NAME_MAX + 2];
         if (!l)
             break;
-        chat_row(--r, l->text, chat_color(l));
+        {   /* (its rows, the last first: the rows fill from the bottom) */
+            enum { kParts = 4 };
+            int32_t from[kParts], to[kParts], parts = 0, at = 0;
+            const int32_t len = (int32_t)strlen(l->text);
+            do {
+                from[parts] = at;
+                at += parts == kParts - 1 ? len - at : chat_fits(l->text + at);
+                to[parts++] = at;
+                while (l->text[at] == ' ')
+                    at++;
+            } while (at < len && parts < kParts);
+            while (parts > 0 && r > 0) {
+                parts--;
+                chat_row_n(--r, l->text + from[parts], to[parts] - from[parts], chat_color(l));
+            }
+        }
         if (l->cont || r == 0)
             continue;
         if (l->who == LOBBY_CHAT_BOT)
@@ -1664,6 +1707,7 @@ void OnlineMenus_LobbyChatOpen(void) { ChatLine_Open(lobby_say); }
 static void selectInputChatMsg(void)
 {
     if (InputText(sizeof s_chatInput, (uint8_t *)entry_at(MpGameSetupMenu_inputChatMsg)) == 0 &&
+        !InputText_EndedByTab() &&      /* (TAB: closed, the line kept unsaid -- as in a match) */
         NetplayLobby_Say(s_chatInput) == 0)
         s_chatInput[0] = 0;
 }
@@ -1706,6 +1750,8 @@ static int32_t lobby_can_start(void)
     return NetplayLobby_CanStart() && Account_LobbyCanStart();
 }
 
+static int32_t s_tabChat;            /* TAB pressed: the chat field opens (lobby_tab_chat) */
+
 static void mpGameSetupMenu_OnDraw(void)
 {
     extern int _gDosGameplay;
@@ -1723,6 +1769,16 @@ static void mpGameSetupMenu_OnDraw(void)
     if (st == LOBBY_KICKOFF) {
         run_live_match();
         return;
+    }
+    if (s_tabChat) {                    /* TAB: the chat field (lobby_tab_chat) */
+        extern uint8_t _currentMenu[];
+        s_tabChat = 0;
+        if (st == LOBBY_OPEN) {
+            /* chosen and pressed, as fire on it does: the menu opens it once all of it is drawn
+             * (opened here, mid-draw, the rest of the lobby was not on the screen while typing) */
+            ((Menu *)_currentMenu)->selectedEntry = entry_at(MpGameSetupMenu_inputChatMsg);
+            Menu_PressSelected();
+        }
     }
 
     lobby_layout();
@@ -1958,6 +2014,12 @@ static struct {
 
 enum { kLineupControls = 2 };           /* TEAM_PLAYER_COACH: what the lobby plays a side as */
 
+/* The other player's own tactic when theirs is a USER one, as the lobby has it from them: the
+ * team screen's USER slots are this player's (play_match_menu.c g_playMatchOtherTactic). */
+static TeamTactics s_lineupOtherTactic;
+static int32_t     s_lineupOtherUser;
+static const TeamTactics *lineup_other_tactic(void) { return s_lineupOtherUser ? &s_lineupOtherTactic : NULL; }
+
 /* The two sides where the team screen looks for them; the lobby's own state kept. */
 static void lineup_begin(void)
 {
@@ -1994,6 +2056,16 @@ static void lineup_begin(void)
 
     _selectedTeams[0] = p->team;
     _selectedTeams[1] = other && other->hasTeam ? other->team : p->team;
+    /* The other side in the tactic the lobby has for it (its team record's is the team file's). */
+    s_lineupOtherUser = 0;
+    if (other && other->hasTeam) {
+        _selectedTeams[1].team.tactics = (uint8_t)other->tactic;
+        if (other->tactic >= TACTIC_USER_A) {
+            s_lineupOtherTactic = other->userTactic;
+            s_lineupOtherTactic.name[sizeof s_lineupOtherTactic.name - 1] = 0;
+            s_lineupOtherUser = 1;
+        }
+    }
     Uniform_Clear();
     lobby_unbake_kit(&_selectedTeams[0]);   /* its own kits back; what it was sent in is a choice */
     UniformMenu_SetOnline(other && other->hasTeam, NetplayLobby_LocalPlayer() == 1);
@@ -2084,6 +2156,7 @@ static void lineup_screen(void)
                                      TeamFileEx *team1, TeamFileEx *team2);
     extern const char *g_playMatchStartLabel;
     extern int32_t (*g_playMatchStartRefused)(const TeamFileEx *team);
+    extern const TeamTactics *(*g_playMatchOtherTactic)(void);
     extern TeamFileEx _selectedTeams[SELECTED_TEAMS_MAX];
     extern uint16_t   _exitGameFlag;
     static char confirm[] = "CONFIRM";
@@ -2097,10 +2170,12 @@ static void lineup_screen(void)
     g_playMatchStartLabel = confirm;
     g_playMatchStartRefused = NetplayLobby_LegBlocked;     /* (a second leg: no CONFIRM while the
                                                              * first's injured or sent off play) */
+    g_playMatchOtherTactic = lineup_other_tactic;          /* (their USER tactic, not this player's slot) */
     ShowPlayMatchMenu(1, (int16_t)NetplayLobby_Rules()->maxSubs, 0, 1, 1,
                       &_selectedTeams[0], &_selectedTeams[1]);
     g_playMatchStartLabel = NULL;
     g_playMatchStartRefused = NULL;
+    g_playMatchOtherTactic = NULL;
     confirmed = _exitGameFlag == 0;     /* EXIT sets it; CONFIRM (the PLAY button) does not */
     _exitGameFlag = 0;
     lineup_end();
@@ -2945,12 +3020,28 @@ static const void *find_handler(const char *name)
     return NULL;
 }
 
+/* TAB in the lobby opens its chat field, as TAB opens the chat in a match (ChatLine_SetTabOpener);
+ * a TAB in the field closes it again, unsaid (selectInputChatMsg). Only with the lobby itself the
+ * screen, open, and no field being typed in. The field is opened from the lobby's draw, not from
+ * the event that brought the TAB (s_tabChat): typing in it runs the menu's own loop. */
+static int32_t lobby_tab_chat(void)
+{
+    extern uint8_t _currentMenu[];
+    extern volatile uint16_t _gTextInputActive;
+    if (_gTextInputActive || ((Menu *)_currentMenu)->onDraw != (MenuVoidFn)mpGameSetupMenu_OnDraw ||
+        NetplayLobby_State() != LOBBY_OPEN)
+        return 0;
+    s_tabChat = 1;
+    return 1;
+}
+
 void OnlineMenus_Init(void)
 {
     static int32_t registered;
     if (registered)
         return;
     registered = 1;
+    ChatLine_SetTabOpener(lobby_tab_chat);
     MenuJson_RegisterSymbols(k_handlers, (int)(sizeof k_handlers / sizeof k_handlers[0]));
     if (FORK_HOOK(init))
         online_menus_fork()->init();

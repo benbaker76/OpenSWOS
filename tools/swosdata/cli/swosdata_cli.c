@@ -66,6 +66,7 @@ static int32_t usage(void)
             "       swosdata --amiga-mod MODDIR... [--remove-json]   (a mod's JSON as the Amiga's binary)\n"
             "                [--swos2020 DIR] [--world PACKAGE]   (OpenSWOS-World-<tag>.zip, or unpacked)\n"
             "                [--mods-dir DIR]     (with --world: install it there as a mod, world<tag>)\n"
+            "                [--moon-demo ADF]    (the Moon demo's disk: the moon mod into the mods folder)\n"
             "                [--out DIR [--res DIR]]   (no --out: report what was found;\n"
             "                                           no sources: the last install's, from --out's ASSETS.ini)\n"
             "       swosdata --compare OUT REF\n"
@@ -307,6 +308,11 @@ int main(int argc, char **argv)
                 fprintf(stderr, "not a world package (OpenSWOS-World-<tag>.zip): %s\n", v);
                 return 1;
             }
+        } else if (strcmp(a, "--moon-demo") == 0) {
+            if (SdSources_AddFile(&job.src, v) != 0 || !SdSources_HaveMoon(&job.src)) {
+                fprintf(stderr, "not the Moon demo's disk (Amiga Action 65, volume SWOS1): %s\n", v);
+                return 1;
+            }
         } else if (strcmp(a, "--out") == 0)
             snprintf(job.outDir, sizeof job.outDir, "%s", v);
         else if (strcmp(a, "--mods-dir") == 0)      /* a world as a mod, into this mods folder */
@@ -323,7 +329,7 @@ int main(int argc, char **argv)
     /* Nothing named on the command line: what the last install used (ASSETS.ini in --out). */
     if (job.outDir[0] && !job.src.adf1[0] && !job.src.adf2[0] && !job.src.hdf[0] && !job.src.lha[0] &&
         !job.src.dosDir[0] && !job.src.dosCd[0] && !job.src.dosFloppy1[0] && !job.src.dosFloppy2[0] &&
-        !job.src.jagRom[0] && !job.src.s2020Dir[0] && !job.src.world[0] &&
+        !job.src.jagRom[0] && !job.src.s2020Dir[0] && !job.src.world[0] && !job.src.moonDemo[0] &&
         SwosData_LoadSources(job.outDir, &job.src) > 0)
         printf("Sources: from %s/%s, the last install's\n", job.outDir, "ASSETS.ini");
     /* The PC game's CD in a drive, as the setup app looks for it: for a copy without the

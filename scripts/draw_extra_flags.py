@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # draw_extra_flags.py -- the flags mod's own flags (bin/mods/flags/flags/): those GoSquared's set lacks.
-#   python3 scripts/draw_extra_flags.py bin/mods/flags/flags   (writes 6 BMPs and a preview beside the folder)
+#   python3 scripts/draw_extra_flags.py bin/mods/flags/flags   (writes 9 BMPs and a preview beside the folder)
 # The flags GoSquared's set lacks, drawn here at the set's size: a 24x24 icon, white,
 # with the flag in its 22x16 middle (x 1..22, y 4..19).
 from PIL import Image
@@ -54,9 +54,26 @@ for x,y in star: put(yus,x,y,YRED)
 for x,y in star:                                        # (its gold edge, all round)
     for dx,dy in [(-1,0),(1,0),(0,-1),(0,1)]:
         if (x+dx,y+dy) not in star: put(yus,x+dx,y+dy,GOLD)
+# The moon mod's planets (docs/MOON.md): MOON, MERCURY and VENUS, a disc on black space with a few
+# stars -- the demo has no flags, so these are ours. flags.json's mods.moon gives them to the planets'
+# clubs; the national teams find them by name.
+SPACE=(8,8,32); STAR=(230,230,255)
+def planet(body, shade, marks=()):
+    f=field(SPACE)
+    for x,y in [(2,2),(18,1),(20,12),(3,13),(16,14),(1,8),(21,5)]: put(f,x,y,STAR)
+    for y in range(H):
+        for x in range(W):
+            d=(x-10.5)**2+(y-7.5)**2
+            if d<=6.2**2: f[y][x]=shade if (x-8.5)**2+(y-5.5)**2>4.6**2 and d>4.4**2 else body
+    for x,y in marks: put(f,x,y,shade)
+    return f
+moon=planet((205,205,210),(150,150,160),[(9,5),(13,8),(12,9),(8,10),(11,4)])
+mercury=planet((176,150,128),(122,102,90),[(10,6),(13,9),(8,9)])
+venus=planet((240,212,140),(196,160,90),[(7,7),(8,7),(12,10),(13,10),(14,10)])
 import sys
 out=sys.argv[1]
-for name,f in [('Soviet-Union',su),('East-Germany',dd),('Zaire',zr),('CIS',cis),('Yugoslavia',yu),('Yugoslavia-SFR',yus)]:
+for name,f in [('Soviet-Union',su),('East-Germany',dd),('Zaire',zr),('CIS',cis),('Yugoslavia',yu),('Yugoslavia-SFR',yus),
+               ('Moon',moon),('Mercury',mercury),('Venus',venus)]:
     icon(f).save(f'{out}/{name}.bmp')
 big=Image.new('RGB',(6*22*8+50,16*8),(40,120,40))
 for i,(name,f) in enumerate([('Soviet-Union',su),('East-Germany',dd),('Zaire',zr),('CIS',cis),('Yugoslavia',yu),('Yugoslavia-SFR',yus)]):

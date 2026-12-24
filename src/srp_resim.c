@@ -115,16 +115,17 @@ static void resim_finished(void)
         fflush(stdout);
         exit(0);
     }
-    if (firstDiff >= 0)
+    if (firstDiff >= 0) {
         printf("[resim] parts at frame %d: this build %08X, the recording %08X -- frames 0..%d "
                "agreed%s\n", (int)firstDiff, (unsigned)have, (unsigned)want, (int)firstDiff - 1,
                firstDiff == 0 ? " (none: the kick-off state itself differs)" : "");
-    if (firstDiff == 1 && !(s_rec.rules & P2P_RULE_VIEW_KNOWN))
-        printf("[resim] this recording does not say which view it was played on, and the view "
-               "moves the camera: try it with --view=%s\n", _gDosView ? "amiga" : "dos");
-    else
+        if (firstDiff == 1 && !(s_rec.rules & P2P_RULE_VIEW_KNOWN))
+            printf("[resim] this recording does not say which view it was played on, and the view "
+                   "moves the camera: try it with --view=%s\n", _gDosView ? "amiga" : "dos");
+    } else {
         printf("[resim] the match ended after %u of %u frames\n", (unsigned)played,
                (unsigned)s_rec.frames);
+    }
     fflush(stdout);
     exit(2);
 }

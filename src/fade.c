@@ -38,8 +38,22 @@ typedef short int16_t;
  * WSL2 the SDL_Timer thread that normally runs the ISR can be starved
  * by main-thread spinning, so we run the ISR ourselves (throttled to
  * 50 Hz) and SDL_Delay to yield CPU. */
+/* Set while a fade is to be SEEN on the frame that stands (highlight.c, the black frame of a
+ * scene taken with SPACE): the wait shows that frame again at the fade's level, a frame's time
+ * each, as the match's pause does. Otherwise the fades wait without a picture, as they did. */
+int g_fadeShowsFrames;
+
 static inline void fade_wait_one_isr_tick(void)
 {
+#ifndef SWOS_WASM_BUILD
+    if (g_fadeShowsFrames) {
+        extern int Platform_VBlank(void);
+        extern void Platform_KeepFrameFresh(void);
+        Platform_KeepFrameFresh();
+        Platform_VBlank();
+        return;
+    }
+#endif
     RunInt3HandlerThrottled();
 #ifdef SWOS_WASM_BUILD
     emscripten_sleep(2);   /* yield to the browser (ASYNCIFY); SDL_Delay would freeze the tab */
@@ -62,6 +76,11 @@ extern uint8_t _copperListBuffer[];
 extern void *_paletteTable[];   /* array of 7 pointers to uint16_t[16] palettes */
 extern volatile uint16_t _playGame; /* nonzero while a match plays — gates the AGA sprite mirror */
 
+#ifdef SWOS_SDL_BUILD
+extern int g_fadeLevel;
+#endif
+void ApplyFadeStep(uint16_t fadeLevel);
+
 /* FadeOutToBlack (SWOS2.s line 6781)
  *
  * 1. If fadeInitFlag != SENTINEL, spin until fadeState != 0 (wait for fade-in to finish)
@@ -81,8 +100,18 @@ void FadeOutToBlack(void)
         }
     }
 
-    if (_fadeState == 0)
+    if (_fadeState == 0) {
+#ifdef SWOS_SDL_BUILD
+        /* Black already, as the game has it -- but its word for that is match state, which an
+         * online match sets with the rest of the kick-off's, on a screen the menus left at full
+         * brightness: nothing was faded, and the pitch before its first frame -- its colours not
+         * the match's yet -- stood there for as long as the two games took to find each other.
+         * What is shown follows the word. */
+        if (g_fadeLevel != 0)
+            ApplyFadeStep(0);
+#endif
         return;
+    }
 
     if (_fadeCommand == FADE_SENTINEL)
         _fadeCommand = 0xFFFFu;

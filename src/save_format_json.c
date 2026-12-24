@@ -9366,6 +9366,8 @@ int16_t SaveJson_LoadCareer(uint8_t *filename, const uint8_t *src_unused,
     RebuildPointersAfterLoad();
     PROF_END(rebuild_ptrs, "career-load");
 
+    Career_RepairTmdTeamPool();     /* (a save with a bought player still at his old club) */
+
     /* The career mods: each that is on gets its section, or is told there is none. */
     PROF_START(mod_sections);
     ModHooks_CareerLoadSection((const char *)src, (int32_t)src_size);

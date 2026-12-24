@@ -1009,7 +1009,11 @@ static void benchMenuHandleControls(void)
         } else {
             if (_benchPlayerIndex == 0) goto training_swap;
         }
-        if (_gameState == ST_KEEPER_HOLDS_BALL && _trainingGame == 0)
+        /* With the ball in a keeper's hands the bench comes but its cursor stays where it is: no
+         * change is made then. A world's OPPONENT SQUAD changes nothing, so UP on the coach still
+         * shows it. */
+        if (_gameState == ST_KEEPER_HOLDS_BALL && _trainingGame == 0 &&
+            !(_benchPlayerIndex == 0 && opponentListAllowed()))
             return;
         _subsBlockDirections = 1;
         if (_benchPlayerIndex == 0) {

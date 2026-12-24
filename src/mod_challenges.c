@@ -1420,9 +1420,9 @@ static void ed_team(void) { edit_teams(); }
 
 static void ed_nickname(void)   /* SWOS 2020's scenario NICKNAME: the challenge's title */
 {
-    static char text[32];
+    static char text[48];
     snprintf(text, sizeof text, "%s", s_edit.title);
-    if (ModApi_MenuInputText(E_nickname, text, 30))
+    if (ModApi_MenuInputText(E_nickname, text, 40))
         snprintf(s_edit.title, sizeof s_edit.title, "%s", text);
 }
 
@@ -1629,7 +1629,7 @@ static void ed_init(void)
 static void ed_draw(void)
 {
     static char team[2][32], score[8], s1[8], s2[8], minute[24], l1[8], l2[8], sMin[4], sMax[4],
-                startTeam[32], winTeam[32], nick[32];
+                startTeam[32], winTeam[32], nick[48];
     static const char *const kEvent[8] = { "KICK OFF", "FREE KICK (OPPO. SIDE)", "FREE KICK (HOME SIDE)",
                                            "CORNER KICK", "THROW IN", "GOAL KICK", "RANDOM", "PENALTY SHOOTOUT" };
     static const char *const kWinText[4] = { "WIN BY ANY SCORE", "AT LEAST DRAW", "GOLDEN GOAL", "SILVER GOAL" };

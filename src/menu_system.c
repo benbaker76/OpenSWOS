@@ -1973,6 +1973,13 @@ void MenuInputInjectPoint(void)
     __asm__ volatile("" ::: "memory");
 }
 
+/* Menu_PressSelected: the selected entry pressed in this frame, as a short fire on it -- set after the
+ * frame's controls are read (MenuProc), which would otherwise take it back. For a key that stands for
+ * a button (the lobby's TAB: its chat field), the entry's own handler run as fire runs it, once the
+ * whole menu is drawn. */
+static int32_t s_pressSelected;
+void Menu_PressSelected(void) { s_pressSelected = 1; }
+
 /* ================================================================
  * MenuProc
  * ================================================================ */
@@ -2045,6 +2052,10 @@ void MenuProc(void)
 
     UpdateBlinkingMenuText();
     MenuCheckControls();
+    if (s_pressSelected) {              /* (Menu_PressSelected) */
+        s_pressSelected = 0;
+        _shortFire = 1;
+    }
     MenuInputInjectPoint();   /* stable harness input-injection anchor — break here by SYMBOL */
 #ifdef SWOS_SDL_BUILD
     { extern void MenuMouse_Frame(void); MenuMouse_Frame(); }            /* the mouse (menu_mouse.c) */

@@ -47,6 +47,7 @@
 #include <SDL.h>
 #include <stdio.h>
 #include <string.h>
+#include <stdlib.h>
 
 #define SETTINGS_MENU_NAME   "openswos/settingsMenu"
 #define SETTINGS_PAGE_NAME   "openswos/settingsPage"
@@ -561,7 +562,35 @@ static void wide_show(char *o, int32_t c)
     static const char *const k[3] = { "OFF", "ON", "STRETCH" };
     snprintf(o, (size_t)c, "%s", k[O()->widescreen >= 0 && O()->widescreen <= 2 ? O()->widescreen : 0]);
 }
-static void wide_change(int32_t dir) { O()->widescreen = step(O()->widescreen, dir, 3); later(); save(); }
+/* WIDESCREEN: at once, the window taking its shape (main.c Video_WidescreenChanged) -- it waited
+ * for the next start until 2026-12-22 (after SWOS United e9035844). The display's shape for ON:
+ * [video] resolution's, else the desktop mode of the display the window is on. */
+static void wide_set(int32_t now)
+{
+    extern void Video_WidescreenChanged(const PlatformInitOptions *o, int dw, int dh);
+    int dw = O()->res_w, dh = O()->res_h;
+    O()->widescreen = now;
+    if (dw <= 0 || dh <= 0) {
+        SDL_DisplayMode dm;
+        SDL_Window *w = SDL_GetKeyboardFocus();        /* (the game's window: it has the keys) */
+        const int d = w ? SDL_GetWindowDisplayIndex(w) : O()->screen;
+        dw = dh = 0;
+        if (SDL_GetDesktopDisplayMode(d >= 0 ? d : 0, &dm) == 0 && dm.h > 0) {
+            dw = dm.w;
+            dh = dm.h;
+        }
+    }
+    Video_WidescreenChanged(O(), dw, dh);
+}
+
+static void wide_change(int32_t dir)
+{
+    wide_set(step(O()->widescreen, dir, 3));
+    note(O()->widescreen == 1 ? "MORE PITCH AT THE SIDES" : O()->widescreen == 2 ? "THE PICTURE STRETCHED OVER THE WINDOW"
+                              : "THE PICTURE'S OWN SHAPE");
+    save();
+}
+
 
 static void scroll_show(char *o, int32_t c) { snprintf(o, (size_t)c, "%s", on_off(O()->subpixel_scroll)); }
 static void scroll_change(int32_t dir) { (void)dir; O()->subpixel_scroll = !O()->subpixel_scroll; later(); save(); }
@@ -1604,6 +1633,22 @@ int SettingsMenus_SelfTest(void)
     }
     fprintf(stderr, "[settings-selftest] %s\n", fails ? "FAILED" : "ok");
     return fails;
+}
+
+/* SWOS_VIDEO_TEST=off|on|stretch: WIDESCREEN changed to it from the main menu's 5th frame, as
+ * VIDEO OPTIONS does, and that page opened, which takes the new picture; not saved (a test's: with
+ * SWOS_PRESENT_CAPTURE, the picture after). */
+void SettingsMenus_VideoTestFrame(void)
+{
+    static int32_t frames, done;
+    const char *t = getenv("SWOS_VIDEO_TEST");
+    extern int32_t Menu_IsMainMenu(void);
+    if (!t || done || !Menu_IsMainMenu() || ++frames < 5)
+        return;
+    done = 1;
+    wide_set(!strcmp(t, "on") ? 1 : !strcmp(t, "stretch") ? 2 : 0);
+    SettingsMenus_Init();               /* (the page's handlers, as OPTIONS -> SETTINGS has them) */
+    page_show(&k_videoPage);
 }
 
 #endif /* SWOS_SDL_BUILD */

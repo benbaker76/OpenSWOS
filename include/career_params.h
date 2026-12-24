@@ -87,8 +87,8 @@ typedef struct {
     uint16_t job_offer_waves;            /* 0    1 or 2 offers sought a week; 1 none before week 20,
                                           *      then 6, 12 from week 25, 19-20 from week 30, and
                                           *      19-20 when sacked or searching [1] */
-    uint16_t job_offer_stop_season7;     /* 1    no offers once 7 seasons are complete (the
-                                          *      original's career length) [0] */
+    uint16_t job_offer_stop_season7;     /* 1    no offers once 7 new jobs are taken (the
+                                          *      original's; never in World 2026-27) [0] */
     uint16_t job_offer_phase_gate;       /* 1    a club offer only in the random phase's week [0] */
     uint16_t job_offer_own_national;     /* 1    your own national team tried first [0: only when
                                           *      searching for a national job] */

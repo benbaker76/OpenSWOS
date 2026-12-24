@@ -204,4 +204,7 @@ void CallDrawMultipleItemsRect(uint16_t maxItems, MenuEntry *firstEntry);
 /* On the row beside a list's scroll arrow, down (1) or up (0): the arrow pressed; 1 when the list moved. */
 int MenuSystem_ScrollAtEdge(int down);
 
+/* The selected entry pressed in this frame, as a short fire on it (a key that stands for a button). */
+void Menu_PressSelected(void);
+
 #endif

@@ -657,7 +657,11 @@ GameFrameResult GameLoop_Frame(void)
 #endif
 
     /* Pause spin loop */
-    while (_paused != 0) {
+    while (_paused != 0
+#ifdef SWOS_SDL_BUILD
+           && _quitToDos == 0   /* (the window's X while paused: the hidden game ran on for ever) */
+#endif
+          ) {
         pauseSpinWaitOneTick();
         GetKey();
         MainKeysCheck(_currentKey);
@@ -668,6 +672,16 @@ GameFrameResult GameLoop_Frame(void)
     /* Handle user stats overlay */
     if (_showingUserStats != 0) {
         KeepStatisticsOnScreen();
+#ifdef SWOS_SDL_BUILD
+        /* The window was closed while the overlay was up: out of the match, as at the
+         * frame's end -- HELD would only bring the next frame back here. */
+        if (_quitToDos != 0
+#ifdef SWOS_NETPLAY
+            && !(NetplayMatch_IsLive() && NetplayMatch_IsP2P())
+#endif
+            )
+            return GAME_FRAME_QUIT;
+#endif
         /* Input a frame at a time: the overlay stays up into the next frame. */
         if (_showingUserStats != 0)
             return GAME_FRAME_HELD;
@@ -844,6 +858,7 @@ GameFrameResult GameLoop_Frame(void)
 #ifdef SWOS_SDL_BUILD
     { extern void ModHooks_MatchDrawn(void); ModHooks_MatchDrawn(); }  /* (a mod's drawing over the match) */
     { extern void Platform_DrawVolumes(void); Platform_DrawVolumes(); } /* (the volume keys' readout) */
+    { extern void Platform_DrawHighlightNote(void); Platform_DrawHighlightNote(); }
 #endif
 
     /* The window was closed. Not out of a LIVE match from here: this frame may be one
@@ -945,6 +960,14 @@ int32_t GameLoop_Active(void) { return s_gameLoopDepth > 0; }
  * over the match -- the weather's rain -- stops there). A REPLAY's own GameLoop runs again. */
 static int32_t s_matchOver;
 int32_t GameLoop_MatchRunning(void) { return s_gameLoopDepth > 0 && !s_matchOver; }
+/* The match's last frame is on the screen and nothing draws another: `_playGame` is 0 and the
+ * match loop has not been left (online, while the session closes), or the frame is fading out.
+ * What was drawn over that frame is still part of the picture (platform_sdl.c, the HUD layer). */
+static int32_t s_lastFrameFading;
+int32_t GameLoop_LastFrameHeld(void)
+{
+    return s_lastFrameFading || (_playGame == 0 && GameLoop_MatchRunning());
+}
 
 void __attribute__((used, externally_visible))
 GameLoop(void)
@@ -1024,7 +1047,9 @@ end_of_match_flow:
 #endif
     { extern void ModMatch_Ended(void); ModMatch_Ended(); }   /* the mods are told, before any menu */
     s_matchOver = 1;                                           /* (ModApi_InMatch: its frames are over) */
+    s_lastFrameFading = 1;
     FadeOutToBlack();
+    s_lastFrameFading = 0;
     /* nullsub_3 — no-op */
     SetHilFileHeader();
     AudioFadeCrowdDownThenPulseMusic();
@@ -1235,7 +1260,11 @@ KeepStatisticsOnScreen(void)
          * recording that opens it closes it on the first pass or before the loop (zkz-12065730
          * frame 1240, zkz-12080203 frame 3040), so for them this is the loop exactly; a netplay peer holding only a prediction
          * of the input that closes it would otherwise spin here for ever. */
-    } while (_showingUserStats != 0 && !_gFrameStepInput);
+    } while (_showingUserStats != 0 && !_gFrameStepInput
+#ifdef SWOS_SDL_BUILD
+             && _quitToDos == 0     /* (the window's X: GameLoop_Frame leaves the match) */
+#endif
+            );
 }
 
 /* ====================================================================
@@ -1372,8 +1401,18 @@ PlayInstantReplayLoop(void)
     ReadTimerDelta();
 
     for (;;) {
+#ifdef SWOS_SDL_BUILD
+        /* Window-close (X) during the replay: out through the abort, as fire does
+         * (paused, the loop below never ended and the hidden game ran on). */
+        if (_quitToDos != 0)
+            goto abort_replay;
+#endif
         /* Paused poll loop */
-        while (_paused != 0) {
+        while (_paused != 0
+#ifdef SWOS_SDL_BUILD
+               && _quitToDos == 0
+#endif
+              ) {
             pauseSpinWaitOneTick();
             GetKey();
             if (_fadeState == 0)

@@ -49,6 +49,7 @@ typedef struct {
     char  jagRom[1024];     /* the Jaguar cartridge image */
     char  s2020Dir[1024];   /* SWOS 2020's game folder: <install>/swos */
     char  world[1024];      /* a world's package (.zip) or the folder with its WORLD.ini */
+    char  moonDemo[1024];   /* the Moon demo's disk (volume SWOS1, Amiga Action 65's cover disk) */
     char  worldMore[SD_WORLDS_MORE][1024];  /* other worlds' packages (each its own tag: World
                              * 2026-27, Europe 1984-85 ...), installed with the first (step_world) */
     Adf  *disk1, *disk2;    /* open while SdSources_Open .. Close */
@@ -127,6 +128,7 @@ int32_t SdSources_HaveDos(const SdSources *s);
 int32_t SdSources_HaveJaguar(const SdSources *s);
 int32_t SdSources_HaveSwos2020(const SdSources *s);
 int32_t SdSources_HaveWorld(const SdSources *s);
+int32_t SdSources_HaveMoon(const SdSources *s);
 
 /* A world's package or folder: its WORLD.ini read -- the world's tag ("2627"), its name, the
  * fingerprint of its data (scripts/world_import.py) -- and, for a .zip, unpacked to a folder of

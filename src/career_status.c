@@ -2748,17 +2748,9 @@ uint8_t *TrainingMatch_AddTrialPlayerAtPosition(uint16_t position)
     /* Convert player to trialist */
     Career_ConvertPlayerToTrialistFromName(_selTeamNumber, freeSlot);
 
-    /* Determine insertion point in currentMatchPlayers */
-    uint16_t insertOffset;
-    {
-        DIYCompetitionEx *compBufEx = (DIYCompetitionEx *)&_primaryCompetitionBuf;
-        if (compBufEx->base.competitionType == 2) {
-            insertOffset = (uint16_t)compBufEx->base.numTeamsInStage;
-        } else {
-            insertOffset = compBufEx->matchData.cup.roundLegs[0];
-        }
-        insertOffset += 0x0B;
-    }
+    /* After the match's 11 and its bench (transfer_market.c) */
+    extern uint16_t Career_NewPlayerSquadPos(void);
+    const uint16_t insertOffset = Career_NewPlayerSquadPos();
 
     /* Shift entries up to make room at insertOffset.
      * ASM: a0 = arr + careerNumPlayers, copies a0[-1]→a0[0], a0--, repeat.
@@ -4346,9 +4338,12 @@ main_loop:
         goto main_loop; /* more matches pending in current fixture set */
 
     if (((DIYCompetitionEx *)base)->minSubstitutes != 0) {
-        /* Advance fixture index and continue */
+        /* The transfers made since the last match day: from the day after it (the asm's d6,
+         * left at the LAST phase + 1) to this one. It was this one + 1 to this one, an empty
+         * range, so a league played out again kept every player sold after its first match day. */
+        const uint8_t from = (uint8_t)(viewRP + 1);
         viewRP = base->viewRandomPhase;
-        DIY_AdvanceFixtureIndex((uint16_t)(viewRP + 1), (uint16_t)viewRP);
+        DIY_AdvanceFixtureIndex(from, (uint16_t)viewRP);
         goto main_loop;
     }
 

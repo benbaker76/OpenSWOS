@@ -1242,6 +1242,16 @@ static void raw_push(int ch)
     s_rawTail = (s_rawTail + 1) & 63;
 }
 
+/* TAB pressed while a text field is open (InputText): it ends the field, as ENTER does, and the
+ * form moves on to its next field (InputText_EndedByTab). */
+static int s_tabTyped;
+int InputSDL_TakeTab(void)
+{
+    const int t = s_tabTyped;
+    s_tabTyped = 0;
+    return t;
+}
+
 int InputSDL_RawChar(void)
 {
     int ch;
@@ -1559,6 +1569,8 @@ void InputSDL_HandleEvent(const SDL_Event *e)
         }
         break;
     case SDL_KEYDOWN: {
+        if (_gTextInputActive && e->key.keysym.sym == SDLK_TAB && e->key.repeat == 0)
+            s_tabTyped = 1;
         /* The CONTROLS menu is waiting for a key: this is it. */
         if (s_capture) {
             if (e->key.repeat == 0 && e->key.keysym.scancode != SDL_SCANCODE_UNKNOWN) {
@@ -1637,6 +1649,12 @@ void InputSDL_HandleEvent(const SDL_Event *e)
         int in_match = NetplayMatch_Enabled();
         if (in_match && (e->key.keysym.sym == SDLK_ESCAPE || e->key.keysym.sym == SDLK_AC_BACK) && e->key.repeat == 0)
             esc_press_in_match(NetplayMatch_RequestLeave);
+        extern int32_t MatchChat_Typing(void);
+        if (in_match && e->key.keysym.sym == SDLK_SPACE && e->key.repeat == 0 && !MatchChat_Typing()) {
+            /* (the highlights key: taken beside the match, on this machine -- netplay_match.c) */
+            extern void NetplayMatch_RequestScene(void);
+            NetplayMatch_RequestScene();
+        }
         if (is_alt || in_match) {
             /* Don't record keyState, don't push to keyBuffer, don't
              * trigger fire. Alt is purely a modifier on this build. */

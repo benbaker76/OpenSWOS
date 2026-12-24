@@ -716,6 +716,15 @@ void TryPlayMusic(void)
         extern int AudioSDL_PcMusicStart(void);
         /* [audio] music = pc: the PC game's menu.xmi (src/dos_music.c). */
         extern int AudioSDL_StreamStart(const char *name, int loop);
+        extern int AudioSDL_ModStart(const char *rel);
+        extern const char *ModHooks_MenuMusic(void);
+        const char *modMusic = ModHooks_MenuMusic();
+        if (modMusic && AudioSDL_ModStart(modMusic) == 0) {
+            /* a mod's menu music, a module (ModDef menuMusic: the moon mod's) */
+            static int s_said;
+            if (!s_said++)
+                fprintf(stderr, "[music] the menus play %s (a mod's)\n", modMusic);
+        } else
         if (DosMusic_Style() && DosMusic_MenuRecording() && AudioSDL_StreamStart("menu", 1) == 0) {
             /* [audio] menu_music = mp3: a recording of it, sound_dos/menu.mp3 */
         } else

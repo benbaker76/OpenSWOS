@@ -905,6 +905,14 @@ int32_t SdSources_AddFile(SdSources *s, const char *path)
         return add_zip(s, path);
     }
     if (ends_with_nocase(path, ".adf")) {
+        /* The Moon demo's disk (volume SWOS1): its own source -- it has a program called SWOS2
+         * and team files, so it is asked before the game's disks, which it would pass for. */
+        extern int32_t SwosData_IsMoonDemo(const char *adfPath);
+        if (SwosData_IsMoonDemo(path)) {
+            if (!s->moonDemo[0])
+                snprintf(s->moonDemo, sizeof s->moonDemo, "%s", path);
+            return 0;
+        }
         Adf *a = Adf_Open(path, err);
         if (!a)
             return -1;
@@ -1102,9 +1110,14 @@ static void scan_file(SdSources *s, const char *path, const char *name)
             return;
     } else if (ends_with_nocase(name, ".adf")) {
         char vol[32];
-        if (s->adf1[0] && s->adf2[0])
-            return;
         if (Adf_PeekVolumeName(path, vol) != 0)
+            return;
+        if (strcmp(vol, "SWOS1") == 0) {        /* (the Moon demo's disk) */
+            if (!s->moonDemo[0])
+                SdSources_AddFile(s, path);
+            return;
+        }
+        if (s->adf1[0] && s->adf2[0])
             return;
         if (strcmp(vol, "SWOS") != 0 && strcmp(vol, "SWOS2") != 0 &&
             !contains_nocase(name, "swos") && !contains_nocase(name, "sensible"))
@@ -1275,6 +1288,11 @@ int32_t SdSources_HaveAmiga(const SdSources *s)
 int32_t SdSources_HaveDos(const SdSources *s) { return s->dosDir[0] != 0; }
 int32_t SdSources_HaveJaguar(const SdSources *s) { return s->jagRom[0] != 0; }
 int32_t SdSources_HaveSwos2020(const SdSources *s) { return s->s2020Dir[0] != 0; }
+int32_t SdSources_HaveMoon(const SdSources *s)
+{
+    return s->moonDemo[0] != 0;
+}
+
 int32_t SdSources_HaveWorld(const SdSources *s) { return s->world[0] != 0; }
 
 int32_t SdSources_Open(SdSources *s, char *err)

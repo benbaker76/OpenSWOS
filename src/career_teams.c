@@ -672,6 +672,19 @@ void Career_AppendTeamToTmdTeamPool(TeamFileEx *team)
     _careerFileBuffer++;
 }
 
+/* A loaded career: its TMD pool's clubs given the career's changes they lack (a save made before
+ * AddCareerPoolPlayer wrote them there: a player bought from a club in Europe still in its squad). */
+void Career_RepairTmdTeamPool(void)
+{
+    const uint16_t was = _gameType;
+    TeamFileEx *t = (TeamFileEx *)&_tmdFileBuffer;
+    _gameType = 4;                  /* career (the patch is the career's; LOAD sets it afterwards) */
+    for (uint16_t i = 0; i < _careerFileBuffer; i++, t++)
+        if (PACK_BE_U16(t->team.countryNumber, t->team.teamOrdinal) != _selTeamNumber && lacksCareerChanges(t))
+            Career_PatchTeamWithForeignMarketPlayers(t);
+    _gameType = was;
+}
+
 /* ================================================================
  * Chunk 90 — Career Competition Team Selection
  *
@@ -3441,6 +3454,12 @@ void TeamSelectionKeyCache_BuildFromCompetitionBlock(uint8_t *blk)
                 out += e->entryStride;
                 if (baseEx->matchData.cup.roundPenalties[roundIdx] == 1) {
                     /* No replay match */
+                } else if (WorldPlayoff_IsContest(&baseEx->base)) {
+                    /* A world's play-off has no replay (level: its rule decides, WorldPlayoff_LevelWinner),
+                     * so no row -- the list showed PLAY-OFF RND 1 REPLAY rows nothing was ever played
+                     * in (tester, 2026-12-13). Its date is passed over as the engine passes it over
+                     * (DIY_UpdateCompetitionProgress: curMonthIdx + 1), so the later rounds keep theirs. */
+                    src++;
                 } else {
                     /* Replay match */
                     out = addNextRoundCupEntry(&src, roundIdx, numRounds, teamId, slotLen, base);

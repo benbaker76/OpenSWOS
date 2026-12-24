@@ -213,8 +213,36 @@ static uint32_t fs_delete(const char *path)
     return (remove(path) == 0) ? 1 : 0;
 }
 
-static uint32_t fs_listdir(const char *dirpath, uint8_t *out, uint32_t out_sz)
+/* The save folder's files for a SAVE / LOAD screen's list: those the screen shows (s_listWanted,
+ * file_io.c: every file when none is set), SAVE_LIST_MAX of them at most. The folder holds what no
+ * list shows together -- a dated replay and its highlights per match with [replays] auto_save --
+ * and the first SAVE_LIST_MAX of ALL its files, in the folder's order, were once the listing: past
+ * that many a career just saved was in the folder and in no list. More than SAVE_LIST_MAX of the
+ * kind shown: the newest. */
+typedef struct {
+    char    name[256];
+    int64_t when;
+} ListedFile;
+
+static int32_t (*s_listWanted)(const char *name);
+
+void Resload_ListWanted(int32_t (*wanted)(const char *name))
 {
+    s_listWanted = wanted;
+}
+
+static int newest_first(const void *a, const void *b)
+{
+    const ListedFile *x = a, *y = b;
+    if (x->when != y->when)
+        return x->when < y->when ? 1 : -1;
+    return strcmp(x->name, y->name);
+}
+
+/* `*out`: the files (the caller's to free), at most SAVE_LIST_MAX; their number. */
+static uint32_t fs_listdir(const char *dirpath, ListedFile **out)
+{
+    *out = NULL;
     DIR *d = opendir(dirpath);
     if (!d) {
         fprintf(stderr, "[fs_listdir] opendir(%s) failed: errno=%d (%s)\n",
@@ -223,26 +251,44 @@ static uint32_t fs_listdir(const char *dirpath, uint8_t *out, uint32_t out_sz)
     }
 
     struct dirent *de;
-    uint8_t *p = out;
-    uint8_t *end = out + out_sz - 2;
-    uint32_t n = 0;
+    ListedFile *files = NULL;
+    uint32_t n = 0, room = 0;
 
     while ((errno = 0, de = readdir(d)) != NULL) {
         if (de->d_name[0] == '.') continue;
-        size_t len = strlen(de->d_name);
-        if (p + len + 1 >= end) break;
-        memcpy(p, de->d_name, len + 1);
-        p += len + 1;
+        if (strlen(de->d_name) >= sizeof files->name) continue;
+        if (s_listWanted && !s_listWanted(de->d_name)) continue;
+        if (n == room) {
+            const uint32_t more = room ? room * 2 : SAVE_LIST_MAX;
+            ListedFile *grown = realloc(files, (size_t)more * sizeof *files);
+            if (!grown) break;
+            files = grown;
+            room = more;
+        }
+        snprintf(files[n].name, sizeof files[n].name, "%s", de->d_name);
+        files[n].when = 0;
         ++n;
     }
-    *p = 0;
     closedir(d);
+
+    if (n > SAVE_LIST_MAX) {
+        for (uint32_t i = 0; i < n; ++i) {
+            char path[1024];
+            struct stat st;
+            snprintf(path, sizeof path, "%s/%s", dirpath, files[i].name);
+            if (stat(path, &st) == 0)
+                files[i].when = (int64_t)st.st_mtime;
+        }
+        qsort(files, n, sizeof *files, newest_first);
+        fprintf(stderr, "[files] %s: %u files for this list, the newest %d listed\n",
+                dirpath, (unsigned)n, SAVE_LIST_MAX);
+        n = SAVE_LIST_MAX;
+    }
+    *out = files;
     return n;
 }
 
 /* ---- RobNorthenLoader command handlers ---------------------------- */
-static uint8_t s_listdir_buf[SAVE_LIST_MAX * 64];
-
 static uint32_t rob_load(uint8_t *name, uint8_t *dest)
 {
     char path[512];
@@ -341,28 +387,27 @@ static uint32_t rob_get_file_size(uint8_t *name)
 static uint32_t rob_list_directory(uint8_t *name, uint8_t *callerBuf)
 {
     (void)name;
-    uint32_t count = fs_listdir(swos_save_dir(), s_listdir_buf, sizeof(s_listdir_buf));
+    ListedFile *files;
+    const uint32_t count = fs_listdir(swos_save_dir(), &files);
     if (count == 0) {
+        free(files);
         _rnl_d1_return = 0;
         size = 0;
         return 0;
     }
 
-    uint8_t *src = s_listdir_buf;
     uint8_t *dst = callerBuf;
-    if (count > SAVE_LIST_MAX)          /* (the listing's room: a full save folder wrote past it) */
-        count = SAVE_LIST_MAX;
     for (uint32_t i = 0; i < count; ++i) {
-        size_t len = strlen((char *)src);
+        size_t len = strlen(files[i].name);
         memset(dst, 0, SAVE_LIST_ENTRY);
         dst[0] = 0;
         if (len > SAVE_LIST_ENTRY - 5) len = SAVE_LIST_ENTRY - 5;   /* (0x1B the original's) */
         dst[1] = (uint8_t)len;
-        memcpy(dst + 2, src, len);
+        memcpy(dst + 2, files[i].name, len);
         dst[2 + len] = 0;
-        src += strlen((char *)src) + 1;
         dst += SAVE_LIST_ENTRY;
     }
+    free(files);
 
     *(uint16_t *)&size = (uint16_t)count;
     _rnl_d1_return = count;

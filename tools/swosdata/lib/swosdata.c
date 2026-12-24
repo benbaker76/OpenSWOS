@@ -58,6 +58,33 @@ static int32_t count_dos(void)
     return n;
 }
 
+/* The 96/97 team files the moon mod is made from, in the assets folder already. */
+static int32_t moon_have_teams(const char *assetsDir)
+{
+    char path[1100];
+    Sg_PathJoin(path, sizeof path, assetsDir, "data/TEAM.000");
+    return assetsDir[0] && Sg_IsFile(path);
+}
+
+/* The player's mods folder: the job's, else "mods" beside the assets folder (where the setup's
+ * window and the game have it: the per-user folder's assets/ and mods/). */
+static void moon_mods_dir(const char *modsDir, const char *assetsDir, char *out, uint32_t cap)
+{
+    if (modsDir && modsDir[0]) {
+        snprintf(out, cap, "%s", modsDir);
+        return;
+    }
+    char parent[1024];
+    snprintf(parent, sizeof parent, "%s", assetsDir);
+    size_t n = strlen(parent);
+    while (n > 1 && (parent[n - 1] == '/' || parent[n - 1] == '\\'))
+        parent[--n] = 0;
+    while (n > 0 && parent[n - 1] != '/' && parent[n - 1] != '\\')
+        n--;
+    parent[n] = 0;
+    Sg_PathJoin(out, cap, n ? parent : ".", "mods");
+}
+
 void SwosData_Plan(const SdJob *job, SdStepInfo info[SD_STEP_COUNT])
 {
     info[SD_STEP_AMIGA_FILES].name = "Amiga data, graphics and music";
@@ -92,6 +119,12 @@ void SwosData_Plan(const SdJob *job, SdStepInfo info[SD_STEP_COUNT])
     info[SD_STEP_WORLD].name = "World 2026-27";       /* (and any other world's package found) */
     info[SD_STEP_WORLD].needs = "the World 2026-27 package";
     info[SD_STEP_WORLD].ready = SdSources_HaveWorld(&job->src);
+
+    /* (after the teams: it scrambles the 96/97 ones the assets folder has, made in this run or before) */
+    info[SD_STEP_MOON].name = "Moon Soccer (the 1994 demo)";
+    info[SD_STEP_MOON].needs = "the Moon demo's disk (Amiga Action 65) and the teams";
+    info[SD_STEP_MOON].ready = SdSources_HaveMoon(&job->src) &&
+                               (info[SD_STEP_TEAMS].ready || moon_have_teams(job->outDir));
 }
 
 static int32_t write_out(SdJob *job, const char *rel, const SgBuf *b, char *err)
@@ -656,6 +689,8 @@ int32_t SwosData_Run(SdJob *job, char *err)
         total += count_2020() + 6;
     if (info[SD_STEP_WORLD].ready)
         total += 1;
+    if (info[SD_STEP_MOON].ready)
+        total += 1;
 
     /* A PC game short of files stops here, before anything is written, saying so -- not at the
      * first file the PC step cannot find. */
@@ -685,6 +720,18 @@ int32_t SwosData_Run(SdJob *job, char *err)
         case SD_STEP_JAGUAR:      rc = step_jaguar(job, &done, total, err); break;
         case SD_STEP_SWOS2020:    rc = step_swos2020(job, &done, total, err); break;
         case SD_STEP_WORLD:       rc = step_world(job, &done, total, err); break;
+        case SD_STEP_MOON: {
+            char mods[1100], dir[1200];
+            moon_mods_dir(job->modsDir, job->outDir, mods, sizeof mods);
+            Sg_PathJoin(dir, sizeof dir, mods, "moon");
+            if (!job->resDir[0]) {      /* (the game's translations: the names) */
+                snprintf(err, 256, "Moon Soccer: the game's own files (--res) are needed for its names");
+                rc = -1;
+            } else
+                rc = SwosData_MakeMoonMod(job->src.moonDemo, job->outDir, job->resDir, dir, job->log, job->user, err);
+            tick(job, &done, total);
+            break;
+        }
         default: break;
         }
     }
@@ -707,11 +754,12 @@ int32_t     SwosData_PartVersion(SdStep step) { return step < SD_STEP_COUNT ? kP
 const char *SwosData_PartKey(SdStep step)     { return step < SD_STEP_COUNT ? kPartKey[step] : ""; }
 
 /* The [sources] keys, beside the SdSources field each one is. */
-enum { SRC_ADF1, SRC_ADF2, SRC_HDF, SRC_LHA, SRC_DOS, SRC_JAG, SRC_2020, SRC_WORLD, SRC_DOSCD, SRC_DOSFL1, SRC_DOSFL2, SRC_COUNT };
+enum { SRC_ADF1, SRC_ADF2, SRC_HDF, SRC_LHA, SRC_DOS, SRC_JAG, SRC_2020, SRC_WORLD, SRC_DOSCD, SRC_DOSFL1, SRC_DOSFL2,
+       SRC_MOON, SRC_COUNT };
 static const char *const kSourceKey[SRC_COUNT] = {
     ASSETS_SRC_AMIGA_DISK1, ASSETS_SRC_AMIGA_DISK2, ASSETS_SRC_AMIGA_HDF, ASSETS_SRC_AMIGA_LHA,
     ASSETS_SRC_PC, ASSETS_SRC_JAGUAR, ASSETS_SRC_SWOS2020, ASSETS_SRC_WORLD, ASSETS_SRC_PC_CD,
-    ASSETS_SRC_PC_FLOPPY1, ASSETS_SRC_PC_FLOPPY2
+    ASSETS_SRC_PC_FLOPPY1, ASSETS_SRC_PC_FLOPPY2, ASSETS_SRC_MOON_DEMO
 };
 static char *source_field(SdSources *s, int32_t i)
 {
@@ -726,6 +774,7 @@ static char *source_field(SdSources *s, int32_t i)
     case SRC_DOSCD: return s->dosCd;
     case SRC_DOSFL1: return s->dosFloppy1;
     case SRC_DOSFL2: return s->dosFloppy2;
+    case SRC_MOON: return s->moonDemo;
     default:       return s->s2020Dir;
     }
 }
@@ -1010,6 +1059,18 @@ void SwosData_Installed(const char *assetsDir, SdInstalled out[SD_STEP_COUNT])
     n = &out[SD_STEP_WORLD];                /* (the world the Amiga plays when asked: its package's) */
     count_file(assetsDir, "data_json/worlds/" SD_AMIGA_WORLD "/WORLD.ini", n);
     count_file(assetsDir, "data_json/worlds/" SD_AMIGA_WORLD "/competitions/leagues.json", n);
+
+    n = &out[SD_STEP_MOON];                 /* (in the mods folder beside the assets folder) */
+    {
+        char mods[1100], rel2[1200];
+        moon_mods_dir(NULL, assetsDir, mods, sizeof mods);
+        Sg_PathJoin(rel2, sizeof rel2, mods, "moon/mod.json");
+        n->total++;
+        if (Sg_IsFile(rel2)) n->present++;
+        Sg_PathJoin(rel2, sizeof rel2, mods, "moon/moon/SWCPITCH.MAP");
+        n->total++;
+        if (Sg_IsFile(rel2)) n->present++;
+    }
 
     n = &out[SD_STEP_SWOS2020];
     for (int32_t i = 0; g_sd2020Copy[i].dest; i++)

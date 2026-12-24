@@ -8507,6 +8507,18 @@ state3:
     goto state_check;
 
 state2:
+    /* A world's play-off has no draw: its next round is its rules' ties, laid out only when
+     * the round advances (WorldPlayoff_ArrangeNextRound). The draw screen would pair the
+     * winners of the grid's entries by the engine's shuffle -- byes and fillers there are
+     * ties of a club with itself, never played, so it showed "GIANA ERMINIO OR GIANA
+     * ERMINIO v ..." (tester, Inter U23's Serie C play-off). Straight to what the draw
+     * screen's click leads to. */
+    if (WorldPlayoff_IsContest(a0s)) {
+        if (_diyCupMenuArg0 != 0)
+            goto state6;
+        a0s->menuState = ((DIYCompetitionEx *)a0)->bracketScratch.secondLegCounter != 0 ? 3 : 4;
+        goto state_check;
+    }
     a0s->menuState = 2;
     goto state_check;
 
@@ -9353,6 +9365,8 @@ static uint8_t *prependCountryNameIfClub(uint8_t *record, uint8_t *dst)
         uint8_t *namePtr = countryEntry + 1;
         while (*namePtr) namePtr++;
         namePtr++; /* past null — points to second string */
+        if (*namePtr == 0)
+            return dst;     /* no adjective (the moon mod's planets, as the Moon demo has them): no space */
         dst = StringCopy(namePtr, dst);
         *dst++ = ' ';
     }
@@ -10682,6 +10696,17 @@ static void getCachedOrCalcViewResult(TeamFileEx *team1, TeamFileEx *team2,
     }
     CalculateViewResult((DIYCompetition *)comp, modeFlag, goalsIn1, goalsIn2, statCol,
                          team1, team2, outGoals1, outGoals2);
+#ifdef SWOS_SDL_BUILD
+    {   /* test (SWOS_TEST_PLAYOFF_DRAW=1): the career club's matches of a world's play-off end 0-0 --
+         * its rule decides the tie (world_playoff.c) */
+        static int32_t on = -1;
+        if (on < 0)
+            on = getenv("SWOS_TEST_PLAYOFF_DRAW") != NULL;
+        if (on && (team1 == &_careerTeam || team2 == &_careerTeam) &&
+            (uint8_t)((DIYCompetition *)comp)->field_2E == 200)
+            *outGoals1 = *outGoals2 = 0;
+    }
+#endif
 }
 
 static void getCachedOrCalcExtraTimeResult(uint16_t *outD3, uint16_t *outD4)

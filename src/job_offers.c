@@ -73,6 +73,21 @@ extern int16_t  IsNewJobOffer(uint16_t teamNumber);
 extern int16_t  IsOldJobOffer(uint16_t teamNumber);
 extern void     AddJobOffer(uint16_t teamNumber, uint32_t initialFunds);
 extern int16_t  GetBoardConfidenceScore(void);
+
+/* Is this club in the career's league this season? A club loaded as a cup opponent can keep last
+ * season's division on its record: Lazio, just relegated, read as a Serie A club, and its place in
+ * the table was asked for -- FindTeamInDIY stops the game for a club that is not there (0x6006).
+ * (Playaveli, SWOS United 1573f9b0.) */
+static int32_t in_career_league(uint16_t teamId)
+{
+    const DIYCompetitionEx *c = (const DIYCompetitionEx *)&_primaryCompetitionBuf;
+    if (c->base.competitionType != 0)
+        return 1;                       /* (no league: FindTeamInDIY's own search, as before) */
+    for (int32_t i = 0; i < c->base.numTeams; i++)
+        if (BE_READ_U16(&c->matchData.league.leagueTeamIds[i]) == teamId)
+            return 1;
+    return 0;
+}
 extern int16_t  IsTeamCodeOkForNationalSelector(uint16_t code);
 extern int16_t  IsPlayerOkForNationalSelector(void);
 extern uint16_t FindTeamInDIY(uint16_t teamId, DIYCompetition *compBuffer);
@@ -197,6 +212,15 @@ void AddJobOffer(uint16_t teamNumber, uint32_t initialFunds)
 {
     if (_numNewJobOffers >= _careerParams.job_offers_capacity)
         return;
+#ifdef SWOS_SDL_BUILD
+    {   /* National teams a mod keeps closed (ModDef teamListOpens -1: the moon mod's -- the demo had
+         * none): no national offer, and so no national coach's season, no World Cup or European
+         * Championship (only a national coach's cup pick list has them: career_init.c) */
+        extern int32_t ModHooks_TeamListOpens(int32_t entry);
+        if (initialFunds == 0xFFFFFFFFu && !ModHooks_TeamListOpens(-1))
+            return;
+    }
+#endif
 
     uint16_t count = _numNewJobOffers;
 
@@ -1077,7 +1101,12 @@ void Career_MaybeGenerateJobOffer(void)
 
     if (_teamNoOfferAccepted != 0xFFFF)
         return;
-    if (_careerSeasonsCompleted == 7 && _careerParams.job_offer_stop_season7)
+    /* The original's: no offer once the manager has taken his 7th new job. careerSeasonsCompleted
+     * counts the jobs taken (Career_ContinueToNextSeasonInitTeamAndFunds), not the seasons. World
+     * 2026-27 has no such limit: a 40-year career with its many offers reached it, and never had an
+     * offer again (a player's report, 2026-12-21; the owner). */
+    if (_careerSeasonsCompleted == 7 && _careerParams.job_offer_stop_season7 &&
+        World_Current() != WORLD_2627)
         return;
     /* (career_params: routine offers only from job_offer_first_week; sacked or searching, at once) */
     if (_careerParams.job_offer_first_week && _careerJobOfferMode == 0 && _youreSacked == 0 &&
@@ -1313,7 +1342,7 @@ searchDomestic:
 
             /* Check division index match */
             uint16_t divIdx = _currentDivisionIndex;
-            if ((uint8_t)divIdx != a0tf->league) {
+            if ((uint8_t)divIdx != a0tf->league || !in_career_league(teamId)) {
                 foundTeamId = teamId;
                 goto foundWithBalance;
             }

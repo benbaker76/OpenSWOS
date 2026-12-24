@@ -42,6 +42,7 @@ typedef enum {
     SD_STEP_JAGUAR,         /* grafs_jag/: the Jaguar's sprites, gaps from the PC game */
     SD_STEP_SWOS2020,       /* grafs_2020/ and grafs_aga/P2020_n.MAP: SWOS 2020's pitches */
     SD_STEP_WORLD,          /* data_json/worlds/<tag>/: a world's package (World 2026-27) */
+    SD_STEP_MOON,           /* mods/moon: the Moon demo's disk with the teams (docs/MOON.md) */
     SD_STEP_COUNT
 } SdStep;
 
@@ -153,5 +154,13 @@ int32_t SwosData_InstallWorldMod(const char *worldDir, const char *tag, const ch
 int32_t SwosData_InstallWorld(const char *worldDir, const char *tag, const char *assetsDir,
                               const char *drawerDir, void (*log)(void *user, const char *line),
                               void *user, char *err);
+
+/* The moon mod (docs/MOON.md): from the Moon demo's disk (`adfPath`, volume SWOS1) and the 96/97
+ * team files in `assetsDir`/data, the game's translations in `resDir`, into `modDir` (the player's
+ * mods/moon). 0 when made; else `err` (256 bytes). lib/moon_mod.c. */
+int32_t SwosData_MakeMoonMod(const char *adfPath, const char *assetsDir, const char *resDir,
+                             const char *modDir, void (*log)(void *user, const char *line), void *user,
+                             char *err);
+int32_t SwosData_IsMoonDemo(const char *adfPath);     /* an .adf is the Moon demo's disk */
 
 #endif
