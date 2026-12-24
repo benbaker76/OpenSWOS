@@ -2,7 +2,7 @@
  "uuid": "6f1d177e-d824-5f2c-b9b0-5251ecc64d8f",
  "id": "floodlights",
  "name": "Floodlights",
- "version": "1.3",
+ "version": "1.4",
  "author": "gabmartini+Anthropic",
  "about": "Floodlights and the time of day: every player and the ball cast soft see-through shadows -- from the sun, long as it sets, and at night one from each of the four towers. TIME: night; day; sunset; cycle (the afternoon sun at kick-off, sunset by half time, the towers switching on, night in the second half); random (each match its own; always night on a wet or frozen pitch). The picture only: the match is the same, online too. STADIUM: the shape of the stands' shadow in the sun (classic, San Siro, Maracana, Bombonera, Wembley, Azteca, or a random one each match). STYLE: pixel (flat shadows with a hard edge, as the game would draw them) or smooth. Goals, corner flags and the referee cast shadows too.",
  "targets": [
@@ -64,15 +64,6 @@
     "random"
    ],
    "default": "random"
-  },
-  {
-   "key": "lamps",
-   "label": "Tower lamps",
-   "choices": [
-    "off",
-    "on"
-   ],
-   "default": "off"
   }
  ]
 }

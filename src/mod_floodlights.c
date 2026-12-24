@@ -14,16 +14,16 @@
  * - NIGHT. The picture shaded by where each pixel is on the ground: the pitch lit (a little
  *   darker and cooler than day, more light near each tower), beyond its lines -- the track, the
  *   stands -- dark; white (lines, nets, the adverts' letters) keeping its light, as painted lines
- *   glow under floodlights. Each tower's lamps glow where it stands.
+ *   glow under floodlights.
  * - THE TIME OF DAY (`time`): night; day (the sun's one soft shadow in place of the game's hard
  *   one); sunset (golden light, long shadows, the towers on); cycle -- the match's own clock: the
  *   afternoon sun at kick-off swinging round and down, golden by half time, the towers switching on
  *   one by one with a flicker, dusk, and night in the second half (extra time stays night).
  * - 0.4: the goals (posts and crossbar), the corner flags and the referee cast shadows too; the
- *   stands' shadow takes a STADIUM's shape (stands()); the towers' lamp glow is a setting, off.
+ *   stands' shadow takes a STADIUM's shape (stands()).
  * Settings: `time` night / day / sunset / cycle / random; `shadows` light / normal / dark; `stands`; `stadium`
  * classic / sansiro / maracana / bombonera / wembley / azteca / random (SWOS_FLOODLIGHTS_STADIUM for a
- * run); `lamps`. (0.1's `night` off reads as day.) SWOS_FLOODLIGHTS_TIME=...: to look at one.
+ * run). (0.1's `night` off reads as day.) SWOS_FLOODLIGHTS_TIME=...: to look at one.
  *
  * 0.7: `style` pixel / smooth: the shadows in flat tones with a hard edge, or soft as they were.
  *
@@ -69,7 +69,6 @@ enum { TIME_NIGHT, TIME_DAY, TIME_SUNSET, TIME_CYCLE };
 static int32_t s_time = TIME_NIGHT, s_timeRandom;
 static float s_shadow = 0.30f;          /* one tower's shadow at its darkest: the ground times 1 - this */
 static int32_t s_stands = 1;            /* the stands' shadow on the pitch (in the sun) */
-static int32_t s_lamps;                 /* the towers' lamps drawn where they stand (off: the light alone) */
 
 /* The ground's shape for the stands' shadow (`stadium`): the stand's height round the pitch, and
  * towers. The picture's stands are the game's; only the shadow they cast takes the shape. */
@@ -635,16 +634,6 @@ static void night(void)
         }
         ModApi_LightShadeRow(0, y, n, out);
     }
-    /* each tower's lamps, where it stands */
-    for (int32_t t = 0; t < 4 && s_lamps; t++) {
-        float tx, ty;
-        ModApi_LightFromWorld(kTower[t][0], kTower[t][1], &tx, &ty);
-        if (tx < -60.0f || ty < -60.0f || tx > (float)w + 60.0f || ty > (float)h + 60.0f)
-            continue;
-        const float g = S.F * (0.4f + 0.6f * S.N);
-        ModApi_LightGlowEllipse(tx, ty, 46.0f, 46.0f, 0.0f, 1.0f, 0.16f * g, 0.16f * g, 0.13f * g);
-        ModApi_LightGlowEllipse(tx, ty, 7.0f, 5.0f, 0.0f, 0.6f, 0.85f * S.F, 0.85f * S.F, 0.75f * S.F);
-    }
     if (s_test)
         s_testR.lit++;
 }
@@ -965,7 +954,6 @@ static void read_settings(void)
         s_time = TIME_DAY;
     s_stands = strcmp(ModApi_Setting(SLUG, "stands", "on"), "off") != 0;
     s_pixel = strcmp(ModApi_Setting(SLUG, "style", "pixel"), "smooth") != 0;
-    s_lamps = strcmp(ModApi_Setting(SLUG, "lamps", "off"), "on") == 0;
     const char *st = getenv("SWOS_FLOODLIGHTS_STADIUM");
     if (!st)
         st = ModApi_Setting(SLUG, "stadium", "random");
