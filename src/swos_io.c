@@ -31,7 +31,7 @@
  * tiny implementations here. SDL builds use the host libc so these
  * are skipped.
  * ============================================================ */
-#if defined(__m68k__) || defined(__amigaos__) || defined(__amigaos4__)
+#if (defined(__m68k__) || defined(__amigaos__)) && !defined(__amigaos4__)
 
 size_t strlen(const char *s) {
     const char *p = s;
@@ -288,6 +288,17 @@ static int portable_user_dir(char *user, size_t cap)
 }
 #endif
 
+#if defined(__amigaos4__)
+/* OS4: the program's own folder (PROGDIR:) as a path, for the player's folder and
+ * the chdir to the data. Never ENVARC:/HOME. Returns 0 on success. */
+#include <proto/dos.h>
+int swos_progdir(char *out, unsigned long cap)
+{
+    BPTR lock = IDOS->GetProgramDir();
+    return lock && IDOS->NameFromLock(lock, (STRPTR)out, (LONG)cap) ? 0 : -1;
+}
+#endif
+
 void swos_save_dir_init(void)
 {
 #if defined(SWOS_SWITCH_BUILD)
@@ -346,8 +357,14 @@ void swos_save_dir_init(void)
      * truncation (a home path this long can't happen in practice). */
     char user[512];
 
-# ifdef SWOS_PORTABLE_DIR
+# if defined(__amigaos4__)
+    const int portable = swos_progdir(user, sizeof user) == 0;   /* OS4: PROGDIR: is the player's folder */
+# elif defined(SWOS_PORTABLE_DIR)
     const int portable = portable_user_dir(user, sizeof user);
+# else
+    const int portable = 0;
+# endif
+# if defined(SWOS_PORTABLE_DIR) || defined(__amigaos4__)
     if (portable)
         fprintf(stderr, "[settings] portable: the player's folder is %s (beside the game)\n", user);
     else

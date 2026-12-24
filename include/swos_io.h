@@ -65,6 +65,9 @@ const char *swos_ini_path(void);
  * save/load. Creates the per-user dir + its save/ subfolder. Safe on every
  * platform; on WASM it is a no-op (relative "save" / "." are already correct). */
 void swos_save_dir_init(void);
+#if defined(__amigaos4__)
+int swos_progdir(char *out, unsigned long cap);   /* OS4: PROGDIR: as a path; 0 on success */
+#endif
 
 /* Resolve a path that is relative to the game's DATA root (data/, grafs/,
  * sound/, data_json/, …).

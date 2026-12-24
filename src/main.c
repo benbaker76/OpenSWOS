@@ -100,6 +100,12 @@ static void chdir_to_binary(const char *argv0)
      * (the JSON menus: CREDITS, MULTIPLAYER) was looked for there and not found, while what
      * SWOS_ASSETS points at still loaded (2026-11-03). The loader passes the game's path on
      * as argv[0], so that is the one to use. */
+#if defined(__amigaos4__)
+    /* OS4: argv[0] is often a bare name; the program's own folder is PROGDIR:. */
+    if (swos_progdir(path, sizeof path) == 0 && chdir(path) != 0)
+        fprintf(stderr, "warning: chdir(%s) failed\n", path);
+    return;
+#endif
     ssize_t n = readlink("/proc/self/exe", path, sizeof(path) - 1);
     if (n > 0) {
         const char *base;

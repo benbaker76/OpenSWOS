@@ -1,0 +1,66 @@
+# gcc predefines amiga/amigaos/AMIGA: -U them so params named `amiga` (kit_variants.h) parse.
+# OpenSWOS for AmigaOS 4.1 (ppc-amigaos-gcc, SDL2, clib4 or newlib from the SDK).
+# Hosted sibling of the Linux build in Makefile: same flags, same sources minus the
+# m68k/Amiga-only files (see AMIGA_ONLY_SRCS). Big-endian. Every OS4-only change in
+# the C tree is gated on __amigaos4__ (defined by the compiler).
+#
+#   make                 -> bin/SWOS
+#   make LIBC=newlib     -> link against the newlib flavour of the SDK (default clib4)
+
+SDK_PATH ?= /opt/ppc-amigaos/ppc-amigaos/SDK
+LIBC     ?= clib4
+SDL_DIR  := $(SDK_PATH)/local/$(LIBC)
+
+CC      = ppc-amigaos-gcc
+OUT    ?= bin/SWOS
+SRCDIR  = src
+INCDIR  = include
+OBJDIR  = obj/ppc-amigaos
+
+# Same tree as the Linux build (Makefile compiles all of src/*.c). Only the files that
+# are pure m68k glue (asm/WHDLoad/DOS) are left out; the rest compile under SWOS_SDL_BUILD.
+AMIGA_ONLY_SRCS :=
+
+SOURCES := $(filter-out $(addprefix $(SRCDIR)/,$(AMIGA_ONLY_SRCS)),$(wildcard $(SRCDIR)/*.c))
+OBJECTS := $(patsubst $(SRCDIR)/%.c,$(OBJDIR)/%.o,$(SOURCES))
+DEPS    := $(OBJECTS:.o=.d)
+
+# Build stamp, same as the other makefiles.
+BUILD_STAMP_UNUSED := $(shell sh scripts/gen_build_info.sh)
+
+DATA_FLAGS := -DCOMPETITION_DATA_C=1 -DTACTICS_DATA_C=1 -DFIXTURE_DATA_C=1 \
+              -DSIMULATION_DATA_C=1 -DPLAYER_DATA_C=1 -DRENDER_DATA_C=1 \
+              -DPALETTE_DATA_C=1 -DSTRINGS_DATA_C=1 -DGENERAL_DATA_C=1
+
+SDL2_CFLAGS := -I$(SDL_DIR)/include/SDL2 -D_REENTRANT
+SDL2_LIBS   := -L$(SDL_DIR)/lib -lSDL2
+
+CFLAGS  = -mcrt=$(LIBC) -O2 -g -std=gnu11 -fno-strict-aliasing -fno-builtin \
+          -MMD -MP -D_FILE_OFFSET_BITS=64 $(DATA_FLAGS) \
+          -Wall -Wno-unused-function -Wno-unused-variable -Wno-unused-but-set-variable \
+          -Wno-attributes -Wno-multichar -Wno-builtin-declaration-mismatch \
+          -Wno-pointer-sign -Wno-int-conversion -Wno-incompatible-pointer-types \
+          -U amiga -U amigaos -U AMIGA -U AMIGAOS -DSTBI_NO_THREAD_LOCALS \
+          -Wno-braces -Wno-address-of-packed-member -Wno-strict-aliasing \
+          -Wno-array-bounds -Wno-stringop-overflow \
+          -include $(INCDIR)/swos_platform.h -I$(SRCDIR) -I$(INCDIR) $(SDL2_CFLAGS) $(EXTRA_CFLAGS)
+
+LDFLAGS = -mcrt=$(LIBC)
+LDLIBS  = $(SDL2_LIBS) -lpthread -athread=native -lm
+
+all: $(OUT)
+
+$(OUT): $(OBJECTS)
+	@mkdir -p $(dir $@)
+	$(CC) $(LDFLAGS) -o $@ $(OBJECTS) $(LDLIBS)
+
+$(OBJDIR)/%.o: $(SRCDIR)/%.c
+	@mkdir -p $(OBJDIR)
+	$(CC) $(CFLAGS) -c -o $@ $<
+
+clean:
+	rm -rf $(OBJDIR) $(OUT)
+
+-include $(DEPS)
+
+.PHONY: all clean
