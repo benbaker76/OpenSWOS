@@ -24,6 +24,7 @@
 #ifdef SWOS_SDL_BUILD
 #include "mod_api.h"
 #include "mod_hooks.h"
+#include "mods.h"
 #include "game_types.h"
 #include "display.h"
 #include "platform_sdl.h"
@@ -717,6 +718,34 @@ static void say(End *e, int32_t country)
 
 /* ---- the match ---- */
 
+/* The people's colours: their club's first kit, also when it plays in the other one (setting `colours`:
+ * first, or match). The game keeps it by the one worn (TeamGame's sec*, set from the team's first:
+ * game_init.c). 0: the one worn it is, or the mod is off. */
+int32_t Hinchada_Kit(int32_t side, int32_t *type, int32_t *shirt, int32_t *stripes, int32_t *shorts)
+{
+    extern TeamGame _topTeamInGame, _bottomTeamInGame;
+    const TeamGame *g = side ? &_bottomTeamInGame : &_topTeamInGame;
+    if (!Mods_IsOn(SLUG) || strcmp(ModApi_Setting(SLUG, "colours", "first"), "match") == 0)
+        return 0;
+    if (g->secShirtType == g->prShirtType && g->secShirtCol == g->prShirtCol && g->secStripesCol == g->prStripesCol && g->secShortsCol == g->prShortsCol)
+        return 0;
+    *type = g->secShirtType;
+    *shirt = g->secShirtCol;
+    *stripes = g->secStripesCol;
+    *shorts = g->secShortsCol;
+    return 1;
+}
+int32_t Hinchada_Colours(int32_t side, uint16_t *shirt, uint16_t *stripes)      /* (the crowd's two: pitch.c) */
+{
+    int32_t type, a, b, c;
+    if (!Hinchada_Kit(side, &type, &a, &b, &c))
+        return 0;
+    *shirt = (uint16_t)a;
+    *stripes = (uint16_t)b;
+    fprintf(stderr, "[hinchada] side %d plays in its other kit: its people in %d/%d, its first\n", (int)side, (int)a, (int)b);
+    return 1;
+}
+
 static int32_t alike(uint8_t c, uint8_t d)
 {
     uint8_t r[2], g[2], b[2];
@@ -755,6 +784,7 @@ static void get_ready(void)
         e->team = e->top == (_fansSidesSwapped == 0);
         if (!ModApi_MatchTeam(e->team, &t) || !ModApi_MatchKit(e->team, &type, &shirt, &stripes, &shorts))
             return;
+        Hinchada_Kit(e->team, &type, &shirt, &stripes, &shorts);
         clean(e->name, force[e->team][0] ? force[e->team] : t.name, 17);
         e->white = ModApi_NearestColour(248, 248, 248);
         e->dark = ModApi_NearestColour(20, 22, 40);

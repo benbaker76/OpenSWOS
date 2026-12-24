@@ -757,6 +757,11 @@ void FixupAndColorPitchFile(void)
     teamData = &_topTeamInGame;
     kitPrimary = TeamColors_PartEntry(teamData, 0, (uint16_t)teamData->prShirtCol, 0);     /* (a kit variant's own entry) */
     kitSecondary = TeamColors_PartEntry(teamData, 1, (uint16_t)teamData->prStripesCol, 0);
+#ifdef SWOS_SDL_BUILD
+    extern int32_t Hinchada_Colours(int32_t side, uint16_t *shirt, uint16_t *stripes) __attribute__((weak));
+    if (Hinchada_Colours)               /* (the Stands Alive mod: their club's first kit, whatever it plays in) */
+        Hinchada_Colours(0, &kitPrimary, &kitSecondary);
+#endif
 
     pitchFansConvertTable[11] = kitPrimary;     /* offset 0x16 */
     pitchFansConvertTable[10] = kitSecondary;   /* offset 0x14 */
@@ -770,6 +775,10 @@ void FixupAndColorPitchFile(void)
     teamData = &_bottomTeamInGame;
     kitPrimary = TeamColors_PartEntry(teamData, 0, (uint16_t)teamData->prShirtCol, 0);     /* (a kit variant's own entry) */
     kitSecondary = TeamColors_PartEntry(teamData, 1, (uint16_t)teamData->prStripesCol, 0);
+#ifdef SWOS_SDL_BUILD
+    if (Hinchada_Colours)
+        Hinchada_Colours(1, &kitPrimary, &kitSecondary);
+#endif
 
     pitchFansConvertTable[11] = kitPrimary;
     pitchFansConvertTable[10] = kitSecondary;
