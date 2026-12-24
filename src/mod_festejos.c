@@ -166,7 +166,7 @@ static const float kDoor[2] = { 392.0f, 500.0f };
 #define COACH_X 63.0f
 static uint32_t s_last, s_rng;
 static int32_t s_wait, s_test, s_natural, s_chosen, s_only, s_keeperKicks, s_follows, s_before, s_big, s_worst[2], s_hat[2][11];
-static struct { int32_t goals, seen[KINDS], drawn[KINDS], kicked, placed, joined, late, ballJumps, manJumps, viewJumps, piled, lateMen, hugged, bowed, subs, wrong, held, waited; float worst; } s_t;
+static struct { int32_t goals, seen[KINDS], drawn[KINDS], kicked, placed, joined, late, ballJumps, manJumps, viewJumps, piled, lateMen, hugged, bowed, subs, wrong, held, waited, cut, last; float worst; } s_t;
 
 static int32_t pick(int32_t n)
 {
@@ -903,7 +903,8 @@ static void goal(const ModMatchEvent *e)
         G.kind = HUG;                                                       /* (the others') */
     G.big = G.kind == PILE || G.kind == SHIRT || G.kind == BENCH;
     s_before = G.kind;
-    s_t.seen[own ? OWN : G.kind]++;
+    s_t.last = own ? OWN : G.kind;
+    s_t.seen[s_t.last]++;
     if (s_test) {
         int16_t now[2];
         ModApi_Score(now);
@@ -1530,7 +1531,7 @@ static void watch(int32_t n)
             float px = wx(s), py = wy(s);
             Festejos_Where(s, &px, &py);
             const float j = hypotf(px - mx[t][i], py - my[t][i]);
-            if (on && s->visible && j > 12.0f * (float)n) {
+            if (on && s->visible && !s->sentAway && j > 12.0f * (float)n) {     /* (off, or with the medics: not ours) */
                 s_t.manJumps++;
                 fprintf(stderr, "[festejos] A MAN JUMPED %.0f px (team %d #%d), t %d\n", j, (int)t, (int)i, (int)G.t);
             }
@@ -1542,12 +1543,12 @@ static void watch(int32_t n)
 
 static void tell(int32_t enough)
 {
-    const int32_t ok = enough && !(s_wait && s_t.lateMen) && !s_t.ballJumps && !s_t.manJumps && !s_t.viewJumps;
+    const int32_t ok = enough && s_t.cut <= 1 && !(s_wait && s_t.lateMen) && !s_t.ballJumps && !s_t.manJumps && !s_t.viewJumps;
     fprintf(stdout, "FESTEJOS TEST %s: %d goals:", ok ? "PASS" : "FAIL", (int)s_t.goals);
     for (int32_t k = 1; k < KINDS; k++)
         fprintf(stdout, " %s %d", kKind[k], (int)s_t.seen[k]);
-    fprintf(stdout, "; %d on a pile, %d at the bench (substitutes %d), %d bows, %d of the hattricks held up, waited %d frames, %d kicked by the goalkeeper, %d put on the spot, %d thrown back by nobody, %d still coming at the kick-off and %d men; jumps: the ball %d (%.0f px), a man %d, the picture %d\n",
-            (int)s_t.piled, (int)s_t.hugged, (int)s_t.subs, (int)s_t.bowed, (int)s_t.held, (int)s_t.waited, (int)s_t.kicked, (int)s_t.placed, (int)s_t.late, (int)s_t.joined, (int)s_t.lateMen, (int)s_t.ballJumps, s_t.worst, (int)s_t.manJumps, (int)s_t.viewJumps);
+    fprintf(stdout, "; %d on a pile, %d at the bench (substitutes %d), %d bows, %d of the hattricks held up, waited %d frames, %d kicked by the goalkeeper, %d put on the spot, %d thrown back by nobody, %d still coming at the kick-off and %d men, %d cut short by half-time; jumps: the ball %d (%.0f px), a man %d, the picture %d\n",
+            (int)s_t.piled, (int)s_t.hugged, (int)s_t.subs, (int)s_t.bowed, (int)s_t.held, (int)s_t.waited, (int)s_t.kicked, (int)s_t.placed, (int)s_t.late, (int)s_t.joined, (int)s_t.lateMen, (int)s_t.cut, (int)s_t.ballJumps, s_t.worst, (int)s_t.manJumps, (int)s_t.viewJumps);
     fflush(stdout);
     exit(ok ? 0 : 1);
 }
@@ -1639,6 +1640,13 @@ static void fe_start(void)
 
 static void fe_event(const ModMatchEvent *e)
 {
+    if (s_test && !s_natural && e->kind == MODEVENT_HALF_TIME && G.on && !G.over) {
+        /* The whistle on top of a goal: the test's shots go in from midfield in a frame, which the last
+         * minute's count does not allow for (nor a frame of over a second). That goal is made again. */
+        s_t.cut++;
+        s_t.goals--;
+        s_t.seen[s_t.last]--;
+    }
     if (e->kind == MODEVENT_SUBSTITUTION && !ModApi_InReplay() && (e->team == 0 || e->team == 1) && e->player >= 0 && e->player < 11)
         s_hat[e->team][e->player] = 0;                                      /* (another man there now) */
     if (ModApi_InReplay() || (e->kind != MODEVENT_GOAL && e->kind != MODEVENT_PENALTY_GOAL && e->kind != MODEVENT_OWN_GOAL) || (e->team != 0 && e->team != 1))
