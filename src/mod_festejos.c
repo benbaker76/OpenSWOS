@@ -23,7 +23,7 @@
  *
  * THE PICTURE ONLY. The men are where the game has them and the ball where it set it; meanwhile they are
  * drawn somewhere else. The kick-off waits for them (`wait`: the match state stands still, src/picture_hold.c),
- * at a jog or, ahead, a walk; the fire button sends it on. Online, or with `wait` off, nothing does: they leave
+ * at a jog or, ahead, a walk; the fire button only hurries it: nobody kicks off till they are all home. Online, or with `wait` off, nothing does: they leave
  * in time to be home for it. What is still away when it is taken runs into its place. No match state is written; the dice are the mod's own.
  *
  * SWOS_FESTEJOS_TEST=1 (with SWOS_MOD_MATCH_TEST=1): goals, two of each celebration, at one end and the
@@ -165,8 +165,9 @@ static const float kDoor[2] = { 392.0f, 500.0f };
 #define DUGOUT_X 36.0f
 #define COACH_X 63.0f
 static uint32_t s_last, s_rng;
-static int32_t s_wait, s_test, s_natural, s_chosen, s_only, s_keeperKicks, s_follows, s_before, s_big, s_worst[2], s_hat[2][11];
-static struct { int32_t goals, seen[KINDS], drawn[KINDS], kicked, placed, joined, late, ballJumps, manJumps, viewJumps, piled, lateMen, hugged, bowed, subs, wrong, held, waited, cut, last; float worst; } s_t;
+#define FASTER 3                        /* a button: so many frames in one */
+static int32_t s_fired, s_wait, s_test, s_natural, s_chosen, s_only, s_keeperKicks, s_follows, s_before, s_big, s_worst[2], s_hat[2][11];
+static struct { int32_t goals, seen[KINDS], drawn[KINDS], kicked, placed, joined, late, ballJumps, manJumps, viewJumps, piled, lateMen, hugged, bowed, subs, wrong, held, waited, pressed, cut, last; float worst; } s_t;
 
 static int32_t pick(int32_t n)
 {
@@ -233,7 +234,7 @@ static int32_t time_left(void)
 
 extern int32_t TvBoard_Telling(void) __attribute__((weak));                 /* (src/tv_board.c, of another mod) */
 /* Does the kick-off wait for them? */
-static int32_t holds(void) { return s_wait && !G.skip && PictureHold_Keep && ModApi_OfflineMatch(); }
+static int32_t holds(void) { return s_wait && PictureHold_Keep && ModApi_OfflineMatch(); }
 
 static int32_t seen(float x, float y)
 {
@@ -1107,7 +1108,7 @@ static void frame(void)
     if (!G.over && G.kind != HURRY) {
         const int32_t most = lead && lead->does != WAITS ? need(lead) : 0;                         /* (a mate from farther goes before, by himself) */
         static const int16_t kShow[KINDS] = { 0, 150, 0, 110, 95, 125, 90, 150, 140, 130, 110, 135, 0 };
-        if (own ? live || !lead || lead->does == HOME || lead->does == AWAY || (lead->does == DOES && lead->t > kShow[G.kind]) || G.t > 420 :
+        if (own ? live || G.skip || !lead || lead->does == HOME || lead->does == AWAY || (lead->does == DOES && lead->t > kShow[G.kind]) || G.t > 420 :
             live || !lead || left <= (G.kind == HATTRICK ? (most > 66 ? most : 66) : most) + (G.big ? 14 : 8) || G.t > (G.big ? 330 : 280))
             G.over = 1;
     }
@@ -1179,15 +1180,16 @@ static void frame(void)
         int32_t away = hide_ball() || G.sub[0].does > AWAY || G.sub[1].does > AWAY || G.camera;
         for (int32_t i = 0; i < G.men; i++)
             away |= G.man[i].does != AWAY;
-        if (TvBoard_Telling && G.kind != HURRY && G.t < 560)                /* (and the board has told whose it was) */
+        if (TvBoard_Telling && !G.skip && G.kind != HURRY && G.t < 560)                /* (and the board has told whose it was) */
             away |= TvBoard_Telling();
         if (ready() && away && G.t < 1000)
             PictureHold_Keep();
         if (PictureHold_On && PictureHold_On()) {                           /* (what is read here is put back) */
             Player1StatusProc();
             Player2StatusProc();
-            const int32_t fire = _pl1Fire != 0 || _pl2Fire != 0;
-            G.skip = fire && !G.fire;
+            const int32_t fire = _pl1Fire != 0 || _pl2Fire != 0 || (s_fired && G.t > 60 + 40 * (s_t.goals % 5) && !(G.t & 1));
+            s_t.pressed += fire && !G.fire && !G.skip;
+            G.skip |= fire && !G.fire;                                      /* (faster, and no sooner: nobody kicks off with men still on their way) */
             G.fire = fire;
             s_t.waited++;
         }
@@ -1463,6 +1465,8 @@ static void fe_begin(void)
     int32_t n = f > s_last ? (int32_t)(f - s_last) : f < s_last;
     s_last = f;
     n = n > 5 ? 5 : n;
+    if (G.on && G.skip && holds())
+        n *= FASTER;
     for (int32_t i = 0; i < n; i++)
         frame();
     if (s_test && n) {
@@ -1547,12 +1551,12 @@ static void watch(int32_t n)
 
 static void tell(int32_t enough)
 {
-    const int32_t ok = enough && s_t.cut <= 1 && !(s_wait && s_t.lateMen) && !s_t.ballJumps && !s_t.manJumps && !s_t.viewJumps;
+    const int32_t ok = enough && s_t.cut <= 1 && !(s_wait && s_t.lateMen) && !(s_fired && s_t.pressed < 3) && !s_t.ballJumps && !s_t.manJumps && !s_t.viewJumps;
     fprintf(stdout, "FESTEJOS TEST %s: %d goals:", ok ? "PASS" : "FAIL", (int)s_t.goals);
     for (int32_t k = 1; k < KINDS; k++)
         fprintf(stdout, " %s %d", kKind[k], (int)s_t.seen[k]);
-    fprintf(stdout, "; %d on a pile, %d at the bench (substitutes %d), %d bows, %d of the hattricks held up, waited %d frames, %d kicked by the goalkeeper, %d put on the spot, %d thrown back by nobody, %d still coming at the kick-off and %d men, %d cut short by half-time; jumps: the ball %d (%.0f px), a man %d, the picture %d\n",
-            (int)s_t.piled, (int)s_t.hugged, (int)s_t.subs, (int)s_t.bowed, (int)s_t.held, (int)s_t.waited, (int)s_t.kicked, (int)s_t.placed, (int)s_t.late, (int)s_t.joined, (int)s_t.lateMen, (int)s_t.cut, (int)s_t.ballJumps, s_t.worst, (int)s_t.manJumps, (int)s_t.viewJumps);
+    fprintf(stdout, "; %d on a pile, %d at the bench (substitutes %d), %d bows, %d of the hattricks held up, waited %d frames, a button %d times, %d kicked by the goalkeeper, %d put on the spot, %d thrown back by nobody, %d still coming at the kick-off and %d men, %d cut short by half-time; jumps: the ball %d (%.0f px), a man %d, the picture %d\n",
+            (int)s_t.piled, (int)s_t.hugged, (int)s_t.subs, (int)s_t.bowed, (int)s_t.held, (int)s_t.waited, (int)s_t.pressed, (int)s_t.kicked, (int)s_t.placed, (int)s_t.late, (int)s_t.joined, (int)s_t.lateMen, (int)s_t.cut, (int)s_t.ballJumps, s_t.worst, (int)s_t.manJumps, (int)s_t.viewJumps);
     fflush(stdout);
     exit(ok ? 0 : 1);
 }
@@ -1700,6 +1704,7 @@ static void fe_init(void)
 {
     const char *t = getenv("SWOS_FESTEJOS_TEST"), *kind = getenv("SWOS_FESTEJOS_KIND");    /* (natural: all of them this one) */
     s_test = t != NULL;
+    s_fired = t && strcmp(t, "fire") == 0;
     s_natural = t && strcmp(t, "natural") == 0;
     s_chosen = t && strcmp(t, "chosen") == 0;
     for (int32_t k = 1; t && k < KINDS; k++)
