@@ -20,8 +20,8 @@
  *   of mud on his kit (the light layer, only on his pixels) that stay for the match.
  * Settings: `amount` low / normal / lots; `scars` on / off; `wear` off / normal / fast; `mud` on / off.
  *
- * SWOS_TURF_TEST=1 (with SWOS_MOD_MATCH_TEST=1): after a minute, PASS when tackles and kicks threw
- * up bits that flew and landed, and the scars were drawn.
+ * SWOS_TURF_TEST=1 (with SWOS_MOD_MATCH_TEST=1): after a minute (five at most, if
+ * the match had few tackles), PASS when tackles and kicks threw up bits that flew and landed, and the scars were drawn.
  */
 #ifdef SWOS_SDL_BUILD
 #include "mod_api.h"
@@ -481,9 +481,13 @@ static void turf_frame(void)
 {
     if (!s_test)
         return;
-    if (++s_testR.frames == 3000) {
+    /* (a minute at least; then till there were tackles enough, five minutes at most) */
+    if (++s_testR.frames < 3000)
+        return;
+    const int32_t seen = s_testR.slideBits > 8 && s_testR.kickBits > 20 && s_testR.landed > 40 && s_testR.scars > 0;
+    if (seen || s_testR.frames >= 15000) {
         const int32_t subs = test_substitution();
-        const int32_t ok = s_testR.slideBits > 8 && s_testR.kickBits > 20 && s_testR.landed > 40 && s_testR.scars > 0 && subs;
+        const int32_t ok = seen && subs;
         fprintf(stdout, "TURF TEST %s: %d bits from slides, %d from kicks, %d landed, %d scars, a substitution %s\n",
                 ok ? "PASS" : "FAIL", (int)s_testR.slideBits, (int)s_testR.kickBits, (int)s_testR.landed,
                 (int)s_testR.scars, subs ? "right" : "WRONG");
