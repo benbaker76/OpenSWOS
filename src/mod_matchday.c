@@ -258,6 +258,9 @@ static void build_colours(void)
         int32_t type = 0, shirt = -1, stripes = -1, shorts = -1;
         if (!ModApi_MatchKit(t, &type, &shirt, &stripes, &shorts))
             continue;
+        extern int32_t Hinchada_Kit(int32_t side, int32_t *type, int32_t *shirt, int32_t *stripes, int32_t *shorts) __attribute__((weak));
+        if (Hinchada_Kit)                           /* (their first kit, whatever they play in) */
+            Hinchada_Kit(t, &type, &shirt, &stripes, &shorts);
         const int32_t pick[3] = { shirt, type ? stripes : shorts, shorts };
         const int32_t first = flare_colour(pick, 3, kFlareRgb[t]), other = first == stripes ? shirt : stripes;
         memcpy(kFlareRgb[t + 2], kFlareRgb[t], sizeof kFlareRgb[t]);
