@@ -49,6 +49,7 @@ extern int32_t Floodlights_FigureBegin(SpriteGraphics *g, float wx, float wy) __
 extern void Floodlights_FigureEnd(void) __attribute__((weak));
 extern int32_t Floodlights_BallShadow(float wx, float wy) __attribute__((weak));
 /* the boys' lane on the left while the substitutes warm up there (the Touchline mod); 0 their own */
+extern uint8_t Jugadores_Colour(int32_t face, int32_t raw) __attribute__((weak));   /* (src/mod_jugadores.c: skin and hair as that mod paints them) */
 extern float Suplentes_BoysLane(void) __attribute__((weak));
 extern void BallColour_Also(int32_t x, int32_t y, int32_t w, int32_t h) __attribute__((weak));
 
@@ -573,6 +574,10 @@ static void colours(void)
             s_col[i][c] = (uint8_t)t[c];
     }
     s_col[0][9] = s_col[0][12] = s_col[0][13] = ModApi_NearestColour(102, 34, 0);     /* (brown hair) */
+    for (int32_t i = 0; Jugadores_Colour && i < 3; i++)
+        for (int32_t c = 4; c < 14; c++)
+            if (Jugadores_Colour(i, c) != c)
+                s_col[i][c] = Jugadores_Colour(i, c);
     kit();
     s_coloured = 1;
 }
