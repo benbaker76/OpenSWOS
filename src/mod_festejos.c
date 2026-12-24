@@ -430,7 +430,7 @@ static float ahead(const Man *m) { return (m->y - G.line) * G.v; }          /* p
 /* Where they gather round the scorer: a ring, seen from a little above. */
 static const int8_t kRing[6][3] = { { 0, -7, DOWN }, { 0, 7, UP }, { 12, -3, DOWN_LEFT }, { -12, -3, DOWN_RIGHT }, { 12, 4, UP_LEFT }, { -12, 4, UP_RIGHT } };
 /* the pile: where each lies, on the ones before him */
-static const int8_t kPile[6][2] = { { 0, 0 }, { 5, 2 }, { -5, 3 }, { 3, 5 }, { -2, 8 }, { 1, 11 } };
+static const int8_t kPile[7][2] = { { 0, 0 }, { 5, 2 }, { -5, 3 }, { 3, 5 }, { -2, 8 }, { 1, 11 }, { 0, 0 } };   /* (the last stays by them) */
 
 static void leaves(Man *m)
 {
