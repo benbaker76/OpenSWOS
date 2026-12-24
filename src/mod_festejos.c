@@ -1640,7 +1640,7 @@ static void test_frame(void)
     if (enough || ModApi_MatchFrames() > 14000u + (uint32_t)s_t.waited) {      /* (the waits count as frames) */
         if (s_chosen)
             tell(s_t.goals >= 14 && s_t.seen[HATTRICK] >= 1 && s_t.seen[HATTRICK] <= 2 && !s_t.wrong);
-        int32_t all = s_t.goals >= 12 && s_t.piled >= 3 && s_t.kicked >= 8 && s_t.hugged && s_t.bowed && s_t.held && s_t.placed >= s_t.goals - 2;
+        int32_t all = s_t.goals >= 12 && s_t.piled >= 3 && s_t.kicked >= 8 && (s_fired || (s_t.hugged && s_t.bowed && s_t.held)) /* (a button cuts them short) */ && s_t.placed >= s_t.goals - 2;
         for (int32_t k = 1; k < KINDS && !s_only; k++)
             all &= s_t.seen[k] >= 1;
         tell(all || s_only);
