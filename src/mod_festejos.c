@@ -967,8 +967,8 @@ static void goal(const ModMatchEvent *e)
         join(1 - att, 0, KEEPER, 0);
     if ((G.big || G.kind == HATTRICK || holds()) && s_follows) {
         G.camera = 1;
-        G.cx = (float)Render_GameCameraX16() / 65536.0f;
-        G.cy = (float)Render_GameCameraY16() / 65536.0f;
+        G.cx = (float)Render_CameraX16() / 65536.0f;                        /* (from where it is: the medics may have had it) */
+        G.cy = (float)Render_CameraY16() / 65536.0f;
     }
     if (s_test)
         fprintf(stderr, "[festejos] they gather at %.0f,%.0f\n", G.x, G.y);
@@ -1392,6 +1392,8 @@ int32_t Festejos_Where(const Sprite *s, float *x, float *y)
 }
 
 /* Are they at it still, the goal's scoreboard to wait? */
+/* Is the picture with the scorer? (the medics leave it to him) */
+int32_t Festejos_Camera(void) { return showing() && G.camera && Mods_IsOn(SLUG); }
 int32_t Festejos_Showing(void) { return showing() && Mods_IsOn(SLUG) && !G.over && waiting() && G.t < (G.big || G.kind == HATTRICK ? 135 : 90); }
 
 /* The men above `y` still to draw, the farthest first. */
@@ -1520,7 +1522,7 @@ static void watch(int32_t n)
     }
     if (on && hypotf(cx - vx, cy - vy) > 11.0f * (float)n) {
         s_t.viewJumps++;
-        fprintf(stderr, "[festejos] THE PICTURE JUMPED %.0f px, t %d\n", hypotf(cx - vx, cy - vy), (int)G.t);
+        fprintf(stderr, "[festejos] THE PICTURE JUMPED %.0f px, t %d, frames %d, ours %d\n", hypotf(cx - vx, cy - vy), (int)G.t, (int)n, (int)G.camera);
     }
     bx = x; by = y; vx = cx; vy = cy;
     for (int32_t t = 0; t < 2; t++)
@@ -1580,6 +1582,24 @@ static void test_goal(int32_t n)
     _ballSprite.speed = 1800;
 }
 
+/* SWOS_FESTEJOS_HURT=1: a man hurt a few frames before each goal (the Medics mod has the picture then). */
+static void test_hurt(int32_t n)
+{
+    extern void ModMatch_Event(int32_t kind, int32_t team, int32_t player, int32_t arg);
+    extern void SetPlayerAnimationTable(AnimTable *animTable, Sprite *player);
+    extern AnimTable _playerTackledAnimTable;
+    TeamGeneralInfo *team = n & 1 ? &_topTeamData : &_bottomTeamData;       /* (of those it is scored against) */
+    const int32_t slot = 2 + n % 5;
+    Sprite *s = team->spritesTable[slot];
+    if (s->playerState != PL_NORMAL || s->sentAway || s->cards < 0)
+        return;
+    s->injuryLevel = 70;
+    s->playerState = PL_TACKLED;
+    s->playerDownTimer = 0x32;
+    SetPlayerAnimationTable(&_playerTackledAnimTable, s);
+    ModMatch_Event(MODEVENT_INJURY, team->teamNumber, slot, 1);
+}
+
 enum { GOALS = 15 };
 static void photograph(void)
 {
@@ -1602,6 +1622,8 @@ static void test_frame(void)
     static int32_t made, since, enough;                                     /* (made: tried; now and then one is kept out) */
     const int32_t live = _gameStatePl == ST_GAME_IN_PROGRESS && !G.on;
     since = live ? since + 1 : 0;
+    if (since == 72 && getenv("SWOS_FESTEJOS_HURT"))
+        test_hurt(made);
     if (since == 80 && _injuriesForever == 0) {
         since = 0;
         if (s_t.goals >= (dir ? 2 : GOALS) || made >= GOALS + 9)
