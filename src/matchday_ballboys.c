@@ -2,7 +2,7 @@
  * matchday_ballboys.c -- the Matchday mod's ball boys (SDL): four along each touchline and two
  * behind each goal, each with a ball in his arms, between the boards and the assistant referee.
  *
- * They are the players themselves, small: a player's own raw frames (playerSetsRaw), each two or
+ * They are the players themselves, small, in a tracksuit: a player's own raw frames (playerSetsRaw), each two or
  * three rows shorter, all in one of six kits (the match's, drawn before it). With nothing to do they
  * sit on the grass, the ball beside them. No picture of theirs is kept anywhere.
  *
@@ -112,7 +112,7 @@ static const struct { float x, y; uint8_t side; } kPlace[] = {
 static Boy s_boy[BOYS];
 static int32_t s_on, s_coloured;
 static uint32_t s_last;
-static struct { uint8_t body, sleeve, shorts, leg, sock; } s_kit;    /* (leg 0: bare) */
+static struct { uint8_t body, sleeve, trousers, stripe, shoe, shade; } s_kit;      /* shade: the top's dark side */
 static int32_t s_balls;                 /* this frame's balls on the ground are still to draw */
 static uint8_t s_col[3][16];           /* each look's colour for a raw one */
 static struct { int32_t drawn, given, fetched; } s_count;
@@ -529,13 +529,13 @@ void BallBoys_Begin(void)
  * another. */
 static void kit(void)
 {
-    static const struct { uint8_t c[5][3]; int32_t bare; } kKits[] = {  /* shirt, sleeves, shorts, legs, socks */
-        { { { 255, 255, 0 }, { 0, 0, 0 }, { 0, 0, 0 }, { 0, 0, 0 }, { 0, 0, 0 } }, 0 },
-        { { { 255, 255, 0 }, { 0, 0, 255 }, { 0, 0, 255 }, { 0, 0, 255 }, { 0, 0, 0 } }, 0 },
-        { { { 153, 153, 153 }, { 153, 153, 153 }, { 153, 153, 153 }, { 0, 0, 0 }, { 255, 255, 255 } }, 1 },
-        { { { 255, 255, 0 }, { 102, 0, 34 }, { 102, 0, 34 }, { 102, 0, 34 }, { 0, 0, 0 } }, 0 },
-        { { { 153, 153, 255 }, { 153, 153, 255 }, { 255, 255, 255 }, { 0, 0, 0 }, { 153, 153, 255 } }, 1 },
-        { { { 255, 255, 0 }, { 255, 255, 0 }, { 0, 0, 0 }, { 0, 0, 0 }, { 0, 0, 0 } }, 1 },
+    static const struct { uint8_t c[5][3]; } kKits[] = {     /* a tracksuit: the top, its sleeves, the trousers, their stripe, the shoes */
+        { { { 255, 255, 0 }, { 0, 0, 0 }, { 0, 0, 0 }, { 255, 255, 0 }, { 255, 255, 255 } } },
+        { { { 255, 255, 0 }, { 0, 0, 187 }, { 0, 0, 187 }, { 255, 255, 255 }, { 255, 255, 255 } } },
+        { { { 153, 153, 153 }, { 153, 153, 153 }, { 51, 51, 51 }, { 153, 153, 153 }, { 255, 255, 255 } } },
+        { { { 255, 255, 0 }, { 102, 0, 34 }, { 102, 0, 34 }, { 255, 255, 0 }, { 255, 255, 255 } } },
+        { { { 0, 153, 255 }, { 0, 153, 255 }, { 0, 0, 102 }, { 255, 255, 255 }, { 255, 255, 255 } } },
+        { { { 255, 102, 0 }, { 255, 102, 0 }, { 0, 0, 0 }, { 255, 102, 0 }, { 255, 255, 255 } } },
     };
     enum { KITS = sizeof kKits / sizeof kKits[0] };
     static uint32_t dice;
@@ -557,10 +557,11 @@ static void kit(void)
     for (int32_t i = 0; i < 5; i++)
         c[i] = ModApi_NearestColour(kKits[k].c[i][0], kKits[k].c[i][1], kKits[k].c[i][2]);
     s_kit.body = c[0];
+    s_kit.shade = ModApi_NearestColour(kKits[k].c[0][0] * 3 / 4, kKits[k].c[0][1] * 3 / 4, kKits[k].c[0][2] * 3 / 4);
     s_kit.sleeve = c[1];
-    s_kit.shorts = c[2];
-    s_kit.leg = kKits[k].bare ? 0 : c[3];
-    s_kit.sock = c[4];
+    s_kit.trousers = c[2];
+    s_kit.stripe = c[3];
+    s_kit.shoe = c[4];
 }
 
 static void colours(void)
@@ -597,25 +598,25 @@ static void draw_ball(int32_t image, float x, float y, float z, int32_t shadow)
 #define FIG_H 20
 #define FIG_X 4                         /* (room to lean, and for the legs of one sitting) */
 
-/* one of the raw picture's parts in his kit */
-static uint8_t part(const Boy *b, uint8_t v, int32_t up, int32_t in)
+/* One of the raw picture's parts in his tracksuit. `side`: 0 outside the body's width (the arms), 1 within it, 2 its
+ * last column: the top's dark side, the trousers' stripe. One of the three wears a cap. */
+static uint8_t part(const Boy *b, uint8_t v, int32_t up, int32_t side)
 {
-    const uint8_t *col = s_col[b->look];
+    if ((v == 9 || v == 12 || v == 13) && up >= 11 && b->look == 2)
+        return s_kit.trousers;
     if (v == 10 || v == 11)
-        return up > 5 && in ? s_kit.body : s_kit.sleeve;
-    if (v == 14)
-        return s_kit.shorts;
-    if (v == 15)
-        return s_kit.sock;
-    if (s_kit.leg && v >= 4 && v <= 6 && (up < 4 || (up == 5 && in)))
-        return s_kit.leg;
-    return v < 16 ? col[v] : v;
+        return up <= 5 || !side ? s_kit.sleeve : side == 2 ? s_kit.shade : s_kit.body;
+    if (up == 0 && v && v <= 3)
+        return s_kit.shoe;
+    if (v == 14 || v == 15 || (v >= 4 && v <= 6 && (up < 5 || (up == 5 && side))) || (up < 4 && v && v <= 3))
+        return side == 2 && up > 1 ? s_kit.stripe : s_kit.trousers;
+    return v < 16 ? s_col[b->look][v] : v;
 }
 
 /* Sitting on the grass: his own head and shirt, and under them the legs, crossed or the knees drawn
- * up. b the shirt, w the shorts, s an arm, k the shins, f a sock, 3 a boot, 8 the shadow. */
-static const char *const kSide[] = { "......ss", "bbbbsww.", "bbbbww.k", "bbwww..f", "wwww..33", "..88888888" };
-static const char *const kFront[] = { ".swwwwws.", ".skwwwks.", "..33.33..", "...8888888" };
+ * up. b the top, w the trousers, t their stripe, s an arm, 3 a shoe, 8 the shadow. */
+static const char *const kSide[] = { "......ww", "bbbbswwt", "bbbssswt", "bwwww.wt", "wwww..33", "..88888888" };
+static const char *const kFront[] = { ".swwwwws.", ".twwwwwt.", ".wwt.tww.", "..33.33..", "...8888888" };
 static const char *const kBack[] = { ".swwwwws.", ".wwwwwww.", "...8888888" };
 
 /* Where a column of his goes, -1 nowhere: a child's head is narrower than a man's, and his shoulders. */
@@ -637,7 +638,7 @@ static void make_boy(const Boy *b, int32_t step, int32_t bent, int32_t sits, uin
     const int32_t across = b->dir == UP || b->dir == DOWN;      /* (seen from in front or behind) */
     int32_t x0 = 16, x1 = -1;           /* the body's width: the shorts' */
     for (int32_t c = 0; c < 16; c++)
-        if (src[(foot - 5) * 16 + c] == 14) {
+        if (src[(foot - 5) * 16 + c] == 14 || src[(foot - 5) * 16 + c] == 15) {
             x0 = c < x0 ? c : x0;
             x1 = c;
         }
@@ -645,7 +646,7 @@ static void make_boy(const Boy *b, int32_t step, int32_t bent, int32_t sits, uin
     memset(pix, 0, FIG_W * FIG_H);
     for (int32_t r = 0; r < g->nlines; r++) {
         const int32_t up = foot - r;    /* rows above the boots */
-        if ((up == 6 && !sits) || up == 4 || (across && up == 11) || (bent && (up == 5 || up == 3)))
+        if (((up == 3 || up == 4) && !sits) || (across && up == 11) || (bent && (up == 5 || up == 6)))
             continue;
         if (sits && up < (across ? 6 : 8))
             break;
@@ -654,12 +655,12 @@ static void make_boy(const Boy *b, int32_t step, int32_t bent, int32_t sits, uin
         const int32_t dx = FIG_X + (up >= 7 ? lean : 0);
         for (int32_t c = 0, to; c < 16; c++)
             if (src[r * 16 + c] && (to = src[r * 16 + c] == 8 ? c : narrow(c, up, across, across ? 3 : 1)) >= 0)
-                pix[n * FIG_W + dx + to] = part(b, src[r * 16 + c], up, c >= x0 && c <= x1);
+                pix[n * FIG_W + dx + to] = part(b, src[r * 16 + c], up, c < x0 || c > x1 ? 0 : c == x1 && x1 - x0 > 1 ? 2 : 1);
         n++;
     }
     if (sits) {
         const char *const *legs = b->dir == UP ? kBack : b->dir == DOWN ? kFront : kSide;
-        const int32_t rows = b->dir == UP ? 3 : b->dir == DOWN ? 4 : 6;
+        const int32_t rows = b->dir == UP ? 3 : b->dir == DOWN ? 5 : 6;
         const uint8_t skin = s_col[b->look][5];
         if (!across)
             n--;                        /* (the first row of it goes on the last of his own) */
@@ -668,9 +669,8 @@ static void make_boy(const Boy *b, int32_t step, int32_t bent, int32_t sits, uin
                 const char v = legs[r][c];
                 const int32_t x = FIG_X + (b->dir == TO_LEFT && v != '8' ? 4 - c : c);
                 if (v != '.')
-                    pix[n * FIG_W + x] = v == 'b' ? s_kit.body : v == 'w' ? s_kit.shorts : v == 's' ? skin
-                                       : v == 'k' ? (s_kit.leg ? s_kit.leg : skin) : v == 'f' ? s_kit.sock
-                                       : v == '3' ? s_col[b->look][3] : 8;
+                    pix[n * FIG_W + x] = v == 'b' ? s_kit.body : v == 'w' ? s_kit.trousers : v == 't' ? s_kit.stripe : v == 's' ? skin
+                                       : v == '3' ? s_kit.shoe : 8;
             }
         centre = n - 2;
     }
