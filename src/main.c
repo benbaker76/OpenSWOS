@@ -722,6 +722,23 @@ static void std_early_lines(void) {}
 
 int main(int argc, char **argv)
 {
+#ifdef __amigaos4__
+    /* Everything the start-up says before SWOS.log is opened below (the player's folder, SWOS.ini's
+     * path ...) would land on the Shell. On OS4 the log's place is known at once -- PROGDIR:userdata
+     * -- so open it now; it is opened again, the same file, where the code has always done it.
+     * SWOS_NO_LOG=1 keeps the console. */
+    if (getenv("SWOS_NO_LOG") == NULL) {
+        char dir[1024], path[1100];
+        if (swos_progdir(dir, sizeof dir - 32) == 0) {
+            FILE *early;
+            snprintf(path, sizeof path, "%s/userdata", dir);
+            mkdir(path, 0777);
+            snprintf(path, sizeof path, "%s/userdata/SWOS.log", dir);
+            if ((early = freopen(path, "w", stderr)) != NULL)
+                setvbuf(early, NULL, _IONBF, 0);
+        }
+    }
+#endif
     std_streams();
     note_self(argv);                    /* (Main_Relaunch: the mods screen's restart) */
     /* Line-buffer stdout. Every self-test and harness in here reports progress

@@ -16,6 +16,7 @@ OUT    ?= bin/SWOS
 SRCDIR  = src
 INCDIR  = include
 OBJDIR  = obj/ppc-amigaos
+STRIP   = ppc-amigaos-strip
 
 # Same tree as the Linux build (Makefile compiles all of src/*.c). Only the files that
 # are pure m68k glue (asm/WHDLoad/DOS) are left out; the rest compile under SWOS_SDL_BUILD.
@@ -51,6 +52,60 @@ LDLIBS  = $(SDL2_LIBS) -lpthread -athread=native -lm
 
 all: $(OUT)
 
+# ---- The data setup (tools/swosdata): `make -f Makefile.ppc-amigaos setup` -> bin/swosdata -----
+# The command-line half of OpenSWOS Setup, run on OS4 itself: it makes the game's data from the
+# player's own copy of SWOS. The converters are the third_party/swosgfx submodule
+# (`git submodule update --init third_party/swosgfx`).
+SD_DIR    = tools/swosdata
+SG_DIR    = third_party/swosgfx
+SD_OUT   ?= bin/swosdata
+SD_OBJDIR = $(OBJDIR)/setup
+SD_SRCS   = $(wildcard $(SD_DIR)/lib/*.c) $(wildcard $(SG_DIR)/lib/*.c) $(SD_DIR)/cli/swosdata_cli.c
+SD_OBJS   = $(patsubst %.c,$(SD_OBJDIR)/%.o,$(notdir $(SD_SRCS))) $(SD_OBJDIR)/miniz.o
+# The MUI front end (tools/swosdata-mui): the same library, without the command-line main().
+GUI_OUT  ?= bin/SWOSSetup
+GUI_SRC   = tools/swosdata-mui/swosdata_mui.c
+GUI_OBJ   = $(SD_OBJDIR)/swosdata_mui.o $(SD_OBJDIR)/download.o
+# AmiSSL (OpenSSL 4) developer files, for the World packages' download.
+AMISSL_DIR ?= /opt/autodocs/AmiSSL/Developer
+GUI_LIBOBJS = $(filter-out $(SD_OBJDIR)/swosdata_cli.o,$(SD_OBJS))
+# -U: gcc predefines amiga/AMIGA, which clash with names in swosgfx (as for the game).
+SD_CFLAGS = -mcrt=$(LIBC) -std=gnu11 -O2 -g -MMD -MP -Wall -Wno-unused-parameter -U amiga -U amigaos \
+            -U AMIGA -U AMIGAOS -I$(SD_DIR)/lib -I$(SG_DIR)/lib -Ithird_party/miniz -idirafter include
+
+setup: $(SD_OUT)
+
+# `make -f Makefile.ppc-amigaos setup-gui` -> bin/SWOSSetup (MUI)
+setup-gui: $(GUI_OUT)
+
+$(GUI_OUT): $(GUI_OBJ) $(GUI_LIBOBJS)
+	@mkdir -p $(dir $@)
+	$(CC) -mcrt=$(LIBC) -o $@ $(GUI_OBJ) $(GUI_LIBOBJS) -lpthread -lamiga -lauto -lm
+
+$(SD_OBJDIR)/download.o: tools/swosdata-mui/download.c tools/swosdata-mui/download.h
+	@mkdir -p $(SD_OBJDIR)
+	$(CC) $(SD_CFLAGS) -D__USE_INLINE__ -I$(AMISSL_DIR)/include -I$(SDK_PATH)/local/common/include -c -o $@ $<
+
+$(SD_OBJDIR)/swosdata_mui.o: $(GUI_SRC)
+	@mkdir -p $(SD_OBJDIR)
+	$(CC) $(SD_CFLAGS) -D__USE_INLINE__ -I$(SDK_PATH)/local/common/include -DRELEASE_DATE=\"$(shell date +%d.%m.%Y)\" -c -o $@ $<
+
+$(SD_OUT): $(SD_OBJS)
+	@mkdir -p $(dir $@)
+	$(CC) -mcrt=$(LIBC) -o $@ $(SD_OBJS) -lm
+
+vpath %.c $(SD_DIR)/lib $(SG_DIR)/lib $(SD_DIR)/cli third_party/miniz
+
+$(SD_OBJDIR)/miniz.o: third_party/miniz/miniz.c
+	@mkdir -p $(SD_OBJDIR)
+	$(CC) $(SD_CFLAGS) -w -c -o $@ $<
+
+$(SD_OBJDIR)/%.o: %.c
+	@mkdir -p $(SD_OBJDIR)
+	$(CC) $(SD_CFLAGS) -c -o $@ $<
+
+-include $(wildcard $(SD_OBJDIR)/*.d)
+
 $(OUT): $(OBJECTS)
 	@mkdir -p $(dir $@)
 	$(CC) $(LDFLAGS) -o $@ $(OBJECTS) $(LDLIBS)
@@ -60,8 +115,8 @@ $(OBJDIR)/%.o: $(SRCDIR)/%.c
 	$(CC) $(CFLAGS) -c -o $@ $<
 
 clean:
-	rm -rf $(OBJDIR) $(OUT)
+	rm -rf $(OBJDIR) $(OUT) $(SD_OUT) $(GUI_OUT)
 
 -include $(DEPS)
 
-.PHONY: all clean
+.PHONY: all clean setup setup-gui

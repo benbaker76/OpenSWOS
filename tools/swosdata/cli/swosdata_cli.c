@@ -188,10 +188,20 @@ static void find_res_dir(const char *argv0, char *out, uint32_t cap)
     }
 }
 
+#ifdef __amigaos4__
+static const char stackCookie[] __attribute__((used)) = "$STACK:1000000";   /* a Shell starts it with its own small stack */
+#endif
+
 int main(int argc, char **argv)
 {
     static SdJob job;
     char err[256];
+
+#ifdef __amigaos4__
+    /* One stream: a remote shell (RADRunner) captures only stdout, so the "failed: ..." lines
+     * of stderr were lost. */
+    dup2(STDOUT_FILENO, STDERR_FILENO);
+#endif
 
     if (argc == 3 && strcmp(argv[1], "--installed") == 0) {
         SdInstalled inst[SD_STEP_COUNT];
