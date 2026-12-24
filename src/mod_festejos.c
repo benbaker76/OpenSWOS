@@ -99,13 +99,13 @@ typedef struct { int8_t ox, drop; const char *row[13]; } Pose;
 #define ALL "*************"
 static const Pose kKneesFront = { 0, 2, { ALL, ALL, ALL, ALL, ALL, ALL, ALL, ALL, ALL, "*********", ".S*****K.", ".SSK.SKK.", "........." } };
 static const Pose kKneesSide = { -3, 2, { ALL, ALL, ALL, ALL, ALL, ALL, "S..*****..S", ".TT*****TT.", "...****....", "...WWWW....", "..KWWWWS...", "BTSSKKKK...", "..........." } };
-static const Pose kKneels = { 0, 0, { ".........", ".........", ".........", "...NNN...", "..NNNNN..", "..NNNNN..", ".TTNNNTT.", ".TTTTTTT.", "T.TTTTT.T", "S.WWWWW.K", ".SWWWWWK.", ".SSK.SKK." } };
+static const Pose kKneels = { 0, 0, { ".........", ".........", ".........", "...NNN...", "..NNNNN..", "..NNNNN..", ".TTNNNTT.", ".TCCCCCT.", "T.CCCCC.T", "S.WWWWW.K", ".SWWWWWK.", ".SSK.SKK." } };
 static const Pose kBent = { 0, 0, { ".........", ".........", ".........", "...NNN...", "..NNNNN..", "..NNNNN..", ".TTNNNTT.", ".TTTTTTT.", "T.WWWWW.T", "S.WWWWW.K", "..SK.SK..", "..BB.BB.." } };
 static const Pose kArmUp = { 0, 0, { "", "********S", "********T", "********T", "*******TT", "*******T.", "*******..", "*******.." } };
 static const Pose kHips = { -1, 0, { "", "", "", "", "", "T*********T", ".S.*****.K.", "..S*****K.." } };
 static const Pose kSlapRight = { 0, 0, { "", "", "*****.S..", "*****TK..", "****TT...", "****T....", "****.....", "****....." } };
 static const Pose kSlapLeft = { -2, 0, { "", "", "S.*****", "KT*****", ".TT****", "..T****", "...****", "...****" } };
-static const Pose kHug = { -2, 0, { "", "", "", "", "..TTT***TTT..", "TTTTTTTTTTTTT", "....*****....", "....*****...." } };
+static const Pose kHug = { -2, 0, { "", "", "", "", "..TTT***TTT..", "TTTT*****TTTT", "....*****....", "....*****...." } };
 static const Pose kHugBack = { -2, 0, { "", "", "", "", "..TCCCCCCCT..", "KTTCCCCCCCTTK", "....*****....", "....*****...." } };
 /* the plane, leaning one way and the other; the two strides start at another column */
 #define LEAN_A { "", "", "", "", "...T*****TTK.", "..TT*****TT..", "TTTT*****....", "S...*****....", "....*****...." }
@@ -115,10 +115,10 @@ static const Pose kBare[2] = {
     { 0, 0, { "*********", "********S", "********S", "********S", ".SSSBKSSS", "SSSSSSSS.", "S.SSSSS..", "S.WWWWW.." } },
     { 0, 0, { "*********", "S********", "S********", "S********", "SSSSBKSS.", ".SSSSSSSS", "..SSSSS.S", "..WWWWW.S" } },
 };
-static const Pose kEar = { 0, 0, { "***********", "********...", "*******SS..", "*******SS..", ".TT***..TT.", "TTTTTTTTTT.", "T.TTTTT....", "S.*****...." } };
-static const Pose kEars = { -2, 0, { ALL, ALL, "..SS*****SS..", "..SS*****SS..", ".TT..***..TT.", ".TTTTTTTTTTT.", "....TTTTT....", "....*****...." } };
-static const Pose kFinger = { 0, 0, { "*******S.", "*******S.", "*******T.", "*******T.", ".TT***TT.", "TTTTTTT..", "T.TTTTT..", "S.*****.." } };
-static const Pose kFingers = { 0, 0, { ".S*****S.", ".S*****S.", ".T*****T.", ".T*****T.", ".TT***TT.", "..TTTTT..", "..TTTTT..", "..*****.." } };
+static const Pose kEar = { 0, 0, { "***********", "********...", "*******SS..", "*******SS..", ".TT***..TT.", "TT*****TTT.", "T.*****....", "S.*****...." } };
+static const Pose kEars = { -2, 0, { ALL, ALL, "..SS*****SS..", "..SS*****SS..", ".TT..***..TT.", ".TTT*****TTT.", "....*****....", "....*****...." } };
+static const Pose kFinger = { 0, 0, { "*******S.", "*******S.", "*******T.", "*******T.", ".TT***TT.", "TT*****..", "T.*****..", "S.*****.." } };
+static const Pose kFingers = { 0, 0, { ".S*****S.", ".S*****S.", ".T*****T.", ".T*****T.", ".TT***TT.", "..*****..", "..*****..", "..*****.." } };
 static const Pose kBow[2] = {
     { -1, 0, { "..........", "..........", "..........", "..........", ".....TT...", "....TTTNN.", "...TTTTNNN", "..TTTT.NNS", "..WWW...S.", "..WWW..S..", "...SK.....", "...SK.....", "...BBB...." } },
     { -2, 0, { "..........", "..........", "..........", "..........", "...TT.....", ".NNTTT....", "NNNTTTT...", "SNN.TTTT..", ".S...WWW..", "..S..WWW..", ".....SK...", ".....SK...", "....BBB..." } },
@@ -1263,8 +1263,10 @@ static SpriteGraphics *posed(const Sprite *s, int32_t set, const SpriteGraphics 
             } else if (r + drop < g->nlines && (!drop || r + drop < 13))
                 pix[(r + drop) * PITCH + MARGIN + c] = v;
         }
+    int32_t chest = 4;                                                     /* (the front frame's row a row of C takes: his shirt as it is, its band too) */
     for (int32_t r = 0; p && r < 13 && r < g->nlines; r++) {
         const int32_t len = p->row[r] ? (int32_t)strlen(p->row[r]) : 0;
+        chest += len && strchr(p->row[r], 'C') && chest < 7;
         for (int32_t i = 0; i < len; i++) {
             const char ch = p->row[r][mirror ? len - 1 - i : i];
             const int32_t c = MARGIN + (mirror ? g->pixWidth - p->ox - len : p->ox) + i;
@@ -1272,7 +1274,7 @@ static SpriteGraphics *posed(const Sprite *s, int32_t set, const SpriteGraphics 
                 continue;
             uint8_t *q = &pix[r * PITCH + c];
             if (ch != '.' || *q != 8)
-                *q = ch == '.' ? 0 : ch == 'S' ? role[0] : ch == 'K' ? role[1] : ch == 'T' ? role[2] : ch == 'W' ? role[3] : ch == 'N' ? role[4] : ch == 'C' ? front->sprData[6 * front->wquads * 16 + 3] : 3;
+                *q = ch == '.' ? 0 : ch == 'S' ? role[0] : ch == 'K' ? role[1] : ch == 'T' ? role[2] : ch == 'W' ? role[3] : ch == 'N' ? role[4] : ch == 'C' ? front->sprData[chest * front->wquads * 16 + (c - MARGIN < 2 ? 2 : c - MARGIN > 6 ? 6 : c - MARGIN)] : 3;
         }
     }
     if (bare && !p) {                                                       /* (his chest, whatever way he runs; an arm up with the shirt) */
