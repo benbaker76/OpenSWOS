@@ -14,7 +14,8 @@
  *   he throws it to the man who is to put it on the spot.
  * - EAR: the visitors level or go ahead: he stands before the stand with a hand at his ear, and then both.
  * - KNEES, PLANE, HUG, SKY (a finger up, and then two): any other goal, one of them, never the last one again.
- * - OWN GOAL: he holds his head and then hangs it, a mate by him; the others hug.
+ * - OWN GOAL: nobody celebrates. The picture is with him who did it: his hands to his head, down on his
+ *   knees, up with his head hung, and a mate comes to him. The others just go back.
  * - THE BALL never jumps to the centre: the beaten goalkeeper, on his knees first, gets it out of the net
  *   and kicks it upfield, and a man of his puts it on the spot.
  *
@@ -105,6 +106,8 @@ static const Pose kArmUp = { 0, 0, { "", "********S", "********T", "********T", 
 static const Pose kHips = { -1, 0, { "", "", "", "", "", "T*********T", ".S.*****.K.", "..S*****K.." } };
 static const Pose kSlapRight = { 0, 0, { "", "", "*****.S..", "*****TK..", "****TT...", "****T....", "****.....", "****....." } };
 static const Pose kSlapLeft = { -2, 0, { "", "", "S.*****", "KT*****", ".TT****", "..T****", "...****", "...****" } };
+/* a hand on the shoulder of the one on his left */
+static const Pose kConsoles = { -3, 0, { ALL, ALL, ALL, ALL, "KTT*****...", "...*****..." } };
 static const Pose kHug = { -2, 0, { "", "", "", "", "..TTT***TTT..", "TTTT*****TTTT", "....*****....", "....*****...." } };
 static const Pose kHugBack = { -2, 0, { "", "", "", "", "..TCCCCCCCT..", "KTTCCCCCCCTTK", "....*****....", "....*****...." } };
 /* the plane, leaning one way and the other; the two strides start at another column */
@@ -129,10 +132,10 @@ static const char *const kShirt[2][3] = { { "TTTTT.", ".TTTTT", "..TTT." }, { ".
 /* ---- the men ---- */
 enum { PILE = 1, HURRY, KNEES, PLANE, HUG, CALM, SHIRT, BENCH, EAR, SKY, HATTRICK, OWN, KINDS };
 static const char *const kKind[KINDS] = { "", "pile", "hurry", "knees", "plane", "hug", "calm", "shirt", "bench", "ear", "sky", "hattrick", "own" };
-enum { SCORER, MATE, KEEPER, PLACER, CULPRIT, FRIEND };                     /* what he is here for */
+enum { SCORER, MATE, KEEPER, PLACER };                                     /* what he is here for */
 enum { AWAY, WAITS, GOES, DOES, FETCHES, LIFTS, CARRIES, PUTS, KICKS, HOME }; /* (WAITS: till he is on his feet) */
 enum { RUNS, STANDS, JOY, ARMS, FLIES_ON, LIES, FLIGHT, SLIDE, KNEE, HANDS, SLAP, WAVE, HOLDS_HEAD, HANGS_HEAD, KNEELS, BENT, ON_HIPS,
-       BARE, EAR_ONE, FINGER, HOLDS_UP, BOWS };
+       BARE, EAR_ONE, FINGER, HOLDS_UP, BOWS, CONSOLES };
 typedef struct {
     int32_t role, does, looks, n;       /* n: which of the mates */
     int32_t team, slot, dir, moving, step, t, side, drawn;
@@ -167,7 +170,7 @@ static const float kDoor[2] = { 392.0f, 500.0f };
 static uint32_t s_last, s_rng;
 #define FASTER 3                        /* a button: so many frames in one */
 static int32_t s_fired, s_wait, s_test, s_natural, s_chosen, s_only, s_keeperKicks, s_follows, s_before, s_big, s_worst[2], s_hat[2][11];
-static struct { int32_t goals, seen[KINDS], drawn[KINDS], kicked, placed, joined, late, ballJumps, manJumps, viewJumps, piled, lateMen, hugged, bowed, subs, wrong, held, waited, pressed, cut, last; float worst; } s_t;
+static struct { int32_t goals, seen[KINDS], drawn[KINDS], kicked, placed, joined, late, ballJumps, manJumps, viewJumps, piled, lateMen, hugged, bowed, subs, wrong, held, waited, pressed, cut, last, consoled, ownMade, ownSeen; float worst; } s_t;
 
 static int32_t pick(int32_t n)
 {
@@ -724,27 +727,42 @@ static void mate(Man *m, Man *lead)
     }
 }
 
+/* An own goal: where he was (out of the net), his hands to his head, on his knees, and up. */
+enum { HEAD_FOR = 55, KNEELS_FOR = 65, OWN_FOR = 190 };
 static void culprit(Man *m)
 {
     if (m->does == GOES) {
-        m->looks = m->t++ < 40 ? HOLDS_HEAD : RUNS;
-        if (m->looks == RUNS && go(m, m->tx, m->ty, 1.0f, 2.2f))
+        m->looks = HOLDS_HEAD;
+        if (m->t++ < HEAD_FOR)
+            ;
+        else if (go(m, G.x, G.y, 1.0f, 1.1f))
             begins(m, DOES);
-    } else
-        m->looks = m->t++ < 30 ? HOLDS_HEAD : HANGS_HEAD;
+        else
+            m->looks = RUNS;
+    } else {
+        m->t++;
+        s_t.ownSeen += seen(m->x, m->y);
+        m->looks = m->t < KNEELS_FOR ? KNEELS : HANGS_HEAD;
+    }
     if (m->looks != RUNS)
         m->dir = DOWN;
 }
 static void friend_of(Man *m, const Man *him)
 {
-    if (!him || him->does == HOME) {
+    if (!him || him->does == HOME || him->does == AWAY) {
         leaves(m);
         return;
     }
+    m->t++;
+    m->looks = STANDS;
+    if (him->does != DOES)                                                  /* (he lets him be, first) */
+        return;
     m->looks = RUNS;
-    if (go(m, him->tx + 11.0f, him->ty, 1.0f, 2.2f)) {
-        m->looks = STANDS;
+    if (go(m, him->x + 11.0f, him->y, 1.0f, 2.0f)) {
         m->dir = TO_LEFT;
+        m->side = 0;
+        m->looks = him->t > KNEELS_FOR ? CONSOLES : STANDS;
+        s_t.consoled += m->looks == CONSOLES;
     }
 }
 
@@ -900,11 +918,9 @@ static void goal(const ModMatchEvent *e)
     G.by = wy(&_ballSprite);
     G.kind = which(e, e->kind != MODEVENT_OWN_GOAL && e->player > 0 && e->player < 11 ? e->player : 0);
     const int32_t own = G.kind == OWN;
-    if (own)
-        G.kind = HUG;                                                       /* (the others') */
     G.big = G.kind == PILE || G.kind == SHIRT || G.kind == BENCH;
     s_before = G.kind;
-    s_t.last = own ? OWN : G.kind;
+    s_t.last = G.kind;
     s_t.seen[s_t.last]++;
     if (s_test) {
         int16_t now[2];
@@ -912,17 +928,24 @@ static void goal(const ModMatchEvent *e)
         const int32_t d = now[att] - now[1 - att];
         s_t.wrong += s_chosen && late_goal() && (d == 0 || d == 1) && !G.big && G.kind != HATTRICK && !own;
         fprintf(stderr, "[festejos] %d' %d-%d\n", (int)ModApi_MatchMinute(), (int)now[0], (int)now[1]);
-        fprintf(stderr, "[festejos] goal %d at frame %u: %s, team %d #%d%s\n", (int)s_t.goals, (unsigned)ModApi_MatchFrames(), kKind[own ? OWN : G.kind], (int)att, (int)e->player,
+        fprintf(stderr, "[festejos] goal %d at frame %u: %s, team %d #%d%s\n", (int)s_t.goals, (unsigned)ModApi_MatchFrames(), kKind[G.kind], (int)att, (int)e->player,
                 top ? "" : ", the bottom goal");
     }
 
-    int32_t slot = e->kind != MODEVENT_OWN_GOAL && !own && e->player > 0 && e->player < 11 ? e->player : 0;
-    if (!slot || !sprite_of(att, slot) || sprite_of(att, slot)->sentAway)
+    /* (whose scene it is: the side's that scored, or, an own goal, his who did it; a goalkeeper is on his knees anyhow) */
+    const int32_t side_ = own ? 1 - att : att, keepers = e->kind == MODEVENT_OWN_GOAL && e->player == 0;
+    int32_t slot = (e->kind == MODEVENT_OWN_GOAL) == own && e->player > 0 && e->player < 11 ? e->player : 0;
+    if (own && !slot && !keepers)
+        slot = nearest(side_, G.bx, G.by, 1e9f);
+    else if (!own && (!slot || !sprite_of(att, slot) || sprite_of(att, slot)->sentAway))
         slot = nearest(att, G.bx, G.line + G.v * 40.0f, 1e9f);
-    const Sprite *s = slot ? sprite_of(att, slot) : NULL;
+    const Sprite *s = slot ? sprite_of(side_, slot) : NULL;
     if (s) {
         const float x0 = wx(s), y0 = wy(s), out = (y0 - G.line) * G.v, side = x0 < CENTRE_X ? -1.0f : 1.0f;
-        if (G.kind == BENCH) {
+        if (own) {
+            G.x = clampf(x0, 60.0f, 612.0f);
+            G.y = out < 24.0f ? G.line + G.v * 24.0f : y0;
+        } else if (G.kind == BENCH) {
             G.dugout = dugout_of(att);
             G.x = COACH_X + 1.0f;
             G.y = kDoor[G.dugout] + 9.0f;
@@ -941,27 +964,13 @@ static void goal(const ModMatchEvent *e)
                 G.x = CENTRE_X + side * 70.0f;
             G.y = G.line + G.v * (holds() && s_follows ? clampf(out + 30.0f, 105.0f, 150.0f) : G.kind == HATTRICK ? 190.0f : clampf(out + 40.0f, 254.0f, 288.0f));
         }
-        join(att, slot, SCORER, 0);
-        static const uint8_t kMates[KINDS] = { 0, 6, 1, 3, 3, 5, 3, 5, 3, 2, 2, 4, 5 };
+        join(side_, slot, SCORER, 0);
+        static const uint8_t kMates[KINDS] = { 0, 6, 1, 3, 3, 5, 3, 5, 3, 2, 2, 4, 1 };
         const float qx = G.big ? x0 : G.x, qy = G.big ? y0 : G.y;
         for (int32_t i = 0; i < kMates[G.kind]; i++) {
-            const int32_t n = nearest(att, qx, qy, 1e9f);
+            const int32_t n = nearest(side_, qx, qy, 1e9f);
             if (n)
-                join(att, n, MATE, i);
-        }
-    }
-    if (own || e->kind == MODEVENT_OWN_GOAL) {
-        const int32_t bad = e->player > 0 && e->player < 11 && !own ? e->player : e->kind == MODEVENT_OWN_GOAL && e->player > 0 ? e->player : nearest(1 - att, G.bx, G.by, 1e9f);
-        if (bad && bad < 11 && sprite_of(1 - att, bad)) {
-            Man *m = join(1 - att, bad, CULPRIT, 0);
-            const float away = G.x < CENTRE_X ? 1.0f : -1.0f;
-            if (m) {
-                m->tx = CENTRE_X + away * 75.0f;
-                m->ty = G.line + G.v * 245.0f;
-                const int32_t n = nearest(1 - att, m->tx, m->ty, 1e9f);
-                if (n)
-                    join(1 - att, n, FRIEND, 0);
-            }
+                join(side_, n, MATE, i);
         }
     }
     if (s_keeperKicks || fetched())
@@ -1072,12 +1081,19 @@ static void man_frame(Man *m, int32_t left)
     case SCORER:
         if (G.kind == HURRY)
             placer(m, 2.8f);
+        else if (G.kind == OWN)
+            culprit(m);
         else if (G.kind == HATTRICK)
             hattrick(m);
         else
             scorer(m);
         break;
-    case MATE:    mate(m, who(SCORER)); break;
+    case MATE:
+        if (G.kind == OWN)
+            friend_of(m, who(SCORER));
+        else
+            mate(m, who(SCORER));
+        break;
     case KEEPER:
         if (!fetched())
             keeper(m, left);
@@ -1087,9 +1103,7 @@ static void man_frame(Man *m, int32_t left)
                 leaves(m);
         }
         break;
-    case PLACER:  placer(m, 2.0f); break;
-    case CULPRIT: culprit(m); break;
-    default:      friend_of(m, who(CULPRIT)); break;
+    default:      placer(m, 2.0f); break;
     }
 }
 
@@ -1107,7 +1121,7 @@ static void frame(void)
     const Man *lead = who(SCORER);
     if (!G.over && G.kind != HURRY) {
         const int32_t most = lead && lead->does != WAITS ? need(lead) : 0;                         /* (a mate from farther goes before, by himself) */
-        static const int16_t kShow[KINDS] = { 0, 150, 0, 110, 95, 125, 90, 150, 140, 130, 110, 135, 0 };
+        static const int16_t kShow[KINDS] = { 0, 150, 0, 110, 95, 125, 90, 150, 140, 130, 110, 135, OWN_FOR };
         if (own ? live || G.skip || !lead || lead->does == HOME || lead->does == AWAY || (lead->does == DOES && lead->t > kShow[G.kind]) || G.t > 420 :
             live || !lead || left <= (G.kind == HATTRICK ? (most > 66 ? most : 66) : most) + (G.big ? 14 : 8) || G.t > (G.big ? 330 : 280))
             G.over = 1;
@@ -1121,8 +1135,6 @@ static void frame(void)
                 throws(m);
                 continue;
             }
-            if (own && m->role == CULPRIT && m->does == DOES && m->t > 70)
-                leaves(m);              /* (nothing else sends him, nor the one with him, when the kick-off waits) */
             const int32_t wait = G.kind == PILE && !live && m->role == MATE && m->n < 4 ? 5 * (3 - m->n) : G.kind == PILE && !live && m->role == SCORER ? 20 : 0;
             if (live || (m->role <= MATE && m->does == GOES) || (m->role <= MATE && m->does == DOES && m->side != 0 && ++m->sprint > wait) || (m->role <= MATE && m->does == DOES && !m->side))
                 leaves(m);              /* (the last on the pile is the first off it) */
@@ -1226,6 +1238,7 @@ static int32_t image_of(const Man *m, const Pose **pose)
     case HANDS:      f = kRun[m->dir][1]; *pose = m->dir == DOWN ? &kHug : m->dir == UP ? &kHugBack : NULL; break;
     case SLAP:       f = m->side < 0 ? kRun[TO_LEFT][1] : kRun[TO_RIGHT][1]; *pose = m->side < 0 ? &kSlapLeft : &kSlapRight; break;
     case WAVE:       if (m->dir == DOWN || !m->moving) { f = F_FRONT; *pose = &kArmUp; } break;
+    case CONSOLES:   f = kRun[TO_LEFT][1]; *pose = &kConsoles; break;
     case HOLDS_HEAD: f = F_HEAD; break;
     case HANGS_HEAD: f = m->t < 60 ? F_SAD : F_SADDER; break;               /* (as the losers) */
     case KNEELS:     f = F_FRONT; *pose = &kKneels; break;
@@ -1555,8 +1568,8 @@ static void tell(int32_t enough)
     fprintf(stdout, "FESTEJOS TEST %s: %d goals:", ok ? "PASS" : "FAIL", (int)s_t.goals);
     for (int32_t k = 1; k < KINDS; k++)
         fprintf(stdout, " %s %d", kKind[k], (int)s_t.seen[k]);
-    fprintf(stdout, "; %d on a pile, %d at the bench (substitutes %d), %d bows, %d of the hattricks held up, waited %d frames, a button %d times, %d kicked by the goalkeeper, %d put on the spot, %d thrown back by nobody, %d still coming at the kick-off and %d men, %d cut short by half-time; jumps: the ball %d (%.0f px), a man %d, the picture %d\n",
-            (int)s_t.piled, (int)s_t.hugged, (int)s_t.subs, (int)s_t.bowed, (int)s_t.held, (int)s_t.waited, (int)s_t.pressed, (int)s_t.kicked, (int)s_t.placed, (int)s_t.late, (int)s_t.joined, (int)s_t.lateMen, (int)s_t.cut, (int)s_t.ballJumps, s_t.worst, (int)s_t.manJumps, (int)s_t.viewJumps);
+    fprintf(stdout, "; %d on a pile, %d at the bench (substitutes %d), %d bows, %d of the hattricks held up, waited %d frames, a button %d times, %d kicked by the goalkeeper, %d put on the spot, %d thrown back by nobody, %d still coming at the kick-off and %d men, %d cut short by half-time; jumps: the ball %d (%.0f px), a man %d, the picture %d; own goals %d, he on view %d frames, a mate by him %d\n",
+            (int)s_t.piled, (int)s_t.hugged, (int)s_t.subs, (int)s_t.bowed, (int)s_t.held, (int)s_t.waited, (int)s_t.pressed, (int)s_t.kicked, (int)s_t.placed, (int)s_t.late, (int)s_t.joined, (int)s_t.lateMen, (int)s_t.cut, (int)s_t.ballJumps, s_t.worst, (int)s_t.manJumps, (int)s_t.viewJumps, (int)s_t.ownMade, (int)s_t.ownSeen, (int)s_t.consoled);
     fflush(stdout);
     exit(ok ? 0 : 1);
 }
@@ -1569,6 +1582,7 @@ static void test_goal(int32_t n)
     const float line = top ? 129.0f : 769.0f, v = top ? 1.0f : -1.0f;
     static const int16_t kAt[5][2] = { { 0, 62 }, { 60, 90 }, { -70, 100 }, { 25, 130 }, { -30, 150 } };
     const int32_t bench = (s_only ? s_only : 1 + s_t.goals % (KINDS - 1)) == BENCH;                 /* (from where he gets there) */
+    const int32_t own = (s_only ? s_only : 1 + s_t.goals % (KINDS - 1)) == OWN;
     const float x = bench ? 180.0f : (n / 2) & 1 ? 370.0f : 300.0f, back = bench ? 80.0f : 0.0f;
     for (int32_t i = 0; i < 5; i++) {
         Sprite *s = att->spritesTable[10 - i];
@@ -1579,6 +1593,16 @@ static void test_goal(int32_t n)
     }
     _topTeamData.playerHasBall = _bottomTeamData.playerHasBall = 0;
     _lastPlayerPlayed = att->spritesTable[10];
+    if (own) {                                                              /* (off one of their own men) */
+        TeamGeneralInfo *def = top ? &_topTeamData : &_bottomTeamData;
+        Sprite *s = def->spritesTable[3];
+        if (s->playerState == PL_NORMAL && !s->sentAway) {
+            s->x.raw = 330 << 16;
+            s->y.raw = (int32_t)((line + v * 34.0f) * 65536.0f);
+            _lastPlayerPlayed = s;
+            s_t.ownMade++;
+        }
+    }
     _ballSprite.x.raw = 336 << 16;
     _ballSprite.y.raw = (int32_t)((line + v * 12.0f) * 65536.0f);
     _ballSprite.z.raw = 3 << 16;
@@ -1641,6 +1665,7 @@ static void test_frame(void)
         if (s_chosen)
             tell(s_t.goals >= 14 && s_t.seen[HATTRICK] >= 1 && s_t.seen[HATTRICK] <= 2 && !s_t.wrong);
         int32_t all = s_t.goals >= 12 && s_t.piled >= 3 && s_t.kicked >= 8 && (s_fired || (s_t.hugged && s_t.bowed && s_t.held)) /* (a button cuts them short) */ && s_t.placed >= s_t.goals - 2;
+        all &= s_fired || !s_t.seen[OWN] || !s_wait || (s_t.ownSeen > 100 && s_t.consoled > 30);      /* (he was seen, and had a mate by him) */
         for (int32_t k = 1; k < KINDS && !s_only; k++)
             all &= s_t.seen[k] >= 1;
         tell(all || s_only);
