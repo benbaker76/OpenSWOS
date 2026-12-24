@@ -838,8 +838,12 @@ static void goes_home(Man *m, int32_t left)
     const float d = hypotf(m->x - wx(s), m->y - wy(s));
     float pace = holds() && waiting() ? (seen(m->x, m->y) ? G.home : fmaxf(G.home, 3.4f)) : !seen(m->x, m->y) ? 7.0f : need(m) > left || runs_home() ? 3.1f : 2.7f;
     if (!waiting()) {                                                       /* (play goes on: into his place) */
-        if (!m->sprint)
-            m->sprint = (int32_t)clampf(d / 5.0f, 8.0f, 45.0f), s_t.lateMen += d > 40.0f;
+        if (!m->sprint) {
+            m->sprint = (int32_t)clampf(d / 5.0f, 8.0f, 45.0f);
+            s_t.lateMen += d > 40.0f;
+            if (s_test && d > 40.0f)
+                fprintf(stderr, "[festejos] LATE: %s, t %d, team %d #%d is %.0f px away, state %d/%d\n", kKind[G.kind], (int)G.t, (int)m->team, (int)m->slot, d, (int)_gameStatePl, (int)_gameState);
+        }
         pace = 2.5f + d / (float)m->sprint;
         m->sprint -= m->sprint > 1;
     }
@@ -1115,6 +1119,8 @@ static void frame(void)
                 throws(m);
                 continue;
             }
+            if (own && m->role == CULPRIT && m->does == DOES && m->t > 70)
+                leaves(m);              /* (nothing else sends him, nor the one with him, when the kick-off waits) */
             const int32_t wait = G.kind == PILE && !live && m->role == MATE && m->n < 4 ? 5 * (3 - m->n) : G.kind == PILE && !live && m->role == SCORER ? 20 : 0;
             if (live || (m->role <= MATE && m->does == GOES) || (m->role <= MATE && m->does == DOES && m->side != 0 && ++m->sprint > wait) || (m->role <= MATE && m->does == DOES && !m->side))
                 leaves(m);              /* (the last on the pile is the first off it) */
@@ -1536,7 +1542,7 @@ static void watch(int32_t n)
 
 static void tell(int32_t enough)
 {
-    const int32_t ok = enough && !s_t.ballJumps && !s_t.manJumps && !s_t.viewJumps;
+    const int32_t ok = enough && !(s_wait && s_t.lateMen) && !s_t.ballJumps && !s_t.manJumps && !s_t.viewJumps;
     fprintf(stdout, "FESTEJOS TEST %s: %d goals:", ok ? "PASS" : "FAIL", (int)s_t.goals);
     for (int32_t k = 1; k < KINDS; k++)
         fprintf(stdout, " %s %d", kKind[k], (int)s_t.seen[k]);
@@ -1600,7 +1606,7 @@ static void test_frame(void)
         if (made++ < GOALS)
             test_goal(made - 1);
     }
-    if (made > (dir ? 2 : GOALS) || ModApi_MatchFrames() > 14000) {
+    if (made > (dir ? 2 : GOALS) || ModApi_MatchFrames() > 14000u + (uint32_t)s_t.waited) {      /* (the waits count as frames) */
         if (s_chosen)
             tell(s_t.goals >= 14 && s_t.seen[HATTRICK] >= 1 && s_t.seen[HATTRICK] <= 2 && !s_t.wrong);
         int32_t all = s_t.goals >= 12 && s_t.piled >= 3 && s_t.kicked >= 8 && s_t.hugged && s_t.bowed && s_t.held && s_t.placed >= s_t.goals - 2;
