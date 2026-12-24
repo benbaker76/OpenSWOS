@@ -907,9 +907,17 @@ static void hi_start(void)
     s_wanted = 1;
 }
 
+/* Is the match's palette up, and not black (a replay asked for before the kick-off fades it)? */
+static int32_t lit(void)
+{
+    uint8_t r, g, b;
+    ModApi_PaletteColour(ModApi_NearestColour(248, 248, 248), &r, &g, &b);
+    return r + g + b > 450 || ModApi_MatchFrames() > 1500;
+}
+
 static void hi_frame(void)
 {
-    if (s_wanted && !s_ready && ModApi_MatchFrames() > 2) {
+    if (s_wanted && !s_ready && ModApi_MatchFrames() > 2 && lit()) {
         s_wanted = 0;
         get_ready();
     }
