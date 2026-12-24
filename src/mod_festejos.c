@@ -1598,15 +1598,17 @@ static void photograph(void)
 static void test_frame(void)
 {
     const char *dir = getenv("SWOS_SCREENSHOT_DIR");
-    static int32_t made, since;
+    static int32_t made, since, enough;                                     /* (made: tried; now and then one is kept out) */
     const int32_t live = _gameStatePl == ST_GAME_IN_PROGRESS && !G.on;
     since = live ? since + 1 : 0;
     if (since == 80 && _injuriesForever == 0) {
         since = 0;
-        if (made++ < GOALS)
-            test_goal(made - 1);
+        if (s_t.goals >= (dir ? 2 : GOALS) || made >= GOALS + 9)
+            enough = 1;
+        else
+            test_goal(made++);
     }
-    if (made > (dir ? 2 : GOALS) || ModApi_MatchFrames() > 14000u + (uint32_t)s_t.waited) {      /* (the waits count as frames) */
+    if (enough || ModApi_MatchFrames() > 14000u + (uint32_t)s_t.waited) {      /* (the waits count as frames) */
         if (s_chosen)
             tell(s_t.goals >= 14 && s_t.seen[HATTRICK] >= 1 && s_t.seen[HATTRICK] <= 2 && !s_t.wrong);
         int32_t all = s_t.goals >= 12 && s_t.piled >= 3 && s_t.kicked >= 8 && s_t.hugged && s_t.bowed && s_t.held && s_t.placed >= s_t.goals - 2;
