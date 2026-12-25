@@ -175,6 +175,9 @@ static void tone_line(float ax, float ay, float bx, float by, float r, int32_t o
     if (y1 > s_toned.y1) s_toned.y1 = y1;
 }
 
+/* (tunnel_roof.c: the tunnel's roof, over who goes in, and over his shadow) */
+extern int32_t TunnelRoof_At(int32_t x, int32_t y) __attribute__((weak));
+extern void TunnelRoof_Over(void) __attribute__((weak));
 static void tones_out(void)
 {
     ModApi_LightGroundOnly(1);
@@ -201,7 +204,7 @@ static void tones_out(void)
                 k = fmaxf(fminf(lamp * (crossed & 2 ? 1.6f : 1.0f), 0.8f), ball * IN_SHADE);
             else
                 k = fminf(fmaxf(lamp, fmaxf(man, ball)) * (crossed ? 1.6f : 1.0f), 0.8f);
-            if (k > 0.0f)
+            if (k > 0.0f && !(TunnelRoof_At && TunnelRoof_At(x, y)))
                 ModApi_LightShadePixel(x, y, 1.0f - k, 1.0f - k, 1.0f - k * 0.85f);
         }
     ModApi_LightGroundOnly(0);
@@ -562,6 +565,8 @@ static void night(void)
     ModApi_LightFromWorld(0.0f, 0.0f, &ox, &oy);
     ox = -ox;
     oy = -oy;
+    if (TunnelRoof_Over)                /* (who is under it: not a white less in it) */
+        TunnelRoof_Over();
     const uint8_t *fb = (const uint8_t *)_frontbufferBasePtr;
     uint8_t lum[256];                   /* the palette's darkest channel: white keeps its light */
     for (int32_t i = 0; i < 256; i++) {
