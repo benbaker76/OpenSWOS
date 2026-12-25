@@ -629,6 +629,8 @@ static void draw_ball(int32_t image, float x, float y, float z, int32_t shadow)
  * last column: the top's dark side, the trousers' stripe. One of the three wears a cap. */
 static uint8_t part(const Boy *b, uint8_t v, int32_t up, int32_t side)
 {
+    if (up >= 6 && v && v <= 3)         /* (no eyes, as nobody has them: mod_jugadores.c's no_eyes) */
+        v = v == 2 ? 6 : 5;
     if ((v == 9 || v == 12 || v == 13) && up >= 11 && b->look == 2)
         return s_kit.trousers;
     if (v == 10 || v == 11)
