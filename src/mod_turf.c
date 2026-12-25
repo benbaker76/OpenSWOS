@@ -28,6 +28,8 @@
 #include "game_types.h"
 #include "display.h"
 #include "dos_sound.h"
+#include "sprites.h"
+#include "player_looks.h"
 
 #include <math.h>
 #define MOD_FASTMATH_NAMES       /* (fminf & co inline: the per-pixel loops; include/mod_fastmath.h) */
@@ -334,6 +336,8 @@ static void draw_wear(int32_t lw, int32_t lh)
 
 /* (the Free kick carrier mod's: where it draws him, when not where he is) */
 extern int32_t FreeKick_Where(const Sprite *s, float *x, float *y) __attribute__((weak));
+extern volatile uintptr_t _spriteGraphicsPtr;
+extern int32_t TunnelRoof_At(int32_t x, int32_t y) __attribute__((weak));     /* (tunnel_roof.c: under it) */
 static void draw_mud(int32_t lw, int32_t lh)
 {
     const uint8_t *fb = (const uint8_t *)_frontbufferBasePtr;
@@ -349,15 +353,22 @@ static void draw_mud(int32_t lw, int32_t lh)
             float px, py, mx = (float)m->x.raw / 65536.0f, my = (float)m->y.raw / 65536.0f;
             if (FreeKick_Where)
                 FreeKick_Where(m, &mx, &my);
-            ModApi_LightFromWorld(mx, my, &px, &py);
+            const SpriteGraphics *g = m->imageIndex > 0 ? PlayerLooks_Graphics(m, ((SpriteGraphics **)_spriteGraphicsPtr)[m->imageIndex]) : NULL;
+            if (!g || !g->sprData)
+                continue;
+            ModApi_LightFromWorld(mx, my - (float)m->z.raw / 65536.0f, &px, &py);
             /* the legs, the shorts, the shirt's hem: dirtier lower down */
             for (int32_t dy = -11; dy <= 0; dy++)
                 for (int32_t dx = -4; dx <= 4; dx++) {
                     const int32_t x = (int32_t)px + dx, y = (int32_t)py + dy;
                     if (x < 0 || y < 0 || x >= lw || y >= lh || x >= _screen_width || y >= _screen_height)
                         continue;
-                    if (s_grassLut[fb[(size_t)y * FRONTBUFFER_ROW_STRIDE_BYTES + x]])
-                        continue;       /* (his pixels only) */
+                    /* (his own pixels, seen: told by his picture, not by the grass, which is brown on a muddy pitch) */
+                    const int32_t col = dx + g->centerX, row = dy + g->centerY;
+                    const uint8_t his = col >= 0 && row >= 0 && col < g->pixWidth && row < g->nlines ? g->sprData[row * g->wquads * 16 + col] : 0;
+                    if (!his || his == 8 || his != fb[(size_t)y * FRONTBUFFER_ROW_STRIDE_BYTES + x]
+                        || (TunnelRoof_At && TunnelRoof_At(x, y)))
+                        continue;
                     const float low = (float)(dy + 12) / 12.0f;               /* 0 top .. 1 feet */
                     const float blot = hash01(i * 31 + dx + t * 977, dy * 7 + (int32_t)(mud * 3.0f));
                     if (blot > mud * (0.35f + 0.65f * low))
