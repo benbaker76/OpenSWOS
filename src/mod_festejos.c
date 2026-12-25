@@ -143,10 +143,20 @@ typedef struct {
     float tx, ty, fx, fy;               /* where he goes; where he threw himself from */
     int32_t sprint;
     float gait;                         /* his strides, by the ground he covers */
+    int32_t hops;                       /* he hops, his arms up with it: 1 on the grass, 2 off it */
 } Man;
 enum { MAX_MEN = 12, TRAIL = 64 };
 enum { GONE = -1 };
 enum { GAMES, LIES_THERE, HELD, IN_AIR, PLACED, JOINS };                    /* the ball: the game's own, or ours */
+/* A hop, `t` frames in, as the game would draw one: three heights and no more, each held (the grass 10, half
+ * way 4, the top 10, half way 4), at about the pace its own arms go up and down at the final whistle. */
+#define HOP 28
+static int32_t hop(int32_t t, int32_t high)
+{
+    const int32_t k = t < 0 ? 0 : t % HOP;
+    return k < 10 ? 0 : k < 14 || k >= 24 ? (high + 1) / 2 : high;
+}
+
 static struct {
     int32_t on, kind, big, t, att, over;    /* att: the side it counts for; over: they go home */
     float v, line, x, y;                /* v: +1 the top goal (the centre is down the picture); the scene's place */
@@ -156,7 +166,7 @@ static struct {
     float bx, by, sx, sy, sz, ex, ey, high, ox, oy, oz;
     Man *holder;
     float trail[TRAIL][2];
-    int32_t camera;
+    int32_t camera, held, eased;        /* held: it has stayed for the ball; eased: frames since it left */
     float cx, cy;
     struct { float x, y; int32_t dir, moving, step, does, drawn; } sub[2];   /* out of the dugout: AWAY, GOES, DOES, HOME */
     int32_t dugout, skip, fire;         /* (skip: the button was pressed: on with it) */
@@ -579,7 +589,7 @@ static void scorer(Man *m)
     case BENCH:                                                             /* (his back to us, his arms round the coach) */
         m->looks = HANDS;
         m->dir = UP;
-        m->z = fmaxf(sinf((float)G.t * 0.3f), 0.0f) * 2.0f;
+        m->z = (float)hop(m->t, 2);
         break;
     case HUG:
         m->looks = m->t < 26 || G.over || !who(MATE) ? JOY : HANDS;
@@ -598,6 +608,14 @@ static void scorer(Man *m)
         m->looks = JOY;
         break;
     }
+}
+
+/* Up and down by himself, each a little after the one before. */
+static void hops(Man *m, int32_t high)
+{
+    const int32_t z = hop(m->t - 5 * m->n, high);
+    m->hops = z ? 2 : 1;
+    m->z = (float)z;
 }
 
 static void mate(Man *m, Man *lead)
@@ -639,7 +657,7 @@ static void mate(Man *m, Man *lead)
         case PILE:
             if (m->n >= 4) {                                                /* (no room: he jumps by them) */
                 m->looks = JOY;
-                m->z = fabsf(sinf((float)(m->t + 9 * m->n) * 0.18f)) * 4.0f;
+                hops(m, 4);
                 break;
             }
             if (m->t <= 12) {
@@ -660,7 +678,7 @@ static void mate(Man *m, Man *lead)
         case HUG:
             m->looks = lead && lead->t > 26 ? HANDS : JOY;
             m->dir = kRing[m->n + 1][2];
-            m->z = m->looks == HANDS ? fmaxf(sinf((float)G.t * 0.22f), 0.0f) * 1.6f : 0.0f;
+            m->z = m->looks == HANDS ? (float)hop(lead->t - 27, 2) : 0.0f;       /* (all of them as one) */
             break;
         case HATTRICK:
             m->looks = there && (m->t + 5 * m->n) % 46 < 30 ? BOWS : STANDS;
@@ -670,7 +688,7 @@ static void mate(Man *m, Man *lead)
             break;
         default:
             m->looks = JOY;
-            m->z = fabsf(sinf((float)(m->t + 11 * m->n) * 0.16f)) * 3.0f;
+            hops(m, 3);
             break;
         }
         return;
@@ -994,6 +1012,10 @@ static void goal(const ModMatchEvent *e)
 }
 
 /* The picture: with the scorer, and back to the game's in time. */
+#define HOLDS 25                        /* at most; at least LOOKS, and the ball at rest for RESTS of them */
+#define LOOKS 18
+#define RESTS 10
+#define EASES 15
 static void camera(int32_t left)
 {
     if (!G.camera)
@@ -1001,6 +1023,18 @@ static void camera(int32_t left)
     const float gx = (float)Render_GameCameraX16() / 65536.0f, gy = (float)Render_GameCameraY16() / 65536.0f;
     const Man *m = who(SCORER);
     float x = gx, y = gy, most = waiting() ? 5.5f : 9.0f;
+    /* First the ball: the picture stays the game's, at the goal, till it lies in the net, and then leaves gently. */
+    if (!G.held && (!waiting() || G.over || G.t >= HOLDS || (G.t >= LOOKS && (G.ball != GAMES || G.still >= RESTS))))
+        G.held = G.t;
+    if (!G.held) {
+        const float dx = gx - G.cx, dy = gy - G.cy, d = hypotf(dx, dy), k = d > 6.0f ? 5.5f / d : 1.0f;     /* (the medics may have had it) */
+        G.cx += dx * k;
+        G.cy += dy * k;
+        Render_LookAt((int32_t)(G.cx * 65536.0f), (int32_t)(G.cy * 65536.0f));
+        return;
+    }
+    if (waiting() && !G.over && ++G.eased < EASES)
+        most *= (float)G.eased / (float)EASES;
     if (waiting() && !G.over && m) {
         x = clampf(m->x - (float)_screen_width * 0.5f, 0.0f, 672.0f - (float)_screen_width);
         y = clampf(m->y - (float)_screen_height * 0.5f + G.v * 34.0f, 16.0f, 864.0f - (float)_screen_height);   /* (clear of the scoreboard, on the far side) */
@@ -1046,6 +1080,7 @@ static void room(void)
 
 static void man_frame(Man *m, int32_t left)
 {
+    m->hops = 0;
     const Sprite *s = sprite_of(m->team, m->slot);
     if (m->does == AWAY)
         return;
@@ -1188,6 +1223,9 @@ static void frame(void)
             G.on = 0;
     }
     camera(left);
+    if (s_test && G.t <= 60 && getenv("SWOS_FESTEJOS_TIMES"))
+        fprintf(stderr, "[festejos] picture: goal %d t %d held %d still %d ball %.0f,%.0f picture %.1f,%.1f the game's %.1f,%.1f\n", (int)s_t.goals, (int)G.t, (int)G.held, (int)G.still,
+                wx(&_ballSprite), wy(&_ballSprite), G.cx, G.cy, (float)Render_GameCameraX16() / 65536.0f, (float)Render_GameCameraY16() / 65536.0f);
     if (!live && own) {                                                     /* the kick-off waits, till they are all home and the ball is there */
         int32_t away = hide_ball() || G.sub[0].does > AWAY || G.sub[1].does > AWAY || G.camera;
         for (int32_t i = 0; i < G.men; i++)
@@ -1222,7 +1260,7 @@ static int32_t image_of(const Man *m, const Pose **pose)
     int32_t f = kRun[m->dir][stride];
     *pose = NULL;
     switch (m->looks) {
-    case JOY:        f = wave ? F_ARMS_UP : F_FRONT; break;                 /* (as the winners at the final whistle) */
+    case JOY:        f = (m->hops ? m->hops == 2 : wave) ? F_ARMS_UP : F_FRONT; break;                 /* (as the winners at the final whistle) */
     case ARMS:       if (vertical || !m->moving) f = (m->dir == UP ? kRun[UP][stride] : kRun[DOWN][stride]) + F_ARMS; break;
     case STANDS:     f = kRun[m->dir][1]; break;
     case FLIES_ON: {
@@ -1427,8 +1465,9 @@ static void draw_sub(int32_t i)
     look.jacket = r > 170 && g < 170 && b < 90 && g > 50 ? ModApi_NearestColour(255, 255, 0) : ModApi_NearestColour(255, 102, 0);  /* (a bib) */
     look.sleeves = G.shirt;
     look.trousers = G.shorts;
-    const int32_t image = G.sub[i].moving ? Figure_Runs(G.sub[i].dir, G.sub[i].step) : MEN + ((G.sub[i].step / 14 + i) & 1 ? F_ARMS_UP : F_FRONT);
-    s_t.subs += Figure_Draw(image, &look, NULL, G.sub[i].x, G.sub[i].y - (G.sub[i].moving ? 0.0f : fabsf(sinf((float)(G.sub[i].step + 9 * i) * 0.17f)) * 3.0f));
+    const int32_t high = G.sub[i].moving ? 0 : hop(G.sub[i].step + 13 * i, 3);
+    const int32_t image = G.sub[i].moving ? Figure_Runs(G.sub[i].dir, G.sub[i].step) : MEN + (high ? F_ARMS_UP : F_FRONT);
+    s_t.subs += Figure_Draw(image, &look, NULL, G.sub[i].x, G.sub[i].y - (float)high);
 #endif
 }
 
@@ -1631,11 +1670,16 @@ static void test_hurt(int32_t n)
 }
 
 enum { GOALS = 15 };
-static void photograph(void)
+static void photograph(void)            /* SWOS_FESTEJOS_EVERY=frames from one to the next */
 {
+    static int32_t s_every;
+    if (!s_every) {
+        const char *n = getenv("SWOS_FESTEJOS_EVERY");
+        s_every = n && atoi(n) > 0 ? atoi(n) : 30;
+    }
     extern void Platform_CapturePresentTo(const char *path);
     const char *dir = getenv("SWOS_SCREENSHOT_DIR");
-    if (dir && s_only && G.on && s_t.goals <= 2 && G.t % 30 == 10) {        /* (of the first goal at each end) */
+    if (dir && s_only && G.on && s_t.goals <= 2 && G.t % s_every == 10 % s_every) {    /* (of the first goal at each end) */
         char path[600];
         snprintf(path, sizeof path, "%s/%s_%d_%03d.png", dir, kKind[s_only], (int)s_t.goals, (int)G.t);
         Platform_CapturePresentTo(path);
