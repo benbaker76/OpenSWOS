@@ -51,6 +51,8 @@ extern int32_t Floodlights_BallShadow(float wx, float wy) __attribute__((weak));
 /* the boys' lane on the left while the substitutes warm up there (the Touchline mod); 0 their own */
 extern uint8_t Jugadores_Colour(int32_t face, int32_t raw) __attribute__((weak));   /* (src/mod_jugadores.c: skin and hair as that mod paints them) */
 extern float Suplentes_BoysLane(void) __attribute__((weak));
+extern int32_t Tecnicos_Out(void) __attribute__((weak));     /* (the coaches there: the same lane) */
+extern int32_t Medicos_At(int32_t i, float *x, float *y, int32_t *moving) __attribute__((weak));
 extern void BallColour_Also(int32_t x, int32_t y, int32_t w, int32_t h) __attribute__((weak));
 
 /* ---- the drawings: team 1's first set, raw (the colours still their parts': 1..3 eyes and boots,
@@ -240,6 +242,24 @@ static void look_at(Boy *b, float dx, float dy)
         b->dir = dy < 0.0f ? (dx < 0.0f ? UP_LEFT : UP_RIGHT) : (dx < 0.0f ? DOWN_LEFT : DOWN_RIGHT);
 }
 
+/* The x he runs along at the side: his own, or further out while there are coaches or substitutes there. */
+static float lane_of(const Boy *b)
+{
+    const float lane = b->side != LEFT ? 0.0f : Tecnicos_Out && Tecnicos_Out() ? 66.0f : Suplentes_BoysLane ? Suplentes_BoysLane() : 0.0f;
+    return lane > 0.0f ? lane : b->hx;
+}
+
+/* The medics run across his way: he lets them by. */
+static int32_t medics_cross(const Boy *b, float dy)
+{
+    float mx, my;
+    int32_t moving;
+    for (int32_t i = 0; Medicos_At && Medicos_At(i, &mx, &my, &moving); i++)
+        if (moving && fabsf(mx - b->x) < 45.0f && fabsf(my - b->y) < 34.0f && fabsf(my - b->y) > 13.0f && (my - b->y) * dy > 0.0f)
+            return 1;
+    return 0;
+}
+
 /* One step to a point: along behind his line first (the assistant and the players are on the other
  * side of it), then in. 1 when he is there. */
 static int32_t run_to(Boy *b, float tx, float ty, float v)
@@ -247,12 +267,13 @@ static int32_t run_to(Boy *b, float tx, float ty, float v)
     float gx = tx, gy = ty;
     if (fabsf(along_line(b, tx, ty) - along_line(b, b->x, b->y)) > 7.0f) {
         if (b->side <= RIGHT) {
-            const float lane = b->side == LEFT && Suplentes_BoysLane ? Suplentes_BoysLane() : 0.0f;
-            gx = lane > 0.0f ? lane : b->hx;
+            gx = lane_of(b);
         } else
             gy = b->hy;
     }
     const float dx = gx - b->x, dy = gy - b->y, d = sqrtf(dx * dx + dy * dy);
+    if (b->side <= RIGHT && medics_cross(b, dy))
+        return 0;
     if (d <= v) {
         b->x = gx;
         b->y = gy;
@@ -453,10 +474,11 @@ static void boy_frame(int32_t n)
         float tx = s_out.x + (s_out.x < b->x ? 7.0f : -7.0f), ty = s_out.y + 1.0f;
         if (rolls) {                            /* (level with it, behind his line) */
             if (b->side <= RIGHT)
-                tx = b->hx;
+                tx = lane_of(b);
             else
                 ty = b->hy;
-        }
+        } else if (b->side == LEFT && s_out.x > 52.0f && lane_of(b) > b->hx)
+            tx = fmaxf(tx, lane_of(b));         /* (he reaches for it: somebody may be standing beside it) */
         if (run_to(b, tx, ty, RUN) && !rolls)
             go(b, PICK_UP);
         break;

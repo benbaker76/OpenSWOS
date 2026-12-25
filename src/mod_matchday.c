@@ -21,6 +21,7 @@
 #include "mod_api.h"
 #include "game_types.h"
 #include "display.h"
+#include "importancia.h"
 #include "matchday_ballboys.h"
 
 #include <math.h>
@@ -160,8 +161,8 @@ static int32_t supporters_top(int32_t team)
 static void supporters_point(int32_t team, float *x, float *y)
 {
     const int32_t top = supporters_top(team);
-    do {
-        *x = (top ? 120.0f : 402.0f) + rnd() * 150.0f;
+    do {                                /* (in a match that matters, all along the stand) */
+        *x = match_level() == IMPORTANCIA_BIG ? 100.0f + rnd() * 472.0f : (top ? 120.0f : 402.0f) + rnd() * 150.0f;
     } while (on_stairs(*x));
     *y = top ? 44.0f + rnd() * 16.0f : 824.0f + rnd() * 18.0f;
 }
@@ -365,12 +366,13 @@ static void move(void)
             }
         }
     /* paper for the first seconds, flares at kick-off */
-    if (s_on[0] && f < 400 && f % 3 == 0)
-        paper(3);
+    const int32_t level = match_level();
+    if (s_on[0] && f < (level == IMPORTANCIA_BIG ? 600 : level == IMPORTANCIA_ROUTINE ? 120 : 400) && f % 3 == 0)
+        paper(level == IMPORTANCIA_BIG ? 5 : level == IMPORTANCIA_ROUTINE ? 1 : 3);
     if (s_on[1] && f == 20 && !(Hinchada_LightsFlares && Hinchada_LightsFlares()))
-        light_flares(4, 1500, -1);
-    if (s_on[1] && f > 600 && f % 1500 == 0 && rnd() < 0.5f)   /* (and now and then in the match) */
-        light_flares(1 + (int32_t)(rnd() * 2.0f), 700, rnd() < 0.5f ? 0 : 1);
+        light_flares(level == IMPORTANCIA_BIG ? 9 : level == IMPORTANCIA_COMMON ? 2 : level == IMPORTANCIA_ROUTINE ? 0 : 4, 1500, -1);
+    if (s_on[1] && f > 600 && f % 1500 == 0 && rnd() < (level == IMPORTANCIA_BIG ? 0.9f : level == IMPORTANCIA_COMMON ? 0.3f : level == IMPORTANCIA_ROUTINE ? 0.0f : 0.5f))   /* (and now and then in the match) */
+        light_flares((level == IMPORTANCIA_BIG ? 3 : 1) + (int32_t)(rnd() * 2.0f), 700, rnd() < 0.5f ? 0 : 1);
     /* breath: on a frozen pitch, each man now and then */
     if (s_on[4] && s_frozen && f % 2 == 0) {
         TeamGeneralInfo *teams[2] = { &_topTeamData, &_bottomTeamData };
@@ -395,7 +397,8 @@ static void move(void)
             }
         }
     }
-    if (s_confettiFrom >= 0 && (int32_t)f - s_confettiFrom < 250 && f % 2 == 0)
+    extern int32_t Fulltime_Beaten(void) __attribute__((weak));
+    if (s_confettiFrom >= 0 && (int32_t)f - s_confettiFrom < (Importancia_IsFinal && Importancia_IsFinal() ? 600 : 250) && level != IMPORTANCIA_ROUTINE && f % 2 == 0 && !(Fulltime_Beaten && Fulltime_Beaten()))
         confetti(10);
 }
 
@@ -762,6 +765,7 @@ static void md_end(void)
     draw();
 }
 
+static int32_t s_shootout;              /* it went to penalties (a final: confetti for them too) */
 static int32_t score_differs(void)
 {
     int16_t g[2];
@@ -781,13 +785,17 @@ static void md_event(const ModMatchEvent *e)
         if (s_on[2])
             s_flashUntil = (int32_t)e->frame + 300;
         if (s_on[1])
-            light_flares(7, 900, e->team == 1 ? 1 : 0);   /* (the scorers' end lights up) */
+            light_flares(match_level() == IMPORTANCIA_BIG ? 9 : match_level() == IMPORTANCIA_COMMON ? 5 : match_level() == IMPORTANCIA_ROUTINE ? 2 : 7, 900,
+                         e->team == 1 ? 1 : 0);   /* (the scorers' end lights up) */
         s_goalEnd = (float)_ballSprite.y.raw / 65536.0f < 449.0f ? 1 : 2;
         if (s_test && !s_t.shotAt)
             s_t.shotAt = e->frame + 12;
         break;
+    case MODEVENT_SHOOTOUT:
+        s_shootout = 1;
+        break;
     case MODEVENT_FINAL_WHISTLE:
-        if (s_on[3] && score_differs())
+        if (s_on[3] && (score_differs() || (s_shootout && Importancia_IsFinal && Importancia_IsFinal())))
             s_confettiFrom = (int32_t)e->frame;
         break;
     default:
@@ -815,6 +823,7 @@ static void md_start(void)
     s_flashUntil = s_goalEnd = 0;
     s_lastFrame = s_newest = 0;
     s_confettiFrom = -1;
+    s_shootout = 0;
     BallBoys_Start(s_on[5]);
     s_frozen = ModApi_PitchType() == 0 || getenv("SWOS_MATCHDAY_COLD") != NULL;
     if (s_test)
