@@ -10,7 +10,7 @@
  * - SHIRT, BENCH: the same goals as the pile, in turns, the picture with him too. He runs with his shirt off and
  *   whirls it; or, when it was not far from his own bench, runs there and into the coach's arms (the Coaches
  *   mod's own man, where he stands), two substitutes out of the dugout after them.
- * - HATTRICK: a man's third, unless they are behind: he gets the ball, holds it up, his mates bow to him, and
+ * - HATTRICK: a man's third, unless they are behind: he gets the ball, holds it up, his mates bow to him, and (while the kick-off waits) he leaves it on the spot himself; else
  *   he throws it to the man who is to put it on the spot.
  * - EAR: the visitors level or go ahead: he stands before the stand with a hand at his ear, and then both.
  * - KNEES, PLANE, HUG, SKY (a finger up, and then two): any other goal, one of them, never the last one again.
@@ -178,9 +178,10 @@ static const float kDoor[2] = { 392.0f, 500.0f };
 #define DUGOUT_X 36.0f
 #define COACH_X 63.0f
 static uint32_t s_last, s_rng;
+#define RUN 2.4f                        /* the fastest of the game's men while the ball is out of play (PlayerSpeedsGameStopped, 1248 / 512) */
 #define FASTER 3                        /* a button: so many frames in one */
 static int32_t s_fired, s_wait, s_test, s_natural, s_chosen, s_only, s_keeperKicks, s_follows, s_before, s_big, s_worst[2], s_hat[2][11];
-static struct { int32_t goals, seen[KINDS], drawn[KINDS], kicked, placed, joined, late, ballJumps, manJumps, viewJumps, piled, lateMen, hugged, bowed, subs, wrong, held, waited, pressed, cut, last, consoled, ownMade, ownSeen; float worst; } s_t;
+static struct { int32_t goals, seen[KINDS], drawn[KINDS], kicked, placed, joined, late, ballJumps, manJumps, viewJumps, piled, lateMen, hugged, bowed, subs, wrong, held, left, waited, pressed, cut, last, consoled, ownMade, ownSeen; float worst; } s_t;
 
 static int32_t pick(int32_t n)
 {
@@ -278,7 +279,8 @@ static int32_t go(Man *m, float x, float y, float near, float pace)
         m->moving = 0;
         return 1;
     }
-    const float s = fminf(pace, d - near);
+    /* (the kick-off waits for them: nobody has to run faster than the game's men do; a button is another matter) */
+    const float s = fminf(holds() && waiting() ? fminf(pace, RUN) : pace, d - near);
     m->x += dx / d * s;
     m->y += dy / d * s;
     if (d > 2.0f)
@@ -471,15 +473,43 @@ static void throws(Man *m)
     begins(m, HOME);
     m->sprint = 0;
 }
+/* The side of the spot to leave the ball from: he who kicks off is on it already, and another by him. */
+static float free_side(const Man *m)
+{
+    for (int32_t i = 1; i < 11; i++) {
+        const Sprite *s = sprite_of(1 - m->team, i);
+        if (s && s->visible && !s->sentAway && s->destX < CENTRE_X - 5.0f && s->destX > CENTRE_X - 45.0f && fabsf((float)s->destY - CENTRE_Y) < 14.0f)
+            return 1.0f;
+    }
+    return -1.0f;
+}
 static void hattrick(Man *m)
 {
+    const float beside = CENTRE_X + free_side(m) * 12.0f;
     switch (m->does) {
     case FETCHES: fetches(m, 3.3f); break;
     case LIFTS:   lifts(m, CARRIES); break;
     case CARRIES:
         m->looks = RUNS;
-        if (go(m, G.x, G.y, 1.0f, 3.3f))
+        if (G.over) {                                                       /* (and to the middle with it, himself, in no hurry) */
+            const float short_ = CENTRE_Y - G.v * 18.0f;                    /* (round him, not through him) */
+            if ((m->y - short_) * G.v < -1.0f)
+                go(m, beside, short_, 0.5f, 1.9f);
+            else if (go(m, beside, CENTRE_Y, 0.5f, 1.9f))
+                begins(m, PUTS);
+        } else if (go(m, G.x, G.y, 1.0f, 3.3f))
             begins(m, DOES);
+        break;
+    case PUTS:                                                              /* there you have it, at his feet: and a look at him */
+        m->looks = m->t < 12 ? BENT : STANDS;
+        m->dir = way(CENTRE_X - m->x, 0.0f);
+        if (++m->t == 6) {
+            G.landed = 1;
+            fly(m->x, m->y, 1.0f, CENTRE_X, CENTRE_Y, 1.5f, 0.0f);
+            s_t.left++;
+        }
+        if (m->t >= 55)
+            leaves(m);
         break;
     default:
         s_t.held += m->t == 20;
@@ -1167,7 +1197,10 @@ static void frame(void)
         for (int32_t i = 0; i < G.men; i++) {
             Man *m = &G.man[i];
             if (!live && G.kind == HATTRICK && m->role == SCORER && m == G.holder && (m->does == CARRIES || m->does == DOES)) {
-                throws(m);
+                if (!own)
+                    throws(m);              /* (no time for more) */
+                else if (m->does == DOES)
+                    begins(m, CARRIES);
                 continue;
             }
             const int32_t wait = G.kind == PILE && !live && m->role == MATE && m->n < 4 ? 5 * (3 - m->n) : G.kind == PILE && !live && m->role == SCORER ? 20 : 0;
@@ -1179,7 +1212,7 @@ static void frame(void)
     if (lead && lead->does != WAITS)
         G.trail[G.t % TRAIL][0] = lead->x, G.trail[G.t % TRAIL][1] = lead->y;
 
-    if (!live && G.kind != HURRY && (s_keeperKicks || fetched()) && !who(PLACER) && !G.nobody && G.landed != 2 && (G.ball == IN_AIR || (G.t > 100 && left < 150))) {
+    if (!live && G.kind != HURRY && !(G.kind == HATTRICK && own) && (s_keeperKicks || fetched()) && !who(PLACER) && !G.nobody && G.landed != 2 && (G.ball == IN_AIR || (G.t > 100 && left < 150))) {
         const int32_t n = nearest(1 - G.att, G.ex, G.ey, 1e9f);
         if (n)
             join(1 - G.att, n, PLACER, 0);
@@ -1607,8 +1640,8 @@ static void tell(int32_t enough)
     fprintf(stdout, "FESTEJOS TEST %s: %d goals:", ok ? "PASS" : "FAIL", (int)s_t.goals);
     for (int32_t k = 1; k < KINDS; k++)
         fprintf(stdout, " %s %d", kKind[k], (int)s_t.seen[k]);
-    fprintf(stdout, "; %d on a pile, %d at the bench (substitutes %d), %d bows, %d of the hattricks held up, waited %d frames, a button %d times, %d kicked by the goalkeeper, %d put on the spot, %d thrown back by nobody, %d still coming at the kick-off and %d men, %d cut short by half-time; jumps: the ball %d (%.0f px), a man %d, the picture %d; own goals %d, he on view %d frames, a mate by him %d\n",
-            (int)s_t.piled, (int)s_t.hugged, (int)s_t.subs, (int)s_t.bowed, (int)s_t.held, (int)s_t.waited, (int)s_t.pressed, (int)s_t.kicked, (int)s_t.placed, (int)s_t.late, (int)s_t.joined, (int)s_t.lateMen, (int)s_t.cut, (int)s_t.ballJumps, s_t.worst, (int)s_t.manJumps, (int)s_t.viewJumps, (int)s_t.ownMade, (int)s_t.ownSeen, (int)s_t.consoled);
+    fprintf(stdout, "; %d on a pile, %d at the bench (substitutes %d), %d bows, %d of the hattricks held up, %d left by him on the spot, waited %d frames, a button %d times, %d kicked by the goalkeeper, %d put on the spot, %d thrown back by nobody, %d still coming at the kick-off and %d men, %d cut short by half-time; jumps: the ball %d (%.0f px), a man %d, the picture %d; own goals %d, he on view %d frames, a mate by him %d\n",
+            (int)s_t.piled, (int)s_t.hugged, (int)s_t.subs, (int)s_t.bowed, (int)s_t.held, (int)s_t.left, (int)s_t.waited, (int)s_t.pressed, (int)s_t.kicked, (int)s_t.placed, (int)s_t.late, (int)s_t.joined, (int)s_t.lateMen, (int)s_t.cut, (int)s_t.ballJumps, s_t.worst, (int)s_t.manJumps, (int)s_t.viewJumps, (int)s_t.ownMade, (int)s_t.ownSeen, (int)s_t.consoled);
     fflush(stdout);
     exit(ok ? 0 : 1);
 }
@@ -1708,7 +1741,7 @@ static void test_frame(void)
     if (enough || ModApi_MatchFrames() > 14000u + (uint32_t)s_t.waited) {      /* (the waits count as frames) */
         if (s_chosen)
             tell(s_t.goals >= 14 && s_t.seen[HATTRICK] >= 1 && s_t.seen[HATTRICK] <= 2 && !s_t.wrong);
-        int32_t all = s_t.goals >= 12 && s_t.piled >= 3 && s_t.kicked >= 8 && (s_fired || (s_t.hugged && s_t.bowed && s_t.held)) /* (a button cuts them short) */ && s_t.placed >= s_t.goals - 2;
+        int32_t all = s_t.goals >= 12 && s_t.piled >= 3 && s_t.kicked >= 8 && (s_fired || (s_t.hugged && s_t.bowed && s_t.held && (s_t.left || !s_wait))) /* (a button cuts them short) */ && s_t.placed >= s_t.goals - 2;
         all &= s_fired || !s_t.seen[OWN] || !s_wait || (s_t.ownSeen > 100 && s_t.consoled > 30);      /* (he was seen, and had a mate by him) */
         for (int32_t k = 1; k < KINDS && !s_only; k++)
             all &= s_t.seen[k] >= 1;
