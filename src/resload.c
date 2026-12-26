@@ -1258,6 +1258,9 @@ static uint8_t *make_read_path(uint8_t *name)
     return make_data_path(name);
 }
 
+#ifdef SWOS_OS_ALIVE
+#include "amiga_os_alive.h"
+#endif
 /* Swap interrupt vector 2 to OS (restore saved) */
 static void swap_int2_to_os(void)
 {
@@ -1269,6 +1272,9 @@ static void swap_int2_to_os(void)
 /* Swap interrupt vector 2 back to game handler */
 static void swap_int2_to_game(void)
 {
+#ifdef SWOS_OS_ALIVE
+    if (g_osAlive) return;  /* the vector stays exec's (amiga_os_alive.c) */
+#endif
     if (whd()) return;
     volatile uint32_t *vec = (volatile uint32_t *)(_S_VBR + LEVEL_2_VEC);
     *vec = (uint32_t)Int2KeyboardHandler;
@@ -1546,6 +1552,9 @@ __attribute__((used, externally_visible))
 void ExitToDos(void)
 {
     if (whd()) whd_Abort();     /* WHDLoad puts the machine back itself */
+#ifdef SWOS_OS_ALIVE
+    OsAlive_Leave();
+#endif
 
     /* Restore interrupt vectors */
     volatile uint32_t *vbr = (volatile uint32_t *)_S_VBR;

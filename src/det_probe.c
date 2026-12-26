@@ -62,6 +62,10 @@ extern int32_t    _sim_draw_width;
 
 static int32_t  s_on, s_first, s_owns;   /* the probe's match; its first frame to come; the clock ours */
 static uint32_t s_frame;
+#ifdef SWOS_OS_ALIVE
+#include "amiga_os_alive.h"
+static int32_t  s_testRc;
+#endif
 static uint8_t  s_out[PROBE_FRAMES * 8];
 
 /* PROBE_REGION_FRAME (or, on SDL, DET_PROBE_REGIONS=<frame> in the environment): at that
@@ -134,6 +138,10 @@ void DetProbe_FrameStart(void)
     if (!s_on || !s_first)
         return;
     s_first = 0;
+#ifdef SWOS_OS_ALIVE
+    OsAlive_Enter();
+    s_testRc = OsAlive_TestStart();
+#endif
     s_owns = 1;                         /* (from kick-off: before it the interrupt's, as ever) */
 #ifdef SWOS_SDL_BUILD
     {   /* Only the frame step writes game memory from here (docs/ROLLBACK.md, "How the rig
@@ -151,6 +159,14 @@ void DetProbe_FrameStart(void)
 static void finish(void)
 {
     int16_t r;
+#ifdef SWOS_OS_ALIVE
+    {
+        static uint32_t n[9];
+        memcpy(n, OsAlive_TestEnd(), 32);
+        n[8] = (uint32_t)s_testRc;
+        WriteFile((uint8_t *)"ALIVE.BIN", (uint8_t *)n, sizeof n);
+    }
+#endif
     if (s_dumps)
         WriteFile((uint8_t *)"PROBEREG.BIN", s_regions, s_dumps * DUMP_BYTES);
     r = WriteFile((uint8_t *)"PROBE.BIN", s_out, s_frame * 8);
@@ -193,6 +209,9 @@ void DetProbe_FrameEnd(void)
 #endif
             SimState_DumpHashed(s_regions + DUMP_BYTES * s_dumps++, DUMP_BYTES, SIM_TIER_SIM);
     }
+#ifdef SWOS_OS_ALIVE
+    OsAlive_TestFrame(s_frame, (uint32_t)h);
+#endif
     s_frame++;
     _currentTick++;
     if (_paused == 0 && (_gDosGameplay || _showingUserStats == 0))

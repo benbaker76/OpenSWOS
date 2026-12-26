@@ -1,0 +1,225 @@
+/*
+ * amiga_os_alive.c -- a match with AmigaDOS left running (docs/AMIGA_NETPLAY.md).
+ *
+ * The game takes the machine: its own level 1-5 vectors, every other interrupt off. A network
+ * stack cannot live with that -- bsdsocket.library (Roadshow, AmiTCP_NG...) is tasks, signals,
+ * timer.device and a driver's interrupts. So for an online match OsAlive_Enter gives exec its
+ * vectors and interrupts back and puts the game's two handlers under it: the VBlank's work as
+ * a VERTB interrupt server, the sprite queue's (Int3Handler's first half) as the BLIT vector.
+ * The display, the blitter (OwnBlitter) and the audio stay the game's. Not under WHDLoad: no OS.
+ */
+#include "swos_types.h"
+
+#if !defined(SWOS_SDL_BUILD) && defined(SWOS_OS_ALIVE)
+
+#include "amiga_os_alive.h"
+
+#define SYSBASE         (*(uint32_t *)4)
+#define INTB_VERTB      5
+#define INTB_BLIT       6
+#define VECTOR(n)       (*(volatile uint32_t *)(_S_VBR + 0x60u + 4u * (n)))
+#define CUSTOM16(o)     (*(volatile uint16_t *)(0xDFF000u + (o)))
+#define INTENA_W        0x09A
+#define INTREQ_W        0x09C
+
+typedef struct {                /* exec's struct Interrupt */
+    uint32_t succ, pred;
+    uint8_t  type;
+    int8_t   pri;
+    const char *name;
+    void    *data;
+    void    *code;
+} __attribute__((packed, aligned(2))) ExecInterrupt;
+
+extern uint32_t _S_VBR, S_GfxBase;
+extern uint32_t S_SavedInt1, S_SavedInt2, S_SavedInt3, S_SavedInt4, S_SavedInt5;
+extern uint16_t S_SavedIntEna;
+extern uint8_t  s_swos_stack[];
+
+int32_t g_osAlive;
+static ExecInterrupt s_vertb, s_blit;
+static uint32_t s_oldBlit, s_oldLower, s_oldUpper;
+
+/* A library call: base in a6, up to six arguments in their registers, d0 back. */
+typedef struct { uint32_t d0, d1, d2, d3, a0, a1; } Regs;
+static uint32_t __attribute__((noinline)) lib_call(uint32_t base, int32_t lvo, const Regs *r)
+{
+    register uint32_t d0 __asm("d0") = r->d0;
+    register uint32_t d1 __asm("d1") = r->d1;
+    register uint32_t d2 __asm("d2") = r->d2;
+    register uint32_t d3 __asm("d3") = r->d3;
+    register uint32_t a0 __asm("a0") = r->a0;
+    register uint32_t a1 __asm("a1") = r->a1;
+    register uint32_t a2 __asm("a2") = base + (uint32_t)lvo;
+    register uint32_t a3 __asm("a3") = base;
+    __asm__ volatile ("move.l %%a6,-(%%sp)\n\tmovea.l %%a3,%%a6\n\tjsr (%%a2)\n\tmovea.l (%%sp)+,%%a6"
+        : "+r"(d0), "+r"(d1), "+r"(a0), "+r"(a1) : "r"(d2), "r"(d3), "r"(a2), "r"(a3) : "cc", "memory");
+    return d0;
+}
+#define CALL(base, lvo, ...) lib_call((uint32_t)(base), lvo, &(const Regs){ __VA_ARGS__ })
+#define U(p) ((uint32_t)(p))
+
+/* The VBlank server: the game's work, then on to the next server (Z set). */
+__attribute__((naked, used)) static void vertb_server(void)
+{
+    __asm__ volatile (
+        "movem.l %d2-%d7/%a2-%a6,-(%sp)\n\t"
+        "jsr     _Int3TimerHandler\n\t"
+        "movem.l (%sp)+,%d2-%d7/%a2-%a6\n\t"
+        "lea     0xDFF000,%a0\n\t"
+        "moveq   #0,%d0\n\t"
+        "rts");
+}
+
+/* The BLIT vector: Int3Handler's first half (swos_amiga_func_stubs.c), as exec calls it. */
+__attribute__((naked, used)) static void blit_handler(void)
+{
+    __asm__ volatile (
+        "lea     0xDFF000,%a0\n\t"
+        "move.w  #0x0040,0x9C(%a0)\n\t"
+        "tst.w   g_blitQActive\n\t"
+        "beq.s   2f\n\t"
+        "movea.l g_blitQPtr,%a1\n\t"
+        "move.l  (%a1)+,%d0\n\t"
+        "bmi.s   1f\n\t"
+        "move.l  %d0,0x50(%a0)\n\t"
+        "move.l  (%a1)+,0x54(%a0)\n\t"
+        "move.w  (%a1)+,%d0\n\t"
+        "bclr    #15,%d0\n\t"
+        "beq.s   4f\n\t"
+        "clr.w   0x64(%a0)\n\t"
+        "bra.s   5f\n\t"
+        "4:\n\t"
+        "move.w  %d0,0x64(%a0)\n\t"
+        "5:\n\t"
+        "move.w  %d0,0x66(%a0)\n\t"
+        "move.w  (%a1)+,0x58(%a0)\n\t"
+        "move.l  %a1,g_blitQPtr\n\t"
+        "rts\n\t"
+        "1:\n\t"
+        "move.w  #0x0040,0x9A(%a0)\n\t"
+        "clr.w   g_blitQActive\n\t"
+        "2:\n\t"
+        "rts");
+}
+
+/* The CIA interrupt masks, which InitHardwareAtFrameStart cleared: each cia.resource knows
+ * what its owners have on (AbleICR 0 reads it), and the chip is told again. */
+static void cia_masks_back(void)
+{
+    const uint32_t a = CALL(SYSBASE, -498, .a1 = U("ciaa.resource"));
+    const uint32_t b = CALL(SYSBASE, -498, .a1 = U("ciab.resource"));
+    if (a) *(volatile uint8_t *)0xBFED01 = (uint8_t)(0x80 | CALL(a, -18, .d0 = 0));
+    if (b) *(volatile uint8_t *)0xBFDD00 = (uint8_t)(0x80 | CALL(b, -18, .d0 = 0));
+}
+
+void OsAlive_Enter(void)
+{
+    uint32_t task;
+    if (g_osAlive)
+        return;
+    CUSTOM16(INTENA_W) = 0x4000;                    /* master off while the vectors change */
+    if (S_GfxBase)
+        CALL(S_GfxBase, -456, 0);                   /* OwnBlitter */
+    /* Every one of the game's off, not only the master: it has RBF on (SetupInterrupts), which
+     * exec has no handler for -- its level 5 jumped to 0. */
+    CUSTOM16(INTENA_W) = 0x7FFF;
+    CUSTOM16(INTREQ_W) = 0x7FFF;
+    VECTOR(1) = S_SavedInt1; VECTOR(2) = S_SavedInt2; VECTOR(3) = S_SavedInt3;
+    VECTOR(4) = S_SavedInt4; VECTOR(5) = S_SavedInt5;
+    task = CALL(SYSBASE, -294, .a1 = 0);            /* FindTask(0): its stack is ours */
+    s_oldLower = *(uint32_t *)(task + 58); s_oldUpper = *(uint32_t *)(task + 62);
+    *(uint32_t *)(task + 58) = U(s_swos_stack); *(uint32_t *)(task + 62) = U(s_swos_stack) + 16384u;
+    s_vertb = (ExecInterrupt){ .type = 2, .pri = 9, .name = "OpenSWOS", .code = vertb_server };
+    s_blit  = (ExecInterrupt){ .type = 2, .name = "OpenSWOS", .code = blit_handler };
+    s_oldBlit = CALL(SYSBASE, -162, .d0 = INTB_BLIT, .a1 = U(&s_blit));    /* SetIntVector */
+    CALL(SYSBASE, -168, .d0 = INTB_VERTB, .a1 = U(&s_vertb));              /* AddIntServer */
+    cia_masks_back();
+    g_osAlive = 1;
+    CUSTOM16(INTENA_W) = (uint16_t)((S_SavedIntEna & ~0x0040u) | 0xC020u);
+}
+
+void OsAlive_Leave(void)
+{
+    uint32_t task;
+    if (!g_osAlive)
+        return;
+    while (CUSTOM16(0x002) & 0x4000) ;              /* the last blit */
+    CUSTOM16(INTENA_W) = 0x0040;
+    CALL(SYSBASE, -174, .d0 = INTB_VERTB, .a1 = U(&s_vertb));              /* RemIntServer */
+    CALL(SYSBASE, -162, .d0 = INTB_BLIT, .a1 = s_oldBlit);
+    if (S_GfxBase)
+        CALL(S_GfxBase, -462, 0);                   /* DisownBlitter */
+    task = CALL(SYSBASE, -294, .a1 = 0);
+    *(uint32_t *)(task + 58) = s_oldLower; *(uint32_t *)(task + 62) = s_oldUpper;
+    g_osAlive = 0;
+}
+
+/* ---- the test: one datagram a frame to 127.0.0.1:19777 (FS-UAE's host), and a timer ---- */
+static uint32_t s_sock, s_timerIo;
+static int32_t  s_fd = -1;
+static uint32_t s_n[8];     /* sent, answered, wrong, worst round trip (frames), timer ticks, dispatches */
+static struct { uint16_t family, port; uint32_t addr, zero[2]; } s_to = { 2, 19777, 0x7F000001, { 0, 0 } };
+
+static void timer_start(void)
+{
+    *(uint16_t *)(s_timerIo + 28) = 9;              /* TR_ADDREQUEST, 100 ms */
+    *(uint32_t *)(s_timerIo + 32) = 0;
+    *(uint32_t *)(s_timerIo + 36) = 100000;
+    CALL(SYSBASE, -462, .a1 = s_timerIo);           /* SendIO */
+}
+
+int32_t OsAlive_TestStart(void)
+{
+    static uint32_t on = 1;
+    const uint32_t port = CALL(SYSBASE, -666, 0);   /* CreateMsgPort */
+    s_timerIo = CALL(SYSBASE, -654, .a0 = port, .d0 = 40);
+    if (CALL(SYSBASE, -444, .a0 = U("timer.device"), .d0 = 0, .a1 = s_timerIo, .d1 = 0))
+        return 1;
+    timer_start();
+    s_n[6] = *(uint32_t *)(SYSBASE + 284);          /* DispCount */
+    s_sock = CALL(SYSBASE, -552, .a1 = U("bsdsocket.library"), .d0 = 0);
+    if (!s_sock)
+        return 2;
+    s_fd = (int32_t)CALL(s_sock, -30, .d0 = 2, .d1 = 2, .d2 = 0);
+    if (s_fd < 0)
+        return 3;
+    CALL(s_sock, -114, .d0 = (uint32_t)s_fd, .d1 = 0x8004667Eu, .a0 = U(&on));  /* FIONBIO */
+    return 0;
+}
+
+void OsAlive_TestFrame(uint32_t frame, uint32_t hash)
+{
+    uint32_t m[4] = { 0x46524D45, frame, hash, 0 }, r[4];
+    if (s_fd >= 0) {
+        if (CALL(s_sock, -60, .d0 = (uint32_t)s_fd, .a0 = U(m), .d1 = 16, .d2 = 0, .a1 = U(&s_to), .d3 = 16) == 16)
+            s_n[0]++;
+        while (CALL(s_sock, -78, .d0 = (uint32_t)s_fd, .a0 = U(r), .d1 = 16, .d2 = 0) == 16) {
+            s_n[1]++;
+            if (r[0] != 0x46524D45 || r[3] != (r[1] ^ r[2])) s_n[2]++;
+            else if (frame - r[1] > s_n[3]) s_n[3] = frame - r[1];
+        }
+    }
+    if (s_timerIo && CALL(SYSBASE, -468, .a1 = s_timerIo)) {    /* CheckIO */
+        CALL(SYSBASE, -474, .a1 = s_timerIo);                   /* WaitIO: off the port */
+        s_n[4]++;
+        timer_start();
+    }
+}
+
+const uint32_t *OsAlive_TestEnd(void)
+{
+    s_n[5] = *(uint32_t *)(SYSBASE + 284) - s_n[6];
+    if (s_timerIo) {
+        CALL(SYSBASE, -480, .a1 = s_timerIo);       /* AbortIO */
+        CALL(SYSBASE, -474, .a1 = s_timerIo);
+        CALL(SYSBASE, -450, .a1 = s_timerIo);       /* CloseDevice */
+        s_timerIo = 0;
+    }
+    if (s_fd >= 0) CALL(s_sock, -120, .d0 = (uint32_t)s_fd);
+    if (s_sock) CALL(SYSBASE, -414, .a1 = s_sock);
+    s_fd = -1; s_sock = 0;
+    return s_n;
+}
+
+#endif

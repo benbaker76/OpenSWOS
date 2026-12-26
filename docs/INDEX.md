@@ -56,6 +56,7 @@ docs drift: search by function name.
 
 | doc | what it is | status | read when |
 |---|---|---|---|
+| [AMIGA_NETPLAY.md](AMIGA_NETPLAY.md) | Online play on the 68k Amiga: what is proved (the same simulation, a match with AmigaDOS running), what it costs, what is next. | in progress (branch `amiga-netplay`) | any work on Amiga online play |
 | [NETPLAY.md](NETPLAY.md) | The design of rollback netplay: GGPO-X, the frame step, netem, the handshake and lobby, matchmaking, the relay and recorder, the browser gate, measured results. | current | the netplay step, `p2p_link`, the lobby, matchmaker/relay/recorder, WASM netplay |
 | [NETPLAY_SETUP.md](NETPLAY_SETUP.md) | Operator's runbook: build/run the matchmaker, the systemd unit, ports, certificates and `wss://`, pointing games at a server, troubleshooting, reading logs. | current | deploying or updating the server, a match that will not connect |
 | [NETPLAY_ADMIN.md](NETPLAY_ADMIN.md) | Updating the server from the admin panel (`/cc/`): every button, what to press after which kind of change, what still needs ssh, troubleshooting. | current | deploying a server, player or admin-page change |
