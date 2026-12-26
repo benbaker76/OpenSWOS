@@ -20,6 +20,7 @@
 #include "game_types.h"
 #include "sim_state.h"
 #include "teams.h"
+#include "match_step.h"
 #include <string.h>
 
 #ifndef PROBE_FRAMES
@@ -108,7 +109,11 @@ static int32_t load_team(uint16_t id, TeamFileEx *out)
     for (i = 0; i < count; i++)
         if (rec[i].team.countryNumber == file && rec[i].team.teamOrdinal == ordinal) {
             memcpy(out, &rec[i], sizeof *out);
+#ifdef PROBE_HUMANS
+            out->team.teamControls = 2;         /* TEAM_PLAYER_COACH */
+#else
             out->team.teamControls = 1;         /* TEAM_COMPUTER */
+#endif
             return 0;
         }
     return 1;
@@ -126,6 +131,11 @@ int32_t DetProbe_SetupPlayers(void)
     _twoPlayers = 0;
     _pl1Coach = _pl2Coach = 0;
     _topTeamPlayerNo = _topTeamCoachNo = _bottomTeamPlayerNo = _bottomTeamCoachNo = 0;
+#ifdef PROBE_HUMANS
+    _twoPlayers = 1;
+    _topTeamPlayerNo = 1;
+    _bottomTeamPlayerNo = 2;
+#endif
     _pl1Tactics = (uint16_t)(int16_t)(int8_t)_selectedTeams[0].team.tactics;
     _pl2Tactics = (uint16_t)(int16_t)(int8_t)_selectedTeams[1].team.tactics;
     return 1;
@@ -133,8 +143,36 @@ int32_t DetProbe_SetupPlayers(void)
 
 /* Before a frame of the match: the first one starts the clock from kick-off (replay_test.c
  * applyFirstFrameSetup, and why the last tick starts one behind). */
+#ifdef PROBE_HUMANS
+/* Two players and a script for their sticks: the same on every machine. Directions held for
+ * 4-35 frames, fire for 1-12, the bench called now and then, as an online match's inputs are:
+ * through match_step.c. */
+static void scripted_input(void)
+{
+    static uint32_t r = 0x1D872B41;
+    static uint8_t  hold[2], fire[2], dir[2];
+    static const uint8_t k_dir[9] = { 0, MATCH_UP, MATCH_UP | MATCH_RIGHT, MATCH_RIGHT,
+        MATCH_RIGHT | MATCH_DOWN, MATCH_DOWN, MATCH_DOWN | MATCH_LEFT, MATCH_LEFT, MATCH_LEFT | MATCH_UP };
+    MatchPlayerInput in[MATCH_PLAYERS];
+    for (int32_t p = 0; p < 2; p++) {
+        r ^= r << 13; r ^= r >> 17; r ^= r << 5;
+        if (hold[p]) hold[p]--;
+        else { hold[p] = (uint8_t)(4 + (r & 31)); dir[p] = k_dir[(r >> 8) % 9]; }
+        if (fire[p]) fire[p]--;
+        else if (((r >> 16) & 31) == 0) fire[p] = (uint8_t)(1 + ((r >> 21) % 12));
+        in[p].controls = (uint8_t)(dir[p] | (fire[p] ? MATCH_FIRE : 0) | (((r >> 25) & 127) == 0 ? MATCH_BENCH : 0));
+        in[p].key = 0;
+    }
+    MatchStep_ApplyInput(in, (int32_t)s_frame);
+}
+#endif
+
 void DetProbe_FrameStart(void)
 {
+#ifdef PROBE_HUMANS
+    if (s_on && !s_first)
+        scripted_input();
+#endif
     if (!s_on || !s_first)
         return;
     s_first = 0;
@@ -154,6 +192,17 @@ void DetProbe_FrameStart(void)
     _currentGameTick = 0;
     _currentTick = 0;
     _lastGameTick = 0xFFFF;
+#ifdef PROBE_HUMANS
+    {
+        extern int32_t _gFrameStepInput;
+        _gFrameStepInput = 1;           /* (a screen that waits for input: a pass a frame) */
+#ifndef SWOS_SDL_BUILD
+        g_stepInput = 1;
+#endif
+        MatchStep_Reset();
+        scripted_input();
+    }
+#endif
 }
 
 static void finish(void)

@@ -13,6 +13,7 @@
 #if !defined(SWOS_SDL_BUILD) && defined(SWOS_OS_ALIVE)
 
 #include "amiga_os_alive.h"
+#include "match_step.h"
 
 #define SYSBASE         (*(uint32_t *)4)
 #define INTB_VERTB      5
@@ -36,7 +37,7 @@ extern uint32_t S_SavedInt1, S_SavedInt2, S_SavedInt3, S_SavedInt4, S_SavedInt5;
 extern uint16_t S_SavedIntEna;
 extern uint8_t  s_swos_stack[];
 
-int32_t g_osAlive;
+int32_t g_osAlive, g_stepInput;
 static ExecInterrupt s_vertb, s_blit;
 static uint32_t s_oldBlit, s_oldLower, s_oldUpper;
 
@@ -113,6 +114,98 @@ static void cia_masks_back(void)
     if (b) *(volatile uint8_t *)0xBFDD00 = (uint8_t)(0x80 | CALL(b, -18, .d0 = 0));
 }
 
+/* ---- the keyboard, and the mouse's silence ----
+ * An input.device handler ahead of Intuition's: the keys are the match's, and neither they nor
+ * the stick in the mouse port reach the Workbench behind it. */
+typedef struct InputEvent {
+    struct InputEvent *next;
+    uint8_t  cls, subclass;
+    uint16_t code, qualifier;
+    int16_t  x, y;
+    uint32_t secs, micros;
+} __attribute__((packed, aligned(2))) InputEvent;
+
+extern uint8_t _keycodeLut[128];
+static volatile uint8_t s_keyHeld, s_keyTapped;     /* raw code + 1; 0 none */
+static ExecInterrupt    s_inputHandler;
+static uint32_t         s_inputIo;
+
+__attribute__((used)) static InputEvent *input_events(InputEvent *list)
+{
+    InputEvent **at = &list, *e;
+    while ((e = *at) != 0) {
+        if (e->cls != 1 && e->cls != 2) {           /* not RAWKEY, not RAWMOUSE */
+            at = &e->next;
+            continue;
+        }
+        if (e->cls == 1) {
+            const uint8_t key = (uint8_t)((e->code & 0x7F) + 1);
+            if (!(e->code & 0x80)) s_keyHeld = s_keyTapped = key;
+            else if (s_keyHeld == key) s_keyHeld = 0;
+        }
+        *at = e->next;
+    }
+    return list;
+}
+
+__attribute__((naked, used)) static void input_handler(void)
+{
+    __asm__ volatile (
+        "move.l  %a0,-(%sp)\n\t"
+        "jsr     input_events\n\t"
+        "addq.l  #4,%sp\n\t"
+        "rts");
+}
+
+static void input_command(uint16_t command, uint32_t data, uint32_t length)
+{
+    *(uint16_t *)(s_inputIo + 28) = command;
+    *(uint32_t *)(s_inputIo + 36) = length;
+    *(uint32_t *)(s_inputIo + 40) = data;
+    CALL(SYSBASE, -456, .a1 = s_inputIo);           /* DoIO */
+}
+
+static void input_open(void)
+{
+    const uint32_t port = CALL(SYSBASE, -666, 0);   /* CreateMsgPort, CreateIORequest */
+    s_inputIo = CALL(SYSBASE, -654, .a0 = port, .d0 = 48);
+    if (!s_inputIo)
+        return;
+    if (CALL(SYSBASE, -444, .a0 = U("input.device"), .d0 = 0, .a1 = s_inputIo, .d1 = 0)) {
+        s_inputIo = 0;
+        return;
+    }
+    s_keyHeld = s_keyTapped = 0;
+    s_inputHandler = (ExecInterrupt){ .type = 2, .pri = 100, .name = "OpenSWOS", .code = input_handler };
+    input_command(9, U(&s_inputHandler), 0);        /* IND_ADDHANDLER */
+}
+
+static void input_close(void)
+{
+    if (!s_inputIo)
+        return;
+    input_command(10, U(&s_inputHandler), 0);       /* IND_REMHANDLER */
+    CALL(SYSBASE, -450, .a1 = s_inputIo);           /* CloseDevice */
+    s_inputIo = 0;
+}
+
+void OsAlive_ReadInput(uint8_t out[2])
+{
+    extern uint16_t Input_SecondButtons(void);
+    const uint16_t joy = CUSTOM16(0x00C), v = joy ^ (joy >> 1);
+    const uint8_t  raw = s_keyHeld ? s_keyHeld : s_keyTapped;
+    uint8_t c = 0, key = raw ? _keycodeLut[raw - 1] : 0;
+    s_keyTapped = 0;
+    if (v & 0x0100)   c |= MATCH_UP;
+    if (v & 0x0001)   c |= MATCH_DOWN;
+    if (joy & 0x0200) c |= MATCH_LEFT;
+    if (joy & 0x0002) c |= MATCH_RIGHT;
+    if (!(*(volatile uint8_t *)0xBFE001 & 0x80)) c |= MATCH_FIRE;
+    if (Input_SecondButtons() & 1) c |= MATCH_BENCH;
+    out[0] = c;
+    out[1] = key == 0x3F ? 0 : key;                 /* (0x3F: a key the game does not know) */
+}
+
 void OsAlive_Enter(void)
 {
     uint32_t task;
@@ -137,6 +230,7 @@ void OsAlive_Enter(void)
     cia_masks_back();
     g_osAlive = 1;
     CUSTOM16(INTENA_W) = (uint16_t)((S_SavedIntEna & ~0x0040u) | 0xC020u);
+    input_open();
 }
 
 void OsAlive_Leave(void)
@@ -144,6 +238,8 @@ void OsAlive_Leave(void)
     uint32_t task;
     if (!g_osAlive)
         return;
+    input_close();
+    g_stepInput = 0;
     while (CUSTOM16(0x002) & 0x4000) ;              /* the last blit */
     CUSTOM16(INTENA_W) = 0x0040;
     CALL(SYSBASE, -174, .d0 = INTB_VERTB, .a1 = U(&s_vertb));              /* RemIntServer */
@@ -199,6 +295,17 @@ void OsAlive_TestFrame(uint32_t frame, uint32_t hash)
             if (r[0] != 0x46524D45 || r[3] != (r[1] ^ r[2])) s_n[2]++;
             else if (frame - r[1] > s_n[3]) s_n[3] = frame - r[1];
         }
+    }
+    {   /* the keyboard: S typed through input.device for 5 frames in 50, and read back */
+        static InputEvent ev;
+        uint8_t in[2];
+        if (s_inputIo && (frame % 50 == 10 || frame % 50 == 15)) {
+            ev = (InputEvent){ .cls = 1, .code = (uint16_t)(frame % 50 == 10 ? 0x21 : 0xA1) };
+            input_command(11, U(&ev), sizeof ev);   /* IND_WRITEEVENT */
+        }
+        OsAlive_ReadInput(in);
+        if (in[1] == _keycodeLut[0x21]) s_n[7]++;
+        else if (in[1]) s_n[7] += 0x10000;
     }
     if (s_timerIo && CALL(SYSBASE, -468, .a1 = s_timerIo)) {    /* CheckIO */
         CALL(SYSBASE, -474, .a1 = s_timerIo);                   /* WaitIO: off the port */

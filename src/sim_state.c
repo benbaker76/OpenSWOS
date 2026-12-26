@@ -67,7 +67,9 @@
 /* The m68k build: no libc. strlen is the support library's; the input latch is match_step.c's,
  * SDL-only until the Amiga has a netplay step -- here, zero (no netplay input). */
 unsigned long strlen(const char *s);
+#ifndef SWOS_OS_ALIVE
 MatchInputLatch g_matchInputLatch;
+#endif
 #endif
 
 /* ---- random generators ---- */

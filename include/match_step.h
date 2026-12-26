@@ -41,7 +41,7 @@ typedef struct {
 
 extern MatchInputLatch g_matchInputLatch;
 
-#ifdef SWOS_SDL_BUILD   /* (the types above: both targets -- the state registry counts the latch) */
+#if defined(SWOS_SDL_BUILD) || defined(SWOS_OS_ALIVE)   /* (the types above: both targets -- the state registry counts the latch) */
 
 void    MatchStep_PackInput(const MatchPlayerInput *in, uint8_t *out);
 void    MatchStep_UnpackInput(MatchPlayerInput *in, const uint8_t *src);

@@ -2,9 +2,17 @@
  * match_step.c -- a match played a frame at a time from outside the game loop.
  * See include/match_step.h.
  */
-#ifdef SWOS_SDL_BUILD
+#include "swos_types.h"
 
+/* (the Amiga: only in the build that can play online, src/amiga_os_alive.c) */
+#if defined(SWOS_SDL_BUILD) || defined(SWOS_OS_ALIVE)
+
+#ifdef SWOS_SDL_BUILD
 #include <stdio.h>
+#define STEP_LOG(...) fprintf(stderr, __VA_ARGS__)
+#else
+#define STEP_LOG(...) ((void)0)         /* (no stderr there) */
+#endif
 #include <string.h>
 
 #include "match_step.h"
@@ -171,7 +179,7 @@ void MatchStep_ApplyInput(const MatchPlayerInput in[MATCH_PLAYERS], int32_t fram
         if (latch->benchPending[i]) {
             callBench(i);
             if (frame >= 0)
-                fprintf(stderr, "[match] frame %d: %s team calls the bench "
+                STEP_LOG("[match] frame %d: %s team calls the bench "
                                 "(deferred one frame — ESTIMATED, see match_step.c)\n",
                         frame, i == 0 ? "top" : "bottom");
             latch->benchPending[i] = 0;
@@ -183,7 +191,7 @@ void MatchStep_ApplyInput(const MatchPlayerInput in[MATCH_PLAYERS], int32_t fram
             } else {
                 callBench(i);
                 if (frame >= 0)
-                    fprintf(stderr, "[match] frame %d: %s team calls the bench\n",
+                    STEP_LOG("[match] frame %d: %s team calls the bench\n",
                             frame, i == 0 ? "top" : "bottom");
             }
         }
@@ -204,14 +212,14 @@ void MatchStep_ApplyInput(const MatchPlayerInput in[MATCH_PLAYERS], int32_t fram
                     _keyCount++;
                     pushed = 1;
                     if (frame >= 0)
-                        fprintf(stderr, "[match] frame %d: key '%c' (scancode 0x%02X)\n",
+                        STEP_LOG("[match] frame %d: key '%c' (scancode 0x%02X)\n",
                                 frame, key, sc);
                 }
                 break;
             }
             if (!pushed && frame >= 0 && !s_warnedKey) {
                 s_warnedKey = 1;
-                fprintf(stderr, "[match] frame %d presses '%c' — no scancode for it, "
+                STEP_LOG("[match] frame %d presses '%c' — no scancode for it, "
                                 "not injected\n", frame, key);
             }
         }
@@ -228,4 +236,4 @@ void MatchStep_AdvanceClock(void)
         _currentGameTick++;
 }
 
-#endif /* SWOS_SDL_BUILD */
+#endif /* SWOS_SDL_BUILD || SWOS_OS_ALIVE */

@@ -81,7 +81,6 @@ SDL_ONLY_SRCS := \
     match_prediction.c    \
     match_record.c        \
     match_report.c        \
-    match_step.c          \
     menu_symbols.c        \
     miniz_impl.c          \
     mod_pitchmaps.c       \

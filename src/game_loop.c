@@ -851,7 +851,12 @@ GameFrameResult GameLoop_Frame(void)
     {   /* the Amiga's second fire buttons (CALL BENCH; SDL's come from input_sdl.c) */
         extern uint16_t Input_SecondButtons(void);
         extern void Bench_SecondButton(int32_t player, int32_t pressed);
+#ifdef SWOS_OS_ALIVE
+        extern int32_t g_stepInput;     /* (a stepped match's come in its input: MATCH_BENCH) */
+        const uint16_t b = g_stepInput ? 0 : Input_SecondButtons();
+#else
         const uint16_t b = Input_SecondButtons();
+#endif
         Bench_SecondButton(1, b & 1);
         Bench_SecondButton(2, (b >> 1) & 1);
     }
