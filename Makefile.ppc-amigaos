@@ -17,6 +17,8 @@ SRCDIR  = src
 INCDIR  = include
 OBJDIR  = obj/ppc-amigaos
 STRIP   = ppc-amigaos-strip
+DEL    := rm -rf
+LHA    := cd ./release && lha aq ../OpenSWOS_AmigaOS4.lha ./* && cd ..
 
 # Same tree as the Linux build (Makefile compiles all of src/*.c). Only the files that
 # are pure m68k glue (asm/WHDLoad/DOS) are left out; the rest compile under SWOS_SDL_BUILD.
@@ -114,7 +116,7 @@ SD_OBJDIR = $(OBJDIR)/setup
 SD_SRCS   = $(wildcard $(SD_DIR)/lib/*.c) $(wildcard $(SG_DIR)/lib/*.c) $(SD_DIR)/cli/swosdata_cli.c
 SD_OBJS   = $(patsubst %.c,$(SD_OBJDIR)/%.o,$(notdir $(SD_SRCS))) $(SD_OBJDIR)/miniz.o
 # The MUI front end (tools/swosdata-mui): the same library, without the command-line main().
-GUI_OUT  ?= bin/SWOSSetup
+GUI_OUT  ?= bin/SWOS_Setup
 GUI_SRC   = tools/swosdata-mui/swosdata_mui.c
 GUI_OBJ   = $(SD_OBJDIR)/swosdata_mui.o $(SD_OBJDIR)/download.o
 # AmiSSL (OpenSSL 4) developer files, for the World packages' download.
@@ -126,7 +128,7 @@ SD_CFLAGS = -mcrt=$(LIBC) -std=gnu11 -O2 -g -MMD -MP -Wall -Wno-unused-parameter
 
 setup: $(SD_OUT)
 
-# `make -f Makefile.ppc-amigaos setup-gui` -> bin/SWOSSetup (MUI)
+# `make -f Makefile.ppc-amigaos setup-gui` -> bin/SWOS_Setup (MUI)
 setup-gui: $(GUI_OUT)
 
 $(GUI_OUT): $(GUI_OBJ) $(GUI_LIBOBJS)
@@ -171,3 +173,28 @@ clean:
 -include $(DEPS)
 
 .PHONY: all clean setup setup-gui
+
+#####################################################################
+# Create the release package
+
+PHONY: release
+release:
+	@echo "Creating release files..."
+	@mkdir -p ./release/OpenSWOS
+	@cp -r ./packaging/ppc-amigaos/* ./release/OpenSWOS/
+
+	@mv ./release/OpenSWOS/OpenSWOS.info ./release/OpenSWOS.info
+	@cp -r ./bin/SWOS ./bin/swosdata ./bin/SWOS_Setup \
+		./bin/data ./bin/data_json \
+		./bin/setup ./bin/mods \
+		./bin/grafs_arcade \
+		./release/OpenSWOS/
+	@$(STRIP) ./release/OpenSWOS/SWOS
+	@$(STRIP) ./release/OpenSWOS/swosdata
+	@$(STRIP) ./release/OpenSWOS/SWOS_Setup
+	@cp ./README.md ./release/OpenSWOS/
+	@cp ./LICENSE ./release/OpenSWOS/
+	@echo "Creating release archive..."
+	@$(LHA)
+	@echo "Clean release files..."
+	@$(DEL) ./release

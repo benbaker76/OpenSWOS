@@ -117,6 +117,12 @@ bin/SWOS.log
 # The game's log, wherever it was run from (it writes beside itself).
 /SWOS.log*
 
+# Extra binaries for AmigaOS 4
+bin/swosdata
+bin/SWOS_Setup
+./release
+*.lha
+
 # Recorded-game test corpus (docs/TESTS.md). 66 MB of binary imported from
 # swos-port/tests/data. UNTRACKED until the replay rig has proven it decodes and
 # replays; then decide between Git LFS and a fetch script. Restore with:
