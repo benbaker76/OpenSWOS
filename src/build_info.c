@@ -35,6 +35,8 @@
 #  define SWOS_PLATFORM "switch"
 #elif defined(SWOS_WASM_BUILD) || defined(__EMSCRIPTEN__)
 #  define SWOS_PLATFORM "web"
+#elif defined(__amigaos4__)
+#  define SWOS_PLATFORM "AmigaOS 4 PowerPC"
 #else
 #  if   defined(__CYGWIN__) || defined(_WIN32)
 #    define SWOS_PLATFORM_OS "windows"

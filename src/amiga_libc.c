@@ -10,7 +10,7 @@
  * fprintf/printf/puts go to a ring buffer in memory, _gAmigaLog (the newest text before
  * _gAmigaLogPos), so the Amiga's log lines are a memory read in the harness rather than lost.
  */
-#if defined(__m68k__) || defined(__amigaos__) || defined(__amigaos4__)
+#if (defined(__m68k__) || defined(__amigaos__)) && !defined(__amigaos4__)
 
 #include <stdio.h>
 #include <stdlib.h>
