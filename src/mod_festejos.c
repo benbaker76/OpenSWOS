@@ -1626,7 +1626,11 @@ static void watch(int32_t n)
             float px = wx(s), py = wy(s);
             Festejos_Where(s, &px, &py);
             const float j = hypotf(px - mx[t][i], py - my[t][i]);
-            if (on && s->visible && !s->sentAway && j > 12.0f * (float)n) {     /* (off, or with the medics: not ours) */
+            const TeamGame *tg = t ? _bottomTeamPtr : _topTeamPtr;
+            static int8_t who[2][11];                                       /* (another man in his place, from the side) */
+            const int32_t same = who[t][i] == tg->players[i].playerIndex;
+            who[t][i] = (int8_t)tg->players[i].playerIndex;
+            if (on && same && s->visible && !s->sentAway && j > 12.0f * (float)n) {     /* (off, or with the medics: not ours) */
                 s_t.manJumps++;
                 fprintf(stderr, "[festejos] A MAN JUMPED %.0f px (team %d #%d), t %d\n", j, (int)t, (int)i, (int)G.t);
             }
