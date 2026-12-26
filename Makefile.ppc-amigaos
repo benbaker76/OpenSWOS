@@ -47,10 +47,61 @@ CFLAGS  = -mcrt=$(LIBC) -O2 -g -std=gnu11 -fno-strict-aliasing -fno-builtin \
           -DRELEASE_DATE=\"$(shell date +%d.%m.%Y)\" \
           -include $(INCDIR)/swos_platform.h -I$(SRCDIR) -I$(INCDIR) $(SDL2_CFLAGS) $(EXTRA_CFLAGS)
 
-LDFLAGS = -mcrt=$(LIBC)
+LDFLAGS = -mcrt=$(LIBC) -static     # static: no .so to find on the Amiga (libm.so, libc.so)
 LDLIBS  = $(SDL2_LIBS) -lpthread -athread=native -lm
+LINK    = $(CC)
 
 all: $(OUT)
+
+# ---- Netplay (docs/NETPLAY.md): GGPO-X (C++) rollback, ENET for matchmaking. Same sources and
+# flags as the Linux Makefile. `make NETPLAY=0` builds without it (the MULTIPLAYER button is hidden).
+NETPLAY ?= 1
+ifeq ($(NETPLAY),1)
+GGPO_DIR := third_party/ggpo-x/src
+ENET_DIR := third_party/enet
+GGPO_SRCS := $(filter-out %/platform_windows.cpp, \
+                 $(wildcard $(GGPO_DIR)/lib/ggpo/*.cpp $(GGPO_DIR)/lib/ggpo/network/*.cpp \
+                            $(GGPO_DIR)/lib/ggpo/backends/*.cpp))
+GGPO_OBJS := $(patsubst $(GGPO_DIR)/lib/ggpo/%.cpp,$(OBJDIR)/ggpo/%.o,$(GGPO_SRCS))
+ENET_SRCS := $(ENET_DIR)/callbacks.c $(ENET_DIR)/compress.c $(ENET_DIR)/host.c \
+             $(ENET_DIR)/list.c $(ENET_DIR)/packet.c $(ENET_DIR)/peer.c \
+             $(ENET_DIR)/protocol.c $(ENET_DIR)/unix.c
+ENET_OBJS := $(patsubst $(ENET_DIR)/%.c,$(OBJDIR)/enet/%.o,$(ENET_SRCS))
+OBJECTS  += $(GGPO_OBJS) $(ENET_OBJS) $(OBJDIR)/netplay_netem_install.o
+DEPS     += $(GGPO_OBJS:.o=.d) $(ENET_OBJS:.o=.d) $(OBJDIR)/netplay_netem_install.d
+CFLAGS   += -DSWOS_NETPLAY=1 -I$(GGPO_DIR)/include -I$(ENET_DIR)/include
+# Upstream's flags for these (Makefile): -w, and the frame-advantage fix's define.
+GGPO_CXXFLAGS := -mcrt=$(LIBC) -O2 -g -std=gnu++17 -MMD -MP -w -DGGPO_SEND_FRAME_ADVANTAGE=0 \
+                 -I$(GGPO_DIR)/include -I$(GGPO_DIR)/lib/ggpo \
+                 -I$(GGPO_DIR)/lib/ggpo/network -I$(GGPO_DIR)/lib/ggpo/backends -Iinclude
+ENET_CFLAGS := -mcrt=$(LIBC) -O2 -g -MMD -MP -w -I$(ENET_DIR)/include \
+               -DHAS_SOCKLEN_T=1 -DHAS_POLL=1 -DHAS_FCNTL=1 \
+               -DHAS_INET_PTON=1 -DHAS_INET_NTOP=1 -DHAS_MSGHDR_FLAGS=1
+LINK    = $(CXX)
+CXX     = ppc-amigaos-g++
+
+$(OBJDIR)/ggpo/%.o: $(GGPO_DIR)/lib/ggpo/%.cpp
+	@mkdir -p $(dir $@)
+	$(CXX) $(GGPO_CXXFLAGS) -c $< -o $@
+
+$(OBJDIR)/ggpo/%.o: $(GGPO_DIR)/lib/ggpo/network/%.cpp
+	@mkdir -p $(dir $@)
+	$(CXX) $(GGPO_CXXFLAGS) -c $< -o $@
+
+$(OBJDIR)/ggpo/%.o: $(GGPO_DIR)/lib/ggpo/backends/%.cpp
+	@mkdir -p $(dir $@)
+	$(CXX) $(GGPO_CXXFLAGS) -c $< -o $@
+
+# The one C++ file of ours: the bridge to GGPO's hook (needs our own defines, see Makefile).
+$(OBJDIR)/netplay_netem_install.o: $(SRCDIR)/netplay_netem_install.cpp
+	@mkdir -p $(dir $@)
+	$(CXX) $(GGPO_CXXFLAGS) -DSWOS_SDL_BUILD=1 -DSWOS_NETPLAY=1 -Iinclude -c $< -o $@
+
+$(OBJDIR)/enet/%.o: $(ENET_DIR)/%.c
+	@mkdir -p $(dir $@)
+	$(CC) $(ENET_CFLAGS) -c $< -o $@
+endif
+
 
 # ---- The data setup (tools/swosdata): `make -f Makefile.ppc-amigaos setup` -> bin/swosdata -----
 # The command-line half of OpenSWOS Setup, run on OS4 itself: it makes the game's data from the
@@ -80,7 +131,7 @@ setup-gui: $(GUI_OUT)
 
 $(GUI_OUT): $(GUI_OBJ) $(GUI_LIBOBJS)
 	@mkdir -p $(dir $@)
-	$(CC) -mcrt=$(LIBC) -o $@ $(GUI_OBJ) $(GUI_LIBOBJS) -lpthread -lamiga -lauto -lm
+	$(CC) -mcrt=$(LIBC) -static -o $@ $(GUI_OBJ) $(GUI_LIBOBJS) -lpthread -lamiga -lauto -lm
 
 $(SD_OBJDIR)/download.o: tools/swosdata-mui/download.c tools/swosdata-mui/download.h
 	@mkdir -p $(SD_OBJDIR)
@@ -92,7 +143,7 @@ $(SD_OBJDIR)/swosdata_mui.o: $(GUI_SRC)
 
 $(SD_OUT): $(SD_OBJS)
 	@mkdir -p $(dir $@)
-	$(CC) -mcrt=$(LIBC) -o $@ $(SD_OBJS) -lm
+	$(CC) -mcrt=$(LIBC) -static -o $@ $(SD_OBJS) -lm
 
 vpath %.c $(SD_DIR)/lib $(SG_DIR)/lib $(SD_DIR)/cli third_party/miniz
 
@@ -108,7 +159,7 @@ $(SD_OBJDIR)/%.o: %.c
 
 $(OUT): $(OBJECTS)
 	@mkdir -p $(dir $@)
-	$(CC) $(LDFLAGS) -o $@ $(OBJECTS) $(LDLIBS)
+	$(LINK) $(LDFLAGS) -o $@ $(OBJECTS) $(LDLIBS)
 
 $(OBJDIR)/%.o: $(SRCDIR)/%.c
 	@mkdir -p $(OBJDIR)
