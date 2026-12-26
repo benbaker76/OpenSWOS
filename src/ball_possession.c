@@ -483,7 +483,7 @@ int _gContestOwnRatings = SWOS_CONTEST_OWN_RATINGS;
 
 static int contestOwnRatings(void)
 {
-#ifdef SWOS_SDL_BUILD
+#if defined(SWOS_SDL_BUILD) && !defined(SWOS_DET_PROBE)   /* (the probe plays the online rule) */
     extern int32_t NetplayMatch_Enabled(void);
     if (NetplayMatch_Enabled())
         return 0;

@@ -263,6 +263,9 @@ void ScrollToCurrent(void)
      * works in the rig too (the old fix was _playGame-gated and never ran there). */
     ScrollXUpdateColumnsAndBlit();
     ScrollYUpdateRowsAndBlit();
+#ifdef SWOS_DET_PROBE
+    _cameraCoordinatesValid = 1;
+#endif
 #endif
 }
 

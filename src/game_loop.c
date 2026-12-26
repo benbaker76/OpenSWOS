@@ -758,6 +758,9 @@ GameFrameResult GameLoop_Frame(void)
      * logic does not move the camera, so it is set here to the value the scroll will
      * write -- the logic reads what it always read. */
     _cameraCoordinatesValid = (uint16_t)(_cameraX.s.i == _oldCameraX && _cameraY.s.i == _oldCameraY);
+#ifdef SWOS_DET_PROBE
+    _cameraCoordinatesValid = 1;    /* what the SDL build's is, always */
+#endif
 #else
     ScrollToCurrent();
     { extern void ModHooks_PitchDrawn(void); ModHooks_PitchDrawn(); }  /* (under the sprites: the mud) */

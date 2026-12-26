@@ -54,6 +54,7 @@
 #include "sprites.h"
 #include "sim_state_ids.h"
 #include "match_step.h"
+#include "goal_ring.h"        /* GOAL_RING_BYTES (the m68k build had it from nowhere) */
 #include "endian_helpers.h"
 #include "stoppage.h"         /* a world's stoppage time: match state */
 #include "mod_hooks.h"        /* g_modMatchWords: a gameplay mod's own match state (SIM_OPTIONAL) */
@@ -67,11 +68,6 @@
  * SDL-only until the Amiga has a netplay step -- here, zero (no netplay input). */
 unsigned long strlen(const char *s);
 MatchInputLatch g_matchInputLatch;
-static int strcmp(const char *a, const char *b)
-{
-    while (*a && *a == *b) { a++; b++; }
-    return (unsigned char)*a - (unsigned char)*b;
-}
 #endif
 
 /* ---- random generators ---- */
@@ -1232,24 +1228,78 @@ int SimState_LoadPortable(const uint8_t *src, uint32_t tiers)
 
 static uint32_t s_hashUnidentified;
 
+#ifdef SWOS_DET_PROBE
+/* The probe's dump: each region of `tiers` as the hash sees it -- its name (NUL-ended), its
+ * length (32-bit big-endian), how many of its pointers have no identity (the same), its bytes.
+ * Returns the bytes written, 0 when `cap` is too small. */
+uint32_t SimState_DumpHashed(uint8_t *dst, uint32_t cap, uint32_t tiers)
+{
+    uint32_t w = 0;
+    for (int32_t i = 0; i < g_simStateRegionCount; i++) {
+        const SimStateRegion *r = &g_simStateRegions[i];
+        const uint8_t *p = (const uint8_t *)r->addr;
+        const uint32_t len = r->layout == &k_bytes ? r->size : SimState_RegionPortableSize(i);
+        uint32_t unidentified = 0, head, at;
+        if (!SimState_RegionActive(i, tiers)) continue;
+        if (w + 100 + len > cap) return 0;
+        for (at = 0; r->name[at]; at++) dst[w++] = (uint8_t)r->name[at];
+        dst[w++] = 0;
+        head = w;
+        w += 8;
+        if (r->layout == &k_bytes) {
+            memcpy(dst + w, p, len);
+            w += len;
+        } else
+            for (at = 0; at < r->size; at += r->layout->stride)
+                w += encode_element(r->layout, p + at, dst + w, &unidentified, 1);
+        BE_WRITE_U32(dst + head, len);
+        BE_WRITE_U32(dst + head + 4, unidentified);
+    }
+    return w;
+}
+#endif
+
+#ifdef SWOS_DET_PROBE
+/* What the two targets' displays make differently (the crowd's tile numbers, the draw list with
+ * SDL's second corner flag, the widescreen score panels, the fade): not compared by the probe. */
+static int32_t probe_skips(const char *name)
+{
+    static const char *const k[] = { "_fadeInitFlag", "_fadeState", "_pitchDatBuffer:top_fans",
+        "_pitchDatBuffer:bottom_fans", "_sortedSprites", "_numSpritesToRender",
+        "_gridUpperRowExtraSprite", "_gridMiddleRowExtraSprite", "_gridBottomRowExtraSprite" };
+    for (uint32_t i = 0; i < sizeof k / sizeof k[0]; i++)
+        if (strcmp(name, k[i]) == 0)
+            return 1;
+    return 0;
+}
+#else
+#define probe_skips(name) 0
+#endif
+
 uint64_t SimState_Hash(uint32_t tiers)
 {
+#ifdef SWOS_DET_PROBE   /* 32-bit: a 68k's 64-bit multiply is a library call a byte */
+#define HASH_PRIME 0x01000193u
+    uint32_t h = 0x811c9dc5u;
+#else
+#define HASH_PRIME 0x100000001b3ull
     uint64_t h = 0xcbf29ce484222325ull;
+#endif
     uint8_t el[MAX_PORTABLE_STRIDE];
     uint32_t unidentified = 0;
     for (int32_t i = 0; i < g_simStateRegionCount; i++) {
         const SimStateRegion *r = &g_simStateRegions[i];
         const uint8_t *p = (const uint8_t *)r->addr;
-        if (!SimState_RegionActive(i, tiers)) continue;
+        if (!SimState_RegionActive(i, tiers) || probe_skips(r->name)) continue;
         if (r->layout == &k_bytes) {
             for (uint32_t n = 0; n < r->size; n++)
-                h = (h ^ p[n]) * 0x100000001b3ull;
+                h = (h ^ p[n]) * HASH_PRIME;
             continue;
         }
         for (uint32_t off = 0; off < r->size; off += r->layout->stride) {
             uint32_t len = encode_element(r->layout, p + off, el, &unidentified, 1);
             for (uint32_t n = 0; n < len; n++)
-                h = (h ^ el[n]) * 0x100000001b3ull;
+                h = (h ^ el[n]) * HASH_PRIME;
         }
     }
     s_hashUnidentified = unidentified;

@@ -212,6 +212,9 @@ extern uint32_t S_SavedSP;   /* Resload.s — saves caller's SP for return */
  * a bus slot the 8-plane display was not using. In fast RAM the CPU has it to itself. */
 uint8_t s_swos_stack[SWOS_STACK_BYTES] __attribute__((aligned(4)));
 
+#ifdef SWOS_DET_PROBE
+uint32_t s_probe_regs[11] __attribute__((used, externally_visible));
+#endif
 __attribute__((naked, used))
 void startShim(void)
 {
@@ -219,7 +222,18 @@ void startShim(void)
         "move.l  %%sp,S_SavedSP            \n"
         "lea     s_swos_stack+%c0,%%sp     \n"
         "jsr     swos_c_start             \n"
+#ifdef SWOS_DET_PROBE
+        "movem.l %%d2-%%d7/%%a2-%%a6,s_probe_regs \n"
         "jsr     mainC                    \n"
+        "bra.s   1f                       \n"
+        ".globl  probe_leave              \n"
+        "probe_leave:                     \n"
+        "lea     s_swos_stack+%c0,%%sp     \n"
+        "movem.l s_probe_regs,%%d2-%%d7/%%a2-%%a6 \n"
+        "1:                               \n"
+#else
+        "jsr     mainC                    \n"
+#endif
         "jsr     ExitToDos                \n"
         "movea.l S_SavedSP,%%sp            \n"
         "moveq   #0,%%d0                   \n"

@@ -65,38 +65,18 @@ static uint32_t s_frame;
 static uint8_t  s_out[PROBE_FRAMES * 8];
 
 /* PROBE_REGION_FRAME (or, on SDL, DET_PROBE_REGIONS=<frame> in the environment): at that
- * frame's end, PROBEREG.BIN -- each SIM registry entry's name (NUL-ended) and the 64-bit FNV
- * of its portable bytes -- so two runs' files name the entries that differ. */
+ * frame's end, PROBEREG.BIN -- each SIM registry entry's bytes as hashed
+ * (SimState_DumpHashed) -- so two runs' files name the entries that differ. */
 #ifndef PROBE_REGION_FRAME
 #define PROBE_REGION_FRAME -1
 #endif
-static uint8_t  s_portable[65536];
-static uint8_t  s_regions[32768];
-
-static void region_report(void)
-{
-    const uint32_t n = SimState_PortableSize(SIM_TIER_SIM);
-    uint32_t at = 0, w = 0;
-    if (n > sizeof s_portable || SimState_SavePortable(s_portable, SIM_TIER_SIM) != 0)
-        return;
-    for (int32_t i = 0; i < g_simStateRegionCount; i++) {
-        const char *name = g_simStateRegions[i].name;
-        const uint32_t len = SimState_RegionPortableSize(i);
-        uint64_t h = 0xcbf29ce484222325ull;
-        uint32_t k;
-        if (!SimState_RegionActive(i, SIM_TIER_SIM))
-            continue;
-        for (k = 0; k < len; k++)
-            h = (h ^ s_portable[at + k]) * 0x100000001b3ull;
-        at += len;
-        for (k = 0; name[k] && w < sizeof s_regions - 10; k++)
-            s_regions[w++] = (uint8_t)name[k];
-        s_regions[w++] = 0;
-        for (k = 0; k < 8 && w < sizeof s_regions; k++)
-            s_regions[w++] = (uint8_t)(h >> (56 - 8 * k));
-    }
-    WriteFile((uint8_t *)"PROBEREG.BIN", s_regions, w);
-}
+#ifndef PROBE_DUMPS
+#define PROBE_DUMPS 64              /* consecutive frames dumped, from PROBE_REGION_FRAME */
+#endif
+#define DUMP_BYTES 24576u
+static uint8_t  s_regions[PROBE_DUMPS * DUMP_BYTES];
+static uint32_t s_dumps;
+extern uint32_t SimState_DumpHashed(uint8_t *dst, uint32_t cap, uint32_t tiers);
 
 static int32_t region_frame(void)
 {
@@ -170,7 +150,10 @@ void DetProbe_FrameStart(void)
 
 static void finish(void)
 {
-    const int16_t r = WriteFile((uint8_t *)"PROBE.BIN", s_out, s_frame * 8);
+    int16_t r;
+    if (s_dumps)
+        WriteFile((uint8_t *)"PROBEREG.BIN", s_regions, s_dumps * DUMP_BYTES);
+    r = WriteFile((uint8_t *)"PROBE.BIN", s_out, s_frame * 8);
 #ifdef SWOS_SDL_BUILD
     {
         extern int printf(const char *, ...);
@@ -180,9 +163,11 @@ static void finish(void)
     }
 #else
     {
-        extern void ExitToDos(void);
         (void)r;
-        ExitToDos();
+        /* Out as the game goes, from startShim (platform_amiga_stubs.c): ExitToDos RETURNS, so
+         * called from here the match ran on with the machine given back -- a guru. */
+        __asm__ volatile ("jmp probe_leave");
+        __builtin_unreachable();
     }
 #endif
 }
@@ -198,8 +183,16 @@ void DetProbe_FrameEnd(void)
     o = s_out + s_frame * 8;
     for (int32_t i = 0; i < 8; i++)
         o[i] = (uint8_t)(h >> (56 - 8 * i));
-    if ((int32_t)s_frame == region_frame())
-        region_report();
+    {
+#ifdef PROBE_AT                     /* a list of frames to dump, instead of a run of them */
+        static const int16_t at[] = { PROBE_AT };
+        if (s_dumps < sizeof at / sizeof at[0] && (int32_t)s_frame == at[s_dumps])
+#else
+        const int32_t from = region_frame();
+        if (from >= 0 && (int32_t)s_frame >= from && s_dumps < PROBE_DUMPS)
+#endif
+            SimState_DumpHashed(s_regions + DUMP_BYTES * s_dumps++, DUMP_BYTES, SIM_TIER_SIM);
+    }
     s_frame++;
     _currentTick++;
     if (_paused == 0 && (_gDosGameplay || _showingUserStats == 0))
