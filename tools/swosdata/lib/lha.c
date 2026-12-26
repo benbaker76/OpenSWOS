@@ -85,13 +85,22 @@ typedef struct {
     uint32_t len, cap;
     uint32_t bits;      /* pending bits, MSB first */
     int32_t  nbits;
+    int32_t  failed;    /* out of memory: stop writing; lh5_pack returns NULL */
 } BitOut;
 
 static void out_byte(BitOut *o, uint8_t b)
 {
+    if (o->failed)
+        return;
     if (o->len == o->cap) {
-        o->cap = o->cap ? o->cap * 2 : 65536;
-        o->buf = realloc(o->buf, o->cap);
+        uint32_t cap = o->cap ? o->cap * 2 : 65536;
+        uint8_t *buf = realloc(o->buf, cap);
+        if (!buf) {                          /* keep the old buffer; stop writing */
+            o->failed = 1;
+            return;
+        }
+        o->buf = buf;
+        o->cap = cap;
     }
     o->buf[o->len++] = b;
 }
@@ -382,8 +391,14 @@ static uint32_t longest(const Matcher *m, uint32_t i, uint32_t *dist)
 static uint8_t *lh5_pack(const uint8_t *data, uint32_t size, uint32_t *outSize)
 {
     Lh5 *z = calloc(1, sizeof *z);
-    Matcher m = { data, size, malloc(sizeof(int32_t) * HASH_SIZE),
-                  malloc(sizeof(int32_t) * (size ? size : 1)), 0 };
+    int32_t *head = malloc(sizeof(int32_t) * HASH_SIZE);
+    int32_t *prev = malloc(sizeof(int32_t) * (size ? size : 1));
+    if (!z || !head || !prev) {
+        free(z); free(head); free(prev);     /* NULL is safe */
+        *outSize = 0;
+        return NULL;
+    }
+    Matcher m = { data, size, head, prev, 0 };
     for (uint32_t i = 0; i < HASH_SIZE; i++)
         m.head[i] = -1;
 
@@ -416,7 +431,11 @@ static uint8_t *lh5_pack(const uint8_t *data, uint32_t size, uint32_t *outSize)
     free(m.head);
     free(m.prev);
     uint8_t *buf = z->out.buf;
-    *outSize = z->out.len;
+    if (z->out.failed) {                     /* out of memory while packing: the caller stores it as it is */
+        free(buf);
+        buf = NULL;
+    }
+    *outSize = buf ? z->out.len : 0;
     free(z);
     return buf;
 }
@@ -446,6 +465,11 @@ LhaWriter *Lha_Create(const char *path, char *err)
         return NULL;
     }
     LhaWriter *w = calloc(1, sizeof *w);
+    if (!w) {
+        fclose(f);                           /* do not leak the open file */
+        snprintf(err, 256, "out of memory");
+        return NULL;
+    }
     w->f = f;
     return w;
 }
@@ -481,7 +505,7 @@ static int32_t add_entry(LhaWriter *w, const char *path, const uint8_t *data, ui
     const char *method = "-lh0-";
     if (!isDir && size > 0) {
         packed = lh5_pack(data, size, &psize);
-        if (psize < size)
+        if (packed && psize < size)          /* no buffer: out of memory -- store it as it is */
             method = "-lh5-";
         else {
             free(packed);
@@ -668,8 +692,14 @@ static int32_t parse(LhaArchive *a, char *err)
         e.isDir = memcmp(e.method, "-lhd-", 5) == 0 || (level < 2 && (h[19] & 0x10) && e.size == 0);
         path_from(e.path, sizeof e.path, dirb, dlen, nameb, nlen, e.isDir);
         if (a->n == (int32_t)cap) {
-            cap = cap ? cap * 2 : 64;
-            a->e = realloc(a->e, sizeof(Entry) * cap);
+            uint32_t ncap = cap ? cap * 2 : 64;
+            Entry *ne = realloc(a->e, sizeof(Entry) * ncap);
+            if (!ne) {
+                snprintf(err, 256, "out of memory");
+                return -1;
+            }
+            a->e = ne;
+            cap = ncap;
         }
         a->e[a->n++] = e;
         p = next;
@@ -691,7 +721,17 @@ LhaArchive *Lha_Open(const char *path, char *err)
     long n = ftell(f);
     fseek(f, 0, SEEK_SET);
     LhaArchive *a = calloc(1, sizeof *a);
+    if (!a) {
+        fclose(f);
+        snprintf(err, 256, "out of memory");
+        return NULL;
+    }
     a->data = malloc(n > 0 ? (size_t)n : 1);
+    if (!a->data) {
+        Lha_Free(a);                         /* frees the NULL data and the calloc'd archive */
+        snprintf(err, 256, "out of memory");
+        return NULL;
+    }
     a->len = (uint32_t)(n > 0 ? n : 0);
     if (n <= 0 || fread(a->data, 1, (size_t)n, f) != (size_t)n) {
         fclose(f);
@@ -700,9 +740,12 @@ LhaArchive *Lha_Open(const char *path, char *err)
         return NULL;
     }
     fclose(f);
-    if (parse(a, err) != 0 || a->n == 0) {
-        if (a->n == 0)
-            snprintf(err, 256, "%s is not an LhA archive", path);
+    if (parse(a, err) != 0) {
+        Lha_Free(a);                          /* parse() set err -- keep its reason */
+        return NULL;
+    }
+    if (a->n == 0) {
+        snprintf(err, 256, "%s is not an LhA archive", path);
         Lha_Free(a);
         return NULL;
     }
@@ -865,7 +908,7 @@ static int32_t lh5_unpack(const uint8_t *in, uint32_t inLen, uint8_t *out, uint3
     BitIn b = { in, inLen, 0 };
     Code *t = malloc(sizeof *t), *c = malloc(sizeof *c), *p = malloc(sizeof *p);
     uint32_t o = 0;
-    int32_t rc = 0;
+    int32_t rc = (t && c && p) ? 0 : -1;     /* out of memory: report it; the frees below are NULL-safe */
     while (o < outLen && rc == 0) {
         uint32_t blk = getbits(&b, 16);
         if (read_pt_len(&b, t, NT, TBIT, 3) || read_c_len(&b, c, t) || read_pt_len(&b, p, NP, PBIT, -1)) {
@@ -901,6 +944,10 @@ uint8_t *Lha_Read(const LhaArchive *a, int32_t i, uint32_t *size, char *err)
 {
     const Entry *e = &a->e[i];
     uint8_t *out = malloc(e->size ? e->size : 1);
+    if (!out) {
+        snprintf(err, 256, "out of memory");
+        return NULL;
+    }
     if (e->isDir) {
         *size = 0;
         return out;
