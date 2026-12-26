@@ -120,7 +120,7 @@ bin/SWOS.log
 # Extra binaries for AmigaOS 4
 bin/swosdata
 bin/SWOS_Setup
-./release
+/release/
 *.lha
 
 # Recorded-game test corpus (docs/TESTS.md). 66 MB of binary imported from

@@ -177,18 +177,18 @@ clean:
 #####################################################################
 # Create the release package
 
-PHONY: release
+.PHONY: release
 release:
 	@echo "Creating release files..."
+	@$(DEL) ./release
 	@mkdir -p ./release/OpenSWOS
 	@cp -r ./packaging/ppc-amigaos/* ./release/OpenSWOS/
 
 	@mv ./release/OpenSWOS/OpenSWOS.info ./release/OpenSWOS.info
-	@cp -r ./bin/SWOS ./bin/swosdata ./bin/SWOS_Setup \
-		./bin/data ./bin/data_json \
-		./bin/setup ./bin/mods \
-		./bin/grafs_arcade \
-		./release/OpenSWOS/
+	@cp ./bin/SWOS ./bin/swosdata ./bin/SWOS_Setup ./release/OpenSWOS/
+	@# Only git-tracked files, never the folders whole: a developer's bin/ can hold the original
+	@# game's data or a World package, which OpenSWOS does not ship (scripts/stage_runtime.sh).
+	@bash scripts/stage_runtime.sh ./release/OpenSWOS data data_json setup mods grafs_arcade
 	@$(STRIP) ./release/OpenSWOS/SWOS
 	@$(STRIP) ./release/OpenSWOS/swosdata
 	@$(STRIP) ./release/OpenSWOS/SWOS_Setup
