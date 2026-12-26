@@ -38,6 +38,7 @@
 #include "mod_api.h"
 #include "mods.h"
 #include "game_types.h"
+#include "long_bench.h"
 #include "game_state.h"
 #include "display.h"
 #include "sprites.h"
@@ -168,7 +169,7 @@ static struct {
     float trail[TRAIL][2];
     int32_t camera, held, eased;        /* held: it has stayed for the ball; eased: frames since it left */
     float cx, cy;
-    struct { float x, y; int32_t dir, moving, step, does, drawn; } sub[2];   /* out of the dugout: AWAY, GOES, DOES, HOME */
+    struct { float x, y; int32_t dir, moving, step, does, drawn, round; } sub[2];   /* out of the dugout: AWAY, GOES, DOES, HOME */
     int32_t dugout, skip, fire;         /* (skip: the button was pressed: on with it) */
     float home;                         /* the pace they go back at */
     uint8_t shirt, shorts;
@@ -550,7 +551,8 @@ static void bench_frame(int32_t live)
         G.y = y + 9.0f;
     }
     for (int32_t i = 0; i < 2; i++) {
-        const float door = kDoor[G.dugout] - 6.0f + 12.0f * (float)i;
+        const float gate = Bench_Way ? Bench_Way(G.dugout, BENCH_GATE) : 0.0f;                 /* (a long bench's men stand there: round them) */
+        const float door = gate > 0.0f ? gate + (G.dugout ? -12.0f : 12.0f) * (float)i : kDoor[G.dugout] - 6.0f + 12.0f * (float)i;
         if (!G.sub[i].does) {
             if (live || G.over || !lead || lead->does != GOES || hypotf(lead->x - G.x, lead->y - G.y) > 90.0f - 22.0f * (float)i)
                 continue;
@@ -561,7 +563,20 @@ static void bench_frame(int32_t live)
         if (G.sub[i].does == GONE)
             continue;
         const int32_t back = G.over || live;
-        const float dx = (back ? DUGOUT_X : G.x - 12.0f + (float)i) - G.sub[i].x, dy = (back ? door : G.y - 6.0f + 12.0f * (float)i) - G.sub[i].y, d = hypotf(dx, dy);
+        float tx = back ? DUGOUT_X : G.x - 12.0f + (float)i, ty = back ? door : G.y - 6.0f + 12.0f * (float)i;
+        if (gate > 0.0f) {                                                  /* (and no room behind the coach: at his sides) */
+            const int32_t inside = G.sub[i].x < 38.0f, level = fabsf(G.sub[i].y - gate) < 1.6f;
+            if (!back) {
+                G.sub[i].round |= G.sub[i].x > 60.0f;
+                tx = G.sub[i].round ? G.x - 1.0f : level ? 62.0f : G.sub[i].x;
+                ty = G.sub[i].round ? G.y - 20.0f + 34.0f * (float)i : gate;
+            } else if (!inside) {
+                tx = level ? DUGOUT_X : G.sub[i].x > 60.0f ? 62.0f : G.sub[i].x;
+                ty = gate;
+            }
+        }
+        const float dx = tx - G.sub[i].x, dy = ty - G.sub[i].y;
+        const float d = hypotf(dx, dy);
         G.sub[i].step++;
         G.sub[i].moving = d > 1.5f;
         if (G.sub[i].moving) {
