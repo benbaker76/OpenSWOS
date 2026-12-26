@@ -8,6 +8,7 @@
  * Chunk 41: 10 functions (7 exported + 2 static + 1 helper)
  */
 
+#include "sim_only.h"
 #include "raster_bars.h"     /* -DRASTER_BARS: the frame's phases as colour bands */
 #include "game_loop.h"
 #include "dos_sound.h"
@@ -178,6 +179,8 @@ extern void DrawSprites(void);
  */
 static void waitVBlankSyncPresent(uint32_t xorMagic, uint32_t expected, int32_t present)
 {
+    if (SIM_ONLY())
+        return;                 /* nothing was drawn: no swap, no wait (sim_only.h) */
     _custom->dmacon = (uint16_t)DMACON_BLT_ON;
     (void)(_custom->dmaconr & (1u << 14));
     while (BLIT_BUSY()) {}
@@ -694,6 +697,9 @@ GameFrameResult GameLoop_Frame(void)
 
     /* Panel update block */
     RASTER(RASTER_UNDRAW);
+    if (SIM_ONLY())
+        ;                       /* (the buffers stay as the last shown frames left them) */
+    else
 #if MATCH_BACKGROUND_UNDRAW
     /* The bobs of two frames ago are wiped by the blitter on its own (display.c) while
      * the CPU reads the keys, moves the camera and runs the frame's logic. Anything that
@@ -704,6 +710,9 @@ GameFrameResult GameLoop_Frame(void)
     ProcessSpriteBlitQueue();
 #endif
     if (_subsWriteOnly != 0) {
+        if (SIM_ONLY())
+            ;
+        else
 #if defined(AGA) && !defined(SWOS_SDL_BUILD)
         { extern void RestoreWindowFromTwins(void); RestoreWindowFromTwins(); }
 #else
@@ -758,7 +767,7 @@ GameFrameResult GameLoop_Frame(void)
      * logic does not move the camera, so it is set here to the value the scroll will
      * write -- the logic reads what it always read. */
     _cameraCoordinatesValid = (uint16_t)(_cameraX.s.i == _oldCameraX && _cameraY.s.i == _oldCameraY);
-#ifdef SWOS_DET_PROBE
+#if defined(SWOS_DET_PROBE) || defined(SWOS_AMIGA_NETPLAY)
     _cameraCoordinatesValid = 1;    /* what the SDL build's is, always */
 #endif
 #else
@@ -938,6 +947,9 @@ static GameFrameResult runFrame(void)
 #endif
 #ifdef SWOS_DET_PROBE
     { extern void DetProbe_FrameStart(void); DetProbe_FrameStart(); }
+#ifdef PROBE_PEER
+    { extern GameFrameResult DetProbe_PeerFrame(void); return DetProbe_PeerFrame(); }
+#endif
 #endif
     r = GameLoop_Frame();
     if (r == GAME_FRAME_MATCH_OVER || r == GAME_FRAME_QUIT)

@@ -3,6 +3,7 @@
  * SWOS Amiga C/68000 Reversed by Ben Baker (https://github.com/benbaker76)
  * SWOS DOS Reversed by Zlatko Karakaš (https://github.com/zlatkok)
  */
+#include "sim_only.h"
 #include "camera.h"
 #include "game_types.h"
 #include "scroll_blit.h"
@@ -240,6 +241,32 @@ void Render_KeepScrollSubpixel(void)
  * The seam fix is only needed for LIVE gameplay scrolling (game_loop's ScrollToCurrent). */
 static uint8_t s_inCameraPan = 0;
 
+#ifdef SWOS_AMIGA_NETPLAY
+/* The scroll fills one tile column at a time, and a corrected camera can be further than that
+ * from where this buffer was last drawn: go there in steps of less than a tile. */
+static void catchUpAfterRollback(void)
+{
+    extern int16_t _oldCameraX, _oldCameraY;
+    const int16_t x = _cameraX.s.i, y = _cameraY.s.i;
+    int16_t dx = x - _oldCameraX, dy = y - _oldCameraY;
+    if (dx <= 15 && dx >= -15 && dy <= 15 && dy >= -15)
+        return;
+    SetCameraCoordinates(_oldCameraX, _oldCameraY);
+    for (;;) {
+        dx = x - _cameraX.s.i;
+        dy = y - _cameraY.s.i;
+        if (dx <= 15 && dx >= -15 && dy <= 15 && dy >= -15)
+            break;
+        dx = dx > 15 ? 15 : dx < -15 ? -15 : dx;
+        dy = dy > 15 ? 15 : dy < -15 ? -15 : dy;
+        SetCameraCoordinates(_cameraX.s.i + dx, _cameraY.s.i + dy);
+        ScrollXUpdateColumnsAndBlit();
+        ScrollYUpdateRowsAndBlit();
+    }
+    SetCameraCoordinates(x, y);
+}
+#endif
+
 __attribute__((used, externally_visible))
 void ScrollToCurrent(void)
 {
@@ -261,9 +288,14 @@ void ScrollToCurrent(void)
      * It now lives in ScrollXUpdateColumnsAndBlit as a cheap margin-only ScrollYVergeRefresh()
      * — see scroll_blit.c. So ScrollToCurrent is just the plain incremental scroll again, and it
      * works in the rig too (the old fix was _playGame-gated and never ran there). */
-    ScrollXUpdateColumnsAndBlit();
-    ScrollYUpdateRowsAndBlit();
-#ifdef SWOS_DET_PROBE
+    if (!SIM_ONLY()) {
+#ifdef SWOS_AMIGA_NETPLAY
+        catchUpAfterRollback();
+#endif
+        ScrollXUpdateColumnsAndBlit();
+        ScrollYUpdateRowsAndBlit();
+    }
+#if defined(SWOS_DET_PROBE) || defined(SWOS_AMIGA_NETPLAY)
     _cameraCoordinatesValid = 1;
 #endif
 #endif

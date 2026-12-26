@@ -19,6 +19,7 @@
 
 #include "game_types.h"
 #include "sim_state.h"
+#include "display.h"
 #include "teams.h"
 #include "match_step.h"
 #include <string.h>
@@ -147,13 +148,12 @@ int32_t DetProbe_SetupPlayers(void)
 /* Two players and a script for their sticks: the same on every machine. Directions held for
  * 4-35 frames, fire for 1-12, the bench called now and then, as an online match's inputs are:
  * through match_step.c. */
-static void scripted_input(void)
+static void script_next(MatchPlayerInput in[MATCH_PLAYERS])
 {
     static uint32_t r = 0x1D872B41;
     static uint8_t  hold[2], fire[2], dir[2];
     static const uint8_t k_dir[9] = { 0, MATCH_UP, MATCH_UP | MATCH_RIGHT, MATCH_RIGHT,
         MATCH_RIGHT | MATCH_DOWN, MATCH_DOWN, MATCH_DOWN | MATCH_LEFT, MATCH_LEFT, MATCH_LEFT | MATCH_UP };
-    MatchPlayerInput in[MATCH_PLAYERS];
     for (int32_t p = 0; p < 2; p++) {
         r ^= r << 13; r ^= r >> 17; r ^= r << 5;
         if (hold[p]) hold[p]--;
@@ -163,13 +163,23 @@ static void scripted_input(void)
         in[p].controls = (uint8_t)(dir[p] | (fire[p] ? MATCH_FIRE : 0) | (((r >> 25) & 127) == 0 ? MATCH_BENCH : 0));
         in[p].key = 0;
     }
-    MatchStep_ApplyInput(in, (int32_t)s_frame);
+}
+
+#ifndef PROBE_DELAY
+#define PROBE_DELAY 0           /* the input delay the peers play with: the plain run's to match */
+#endif
+static void scripted_input(void)
+{
+    static MatchPlayerInput late[16][MATCH_PLAYERS];
+    static uint32_t n;
+    script_next(late[(n + PROBE_DELAY) & 15]);
+    MatchStep_ApplyInput(late[n++ & 15], (int32_t)s_frame);
 }
 #endif
 
 void DetProbe_FrameStart(void)
 {
-#ifdef PROBE_HUMANS
+#if defined(PROBE_HUMANS) && !defined(PROBE_PEER)
     if (s_on && !s_first)
         scripted_input();
 #endif
@@ -178,7 +188,9 @@ void DetProbe_FrameStart(void)
     s_first = 0;
 #ifdef SWOS_OS_ALIVE
     OsAlive_Enter();
+#ifndef PROBE_PEER
     s_testRc = OsAlive_TestStart();
+#endif
 #endif
     s_owns = 1;                         /* (from kick-off: before it the interrupt's, as ever) */
 #ifdef SWOS_SDL_BUILD
@@ -200,15 +212,27 @@ void DetProbe_FrameStart(void)
         g_stepInput = 1;
 #endif
         MatchStep_Reset();
+#ifndef PROBE_PEER
         scripted_input();
+#endif
     }
 #endif
+}
+
+/* After a frame: its checksum. */
+static uint32_t frame_hash(uint32_t frame)
+{
+    const uint64_t h = SimState_Hash(SIM_TIER_SIM);
+    if (frame < PROBE_FRAMES)
+        for (int32_t i = 0; i < 8; i++)
+            s_out[frame * 8 + i] = (uint8_t)(h >> (56 - 8 * i));
+    return (uint32_t)h;
 }
 
 static void finish(void)
 {
     int16_t r;
-#ifdef SWOS_OS_ALIVE
+#if defined(SWOS_OS_ALIVE) && !defined(PROBE_PEER)
     {
         static uint32_t n[9];
         memcpy(n, OsAlive_TestEnd(), 32);
@@ -240,14 +264,10 @@ static void finish(void)
 /* After a frame: its checksum, then the clock, once (match_step.c MatchStep_AdvanceClock). */
 void DetProbe_FrameEnd(void)
 {
-    uint64_t h;
-    uint8_t *o;
+    uint32_t h;
     if (!s_on || s_frame >= PROBE_FRAMES)
         return;
-    h = SimState_Hash(SIM_TIER_SIM);
-    o = s_out + s_frame * 8;
-    for (int32_t i = 0; i < 8; i++)
-        o[i] = (uint8_t)(h >> (56 - 8 * i));
+    h = frame_hash(s_frame);
     {
 #ifdef PROBE_AT                     /* a list of frames to dump, instead of a run of them */
         static const int16_t at[] = { PROBE_AT };
@@ -259,8 +279,9 @@ void DetProbe_FrameEnd(void)
             SimState_DumpHashed(s_regions + DUMP_BYTES * s_dumps++, DUMP_BYTES, SIM_TIER_SIM);
     }
 #ifdef SWOS_OS_ALIVE
-    OsAlive_TestFrame(s_frame, (uint32_t)h);
+    OsAlive_TestFrame(s_frame, h);
 #endif
+    (void)h;
     s_frame++;
     _currentTick++;
     if (_paused == 0 && (_gDosGameplay || _showingUserStats == 0))
@@ -268,6 +289,35 @@ void DetProbe_FrameEnd(void)
     if (s_frame == PROBE_FRAMES)
         finish();
 }
+
+#if defined(PROBE_PIC) && !defined(SWOS_SDL_BUILD)
+/* PROBE_PIC=n: the shown screen every n frames, PICxxxx.BIN -- the camera, its place in the
+ * buffer, then the window's 272 rows: a match with rollbacks must show what a plain one does. */
+static void probe_pic(uint32_t frame)
+{
+    extern volatile uintptr_t _frontbufferBaseAltPtr;
+    extern FixedPoint _cameraX, _cameraY;
+    extern uint16_t _cameraXMod320, _cameraYMod320;
+    static uint8_t name[] = "PIC0000.BIN";
+    static uint8_t pic[8 + SCREEN_HEIGHT * ROW_STRIDE_BYTES];
+    if (frame == 0 || frame % PROBE_PIC || frame >= PROBE_FRAMES)
+        return;
+    for (uint32_t i = 0, v = frame; i < 4; i++, v /= 10)
+        name[6 - i] = (uint8_t)('0' + v % 10);
+    ((int16_t *)pic)[0] = _cameraX.s.i;
+    ((int16_t *)pic)[1] = _cameraY.s.i;
+    ((uint16_t *)pic)[2] = _cameraXMod320;
+    ((uint16_t *)pic)[3] = _cameraYMod320;
+    memcpy(pic + 8, (const uint8_t *)_frontbufferBaseAltPtr + _cameraYMod320 * ROW_STRIDE_BYTES, sizeof pic - 8);
+    WriteFile(name, pic, sizeof pic);
+}
+#else
+#define probe_pic(frame) ((void)0)
+#endif
+
+#ifdef PROBE_PEER
+#include "probe_peer.inc"
+#endif
 
 /* After a frame's vertical-blank wait: the interrupt's work, once (SDL; on the Amiga the
  * interrupt itself runs there). Its clock increments are ours, so it does not advance them. */
@@ -278,6 +328,10 @@ void DetProbe_AfterFrame(void)
         extern void _Int3TimerHandler(void);
         _Int3TimerHandler();
     }
+#elif defined(PROBE_PEER)
+    if (!s_resim) probe_pic(s_peer.frames);
+#else
+    if (s_on && s_frame) probe_pic(s_frame - 1);
 #endif
 }
 

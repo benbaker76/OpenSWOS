@@ -648,11 +648,30 @@ uint32_t SimState_Size(uint32_t tiers)
     return total;
 }
 
+#ifdef SWOS_AMIGA_NETPLAY
+/* A longword at a time: the Amiga's memcpy (main.c) goes byte by byte, and this is 15 KB every
+ * frame. (An odd address is fine from the 68020 on.) */
+static void copy_region(void *dst, const void *src, uint32_t n)
+{
+    uint32_t *d = (uint32_t *)dst;
+    const uint32_t *s = (const uint32_t *)src;
+    for (; n >= 16; n -= 16) {
+        *d++ = *s++; *d++ = *s++; *d++ = *s++; *d++ = *s++;
+    }
+    for (; n >= 4; n -= 4)
+        *d++ = *s++;
+    for (uint32_t i = 0; i < n; i++)
+        ((uint8_t *)d)[i] = ((const uint8_t *)s)[i];
+}
+#else
+#define copy_region memcpy
+#endif
+
 void SimState_Save(uint8_t *dst, uint32_t tiers)
 {
     for (int32_t i = 0; i < g_simStateRegionCount; i++) {
         if (!SimState_RegionActive(i, tiers)) continue;
-        memcpy(dst, g_simStateRegions[i].addr, g_simStateRegions[i].size);
+        copy_region(dst, g_simStateRegions[i].addr, g_simStateRegions[i].size);
         dst += g_simStateRegions[i].size;
     }
 }
@@ -661,7 +680,7 @@ void SimState_Load(const uint8_t *src, uint32_t tiers)
 {
     for (int32_t i = 0; i < g_simStateRegionCount; i++) {
         if (!SimState_RegionActive(i, tiers)) continue;
-        memcpy(g_simStateRegions[i].addr, src, g_simStateRegions[i].size);
+        copy_region(g_simStateRegions[i].addr, src, g_simStateRegions[i].size);
         src += g_simStateRegions[i].size;
     }
 #ifdef SWOS_SDL_BUILD

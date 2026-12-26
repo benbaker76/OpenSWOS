@@ -1,0 +1,9 @@
+#pragma once
+namespace std {
+template <class T> struct remove_reference      { typedef T type; };
+template <class T> struct remove_reference<T &>  { typedef T type; };
+template <class T> struct remove_reference<T &&> { typedef T type; };
+template <class T> struct remove_cv                { typedef T type; };
+template <class T> struct remove_cv<const T>       { typedef T type; };
+template <class T> struct decay { typedef typename remove_cv<typename remove_reference<T>::type>::type type; };
+}

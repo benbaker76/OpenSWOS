@@ -3,6 +3,7 @@
  * SWOS Amiga C/68000 Reversed by Ben Baker (https://github.com/benbaker76)
  * SWOS DOS Reversed by Zlatko Karakaš (https://github.com/zlatkok)
  */
+#include "sim_only.h"
 #include "text_render.h"
 #include "display.h"
 #ifdef SWOS_SDL_BUILD
@@ -112,6 +113,8 @@ static void blitGlyphBitplanes(uint16_t sprIdx, int16_t dstX, int16_t dstY,
 #ifdef SWOS_SDL_BUILD
 static void blitStringToFrontBuffer(uint16_t sprIdx, int16_t x, int16_t y, uint16_t planeMask)
 {
+    if (SIM_ONLY())
+        return;
     /* planeMask is the color value here (DrawMenuText passes `color`).
      *
      * Do NOT apply cameraXMod320/cameraYMod320 on SDL. Those are Amiga
@@ -128,6 +131,8 @@ static void blitStringToFrontBuffer(uint16_t sprIdx, int16_t x, int16_t y, uint1
 #else
 static void blitStringToFrontBuffer(uint16_t sprIdx, int16_t x, int16_t y, uint16_t planeMask)
 {
+    if (SIM_ONLY())
+        return;
     SpriteGraphics **sprGfxTable = (SpriteGraphics **)_spriteGraphicsPtr;
 
     /* Look up glyph sprite header */

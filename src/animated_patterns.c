@@ -16,6 +16,7 @@
  * ResetAnimatedPatterns forces all animated tiles back to static.
  */
 
+#include "sim_only.h"
 #include "swos_types.h"
 #include "animated_patterns.h"
 #include "game_types.h"
@@ -175,6 +176,11 @@ static void swapTwoRandomIndicesFromAnimPatternsTable(void)
  * ================================================================ */
 static void drawPatternFromIndex(uint16_t patternIndex)
 {
+#ifdef SWOS_AMIGA_NETPLAY
+    SimOnly_NoteFan(patternIndex);
+    if (SIM_ONLY())
+        return;
+#endif
     int16_t pixelX, pixelY;
     int16_t screenX, screenY;
 
@@ -488,6 +494,13 @@ static void drawFanMirror(int16_t baseIdx, int do_toggle, uint16_t d4)
 void __attribute__((used, externally_visible))
 DrawAnimatedPatterns(void)
 {
+#ifdef SWOS_AMIGA_NETPLAY
+    if (!SIM_ONLY()) {          /* the fans a rollback left wrong in this buffer (sim_only.h) */
+        int32_t fan;
+        while ((fan = SimOnly_NextFan()) >= 0)
+            drawPatternFromIndex((uint16_t)fan);
+    }
+#endif
     int16_t d6;       /* max patterns to update */
     uint16_t d0;      /* animate flag (0 = de-animate, non-zero = animate) */
     int16_t d7;       /* loop counter */

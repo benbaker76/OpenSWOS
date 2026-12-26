@@ -198,7 +198,7 @@ void startShim(void)
  * nested-ISR + drawing call depth. */
 extern uint32_t S_SavedSP;   /* Resload.s — saves caller's SP for return */
 
-#define SWOS_STACK_BYTES 16384u
+#include "amiga_os_alive.h"   /* SWOS_STACK_BYTES */
 /* File-scope (not static) so the symbol name lands in the .o symbol
  * table for the naked-function inline asm below to reference.
  *

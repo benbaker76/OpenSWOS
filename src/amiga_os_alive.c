@@ -41,23 +41,21 @@ int32_t g_osAlive, g_stepInput;
 static ExecInterrupt s_vertb, s_blit;
 static uint32_t s_oldBlit, s_oldLower, s_oldUpper;
 
-/* A library call: base in a6, up to six arguments in their registers, d0 back. */
-typedef struct { uint32_t d0, d1, d2, d3, a0, a1; } Regs;
-static uint32_t __attribute__((noinline)) lib_call(uint32_t base, int32_t lvo, const Regs *r)
+/* A library call: base in a6, the arguments in their registers, d0 back. */
+/* noipa: a clone of it with a constant argument dropped would read the wrong stack slots. */
+__attribute__((naked, noipa)) uint32_t OsAlive_Call(uint32_t base, int32_t lvo, const OsRegs *r)
 {
-    register uint32_t d0 __asm("d0") = r->d0;
-    register uint32_t d1 __asm("d1") = r->d1;
-    register uint32_t d2 __asm("d2") = r->d2;
-    register uint32_t d3 __asm("d3") = r->d3;
-    register uint32_t a0 __asm("a0") = r->a0;
-    register uint32_t a1 __asm("a1") = r->a1;
-    register uint32_t a2 __asm("a2") = base + (uint32_t)lvo;
-    register uint32_t a3 __asm("a3") = base;
-    __asm__ volatile ("move.l %%a6,-(%%sp)\n\tmovea.l %%a3,%%a6\n\tjsr (%%a2)\n\tmovea.l (%%sp)+,%%a6"
-        : "+r"(d0), "+r"(d1), "+r"(a0), "+r"(a1) : "r"(d2), "r"(d3), "r"(a2), "r"(a3) : "cc", "memory");
-    return d0;
+    __asm__ volatile (
+        "movem.l %d2-%d7/%a2-%a6,-(%sp)\n\t"
+        "movea.l 48(%sp),%a6\n\t"
+        "movea.l 52(%sp),%a4\n\t"
+        "movea.l 56(%sp),%a5\n\t"
+        "movem.l (%a5),%d0-%d3/%a0-%a2\n\t"
+        "jsr     (%a6,%a4.l)\n\t"
+        "movem.l (%sp)+,%d2-%d7/%a2-%a6\n\t"
+        "rts");
 }
-#define CALL(base, lvo, ...) lib_call((uint32_t)(base), lvo, &(const Regs){ __VA_ARGS__ })
+#define CALL(base, lvo, ...) OsAlive_Call((uint32_t)(base), lvo, &(const OsRegs){ __VA_ARGS__ })
 #define U(p) ((uint32_t)(p))
 
 /* The VBlank server: the game's work, then on to the next server (Z set). */
@@ -222,7 +220,7 @@ void OsAlive_Enter(void)
     VECTOR(4) = S_SavedInt4; VECTOR(5) = S_SavedInt5;
     task = CALL(SYSBASE, -294, .a1 = 0);            /* FindTask(0): its stack is ours */
     s_oldLower = *(uint32_t *)(task + 58); s_oldUpper = *(uint32_t *)(task + 62);
-    *(uint32_t *)(task + 58) = U(s_swos_stack); *(uint32_t *)(task + 62) = U(s_swos_stack) + 16384u;
+    *(uint32_t *)(task + 58) = U(s_swos_stack); *(uint32_t *)(task + 62) = U(s_swos_stack) + SWOS_STACK_BYTES;
     s_vertb = (ExecInterrupt){ .type = 2, .pri = 9, .name = "OpenSWOS", .code = vertb_server };
     s_blit  = (ExecInterrupt){ .type = 2, .name = "OpenSWOS", .code = blit_handler };
     s_oldBlit = CALL(SYSBASE, -162, .d0 = INTB_BLIT, .a1 = U(&s_blit));    /* SetIntVector */

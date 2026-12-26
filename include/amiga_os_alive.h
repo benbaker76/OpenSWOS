@@ -3,6 +3,17 @@
 #define AMIGA_OS_ALIVE_H
 #include "swos_types.h"
 
+/* The game's own stack. Online, GGPO-X's receive path alone keeps 10 KB of packets on it. */
+#ifdef SWOS_AMIGA_NETPLAY
+#define SWOS_STACK_BYTES 49152u
+#else
+#define SWOS_STACK_BYTES 16384u
+#endif
+
+/* An OS library call: base, vector offset, the argument registers; d0 back. */
+typedef struct { uint32_t d0, d1, d2, d3, a0, a1, a2; } OsRegs;
+uint32_t OsAlive_Call(uint32_t base, int32_t lvo, const OsRegs *r);
+
 extern int32_t g_osAlive;                       /* exec has its vectors; the game's are under it */
 void OsAlive_Enter(void);
 void OsAlive_Leave(void);

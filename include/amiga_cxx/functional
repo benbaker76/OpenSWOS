@@ -1,0 +1,15 @@
+#pragma once
+#include <new>
+#include <utility>
+namespace std {
+/* A lambda of at most four words, trivially copied (references and ints). */
+template <class F> class function;
+template <class R, class... A> class function<R(A...)> {
+    unsigned long mem[4];
+    R (*call)(const void *, A...);
+public:
+    template <class L> function(L l) : call([](const void *m, A... a) -> R { return (*(const L *)m)(a...); })
+    { static_assert(sizeof(L) <= sizeof mem && __is_trivially_copyable(L), "too big a lambda"); new (mem) L(l); }
+    R operator()(A... a) const { return call(mem, a...); }
+};
+}

@@ -3,6 +3,7 @@
  * SWOS Amiga C/68000 Reversed by Ben Baker (https://github.com/benbaker76)
  * SWOS DOS Reversed by Zlatko Karakaš (https://github.com/zlatkok)
  */
+#include "sim_only.h"
 #include "display.h"
 #include "game_types.h"
 #include "swos_types.h"
@@ -1329,6 +1330,8 @@ void ProcessSpriteBlitQueueAsync(void)
 
 void BlitQueueDrain(void)
 {
+    if (SIM_ONLY())
+        return;                 /* the back buffer's undraw is still to be run */
     _custom->dmacon = (uint16_t)DMACON_BLT_ON;
     (void)(_custom->dmaconr & (1u << 14));
     while (BLIT_BUSY()) {}

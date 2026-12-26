@@ -1,8 +1,9 @@
 # Online play on the 68k Amiga
 
-Status (2026-12-26, branch `amiga-netplay`): the ground is proved, there is no online play yet.
-A match runs with AmigaDOS alive under it, exchanges a UDP datagram with a PC every frame, and is
-the PC's match bit for bit. Nothing here is in a normal build. Aim: a 68060 minimum.
+Status (2026-12-26, branch `amiga-netplay`): a PC and an emulated Amiga play a match against each
+other through GGPO-X, both rolling back, and every frame is the same on both. Scripted sticks in a
+test build: there is no menu, link or lobby yet, so nobody can play online on an Amiga. Nothing here
+is in a normal build. Aim: a 68060 minimum.
 
 ## What is proved, all in FS-UAE
 | question | result |
@@ -11,6 +12,8 @@ the PC's match bit for bit. Nothing here is in a normal build. Aim: a 68060 mini
 | with the OS running? | `SWOS_OS_ALIVE`: 600 frames equal, 600 datagrams sent, 599 answered before it ended, none wrong; `timer.device` and task switches go on |
 | two players? | `PROBE_HUMANS`: a script for both sticks, fire and bench through `match_step.c`, OS alive: 3,000 frames equal (57 bench calls). Another script on the PC alone: all 3,000 differ |
 | the keyboard? | a key typed through `input.device`: 300 of 300 reads right |
+| the rollback? | PC against Amiga through GGPO-X, 60 ms + 20 jitter + 5% loss, the PC slowed by 45 ms a frame: 600 of 600 frames equal to a plain run's on BOTH. The Amiga loaded a state 56 times (up to 7 frames back) and played 155 frames again |
+| the picture after one? | the shown screen every 50 frames against a plain Amiga run's: 10 of 11 pixel for pixel; the other was a guessed frame, its camera 10 lines off |
 | fast enough? | not known: see "Cost" |
 
 Not shown: a real stick or key in a hand (the script goes in where `OsAlive_ReadInput`'s bytes will), bookings, penalties, other teams, real hardware, a real network driver
@@ -19,7 +22,7 @@ Not shown: a real stick or key in a hand (the script goes in where `OsAlive_Read
 ## The two rules that had to be alike
 - `_cameraCoordinatesValid`: the Amiga clears it while the camera moves, so a break waits for the
   camera; on SDL it is always 1 (DOS's code sets and clears it as SDL's does). An online Amiga must
-  play SDL's rule (`camera.c`, `game_loop.c` under `SWOS_DET_PROBE`).
+  play SDL's rule (`camera.c`, `game_loop.c`, under `SWOS_DET_PROBE` and `SWOS_AMIGA_NETPLAY`).
 - `contest_own_ratings`: on offline on SDL, off online and on the Amiga.
 
 Left out of the probe's hash, the display's alone: `probe_skips` in `src/sim_state.c`. They must
@@ -37,6 +40,23 @@ sets it, not the ports. `OsAlive_ReadInput` packs this player's own: the stick o
 he plays, both buttons, and the key, from an `input.device` handler ahead of Intuition's, which keeps
 keys and the mouse from the Workbench behind.
 
+## The rollback
+- **GGPO-X itself**, not a second peer in C: `make -f Makefile.amiga NETPLAY=1` compiles the library the
+  PC uses against small stand-ins for the C++ library (`include/amiga_cxx/README.md`) and
+  `bsdsocket.library` (`src/amiga_bsd.c`). The wire is the PC's byte order (`GGPO_PORTABLE_WIRE`).
+- **A replayed frame is not drawn** (`include/sim_only.h`): every decision the drawing makes is still
+  made (`onScreen`, the fans and their `Rand`), no blit runs, the buffers are not swapped, the VBlank
+  is not waited for. Waiting there hung the match: after a load the game tick is behind the
+  interrupt's last one, so it never swaps. The camera is match state and its place in the scrolling
+  buffer is not, so a load moves the place with it.
+- **It needs an FPU** (GGPO-X has floats): `Bsd_Open` says so (1). FS-UAE: `--uae_fpu_model=68040`.
+- `OsAlive_Call` is naked and must stay `noipa`: GCC cloned it and the clone read the wrong stack.
+- With the OS alive gdb cannot stop the match. `-DPROBE_TRAIL` sends a datagram at each step to
+  127.0.0.1:19780: the last one says where it hung.
+
+FS-UAE 68040 "max" speed, a frame: shown 16.6 ms (blits included), **played again 0.9**, state save
+0.6, load 0.8, network 1.0. The hash is 14.5, and a match takes it every frame.
+
 ## Cost (cycle-exact A1200, 68020, 8 MB fast; ms)
 camera and timers 0.5, the match 2.2, scroll 1.1, sprites 8.1; saving the SIM state 8.6 (with long
 copies; 16.4 with our `memcpy`), loading it 8.7, its hash 115. FS-UAE's 68060 has no 68060 timing:
@@ -48,12 +68,12 @@ The `-m68020` build has ~700 64-bit multiplies and divides, which a 68060 does n
 `-m68020-60` avoids them, and needs `__muldi3` and `__divdi3`, which `-nostdlib` leaves out.
 
 ## Next
-1. The rollback. GGPO-X is ~5,500 lines of C++ using `std::vector`, `map`, `function`, `unique_ptr`
-   and a few throws; this toolchain ships no libstdc++, libc or libgcc. Either small stand-ins for those few
-   (one copy of the protocol: try first) or a C peer of the same protocol.
-2. This player's input (`OsAlive_ReadInput`) sent and the other's received, in place of the script.
-3. A faster state copy and hash.
+1. The hash: every pointer in the state is looked up in lists. Take it on some frames only, or make it faster.
+2. This player's input (`OsAlive_ReadInput`) sent, in place of the script.
+3. Sounds: a replayed frame still starts its own again (`audio.c`'s filter is SDL's only). The
+   highlights miss what a replayed frame corrected.
 4. The link and lobby, then Roadshow and AmiTCP_NG over a real driver (A2065).
+5. A real 68060 or a PiStorm: no emulator here can say whether it is fast enough.
 
 ## Running it
 ```
@@ -65,3 +85,13 @@ make X86_64=1 SWOS_DET_PROBE=1        # the PC's side: PROBE.BIN
 It plays the match, writes `PROBE.BIN` (a hash a frame) and `ALIVE.BIN` (the counters) and quits. The
 datagrams go to 127.0.0.1:19777, answered by `scripts/amiga/alive_server.py <seconds> <the PC's PROBE.BIN>`.
 Run FS-UAE with `SDL_VIDEODRIVER=dummy` for no window.
+
+PC against Amiga (`src/probe_peer.inc`; player 1 the PC, player 2 the Amiga):
+```
+make X86_64=1 SWOS_DET_PROBE=1 CC="gcc -DPROBE_HUMANS -DPROBE_PEER=1 -DPROBE_DELAY=2 -DPROBE_FRAMES=600"
+make -f Makefile.amiga NETPLAY=1 EXTRA_CFLAGS="-DSWOS_DET_PROBE -DPROBE_HUMANS -DPROBE_PEER=2 -DPROBE_DELAY=2 -DPROBE_FRAMES=600"
+scripts/amiga/lag_proxy.py 75 60 20 5          # seconds, delay, jitter (ms), loss (%): between the two
+```
+`PROBE_SLOW=45` on the PC makes the Amiga the one that rolls back. Both write `PEER.BIN` (the counters of
+`s_peer`) and `PROBE.BIN`, to compare with a run of the same without `PROBE_PEER`. `-DPROBE_PIC=50` on
+the Amiga keeps the shown screen every 50 frames.
