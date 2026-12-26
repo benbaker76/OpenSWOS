@@ -690,6 +690,18 @@ set_allowed_dir_from_angle_bucket:
     return;
 
 copy_current_direction_as_allowed:
+    /* Past the pitch's edge, facing out, UpdatePlayers holds him where he is
+     * (compute_oob_dir_mask_and_block): with a man of each team held there, both close to the
+     * ball, nobody moved again and the match never ended. He turns back to the ball. */
+    {
+        uint8_t mask = 0;
+        if (a5->x.s.i < 79)  mask |= 0xE0;
+        if (a5->x.s.i > 592) mask |= 0x0E;
+        if (a5->y.s.i < 127) mask |= 0x83;
+        if (a5->y.s.i > 771) mask |= 0x38;
+        if ((1 << a5->direction) & mask)
+            goto derive_allowed_dir_from_full_angle;
+    }
     team->currentAllowedDirection = a5->direction;
     return;
 
@@ -1042,6 +1054,12 @@ noone_near:
         if (!_gDosGameplay &&
             a5->x.s.i >= 273 && a5->x.s.i <= 398 &&
             (a5->y.s.i <= 158 || a5->y.s.i >= 740)) {
+            /* A ball at rest and the pass target off the pitch, where UpdatePlayers has him
+             * stand (clear_pass_state_oob): he goes to it himself. With both teams so, nobody
+             * played the ball and the match never ended. */
+            if (_ballSprite.speed == 0 &&
+                (a4->x.s.i < 81 || a4->x.s.i > 590 || a4->y.s.i < 129 || a4->y.s.i > 769))
+                goto derive_allowed_dir_from_full_angle;
             /* loc_118040: leave the direction unforced */
             team->currentAllowedDirection = d0;
             return;

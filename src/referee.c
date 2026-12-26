@@ -349,6 +349,15 @@ move_referee:;
     if (a0->deltaX.raw != 0 || a0->deltaY.raw != 0)
         return;
 
+    /* Leaving, he is gone, in view or not: put back to waiting here, he never left, and the
+     * next break waited for _refState 0 (game_timers.c) for ever. */
+    if (_refState == REF_LEAVING) {
+        _refState   = 0;
+        a0->visible = 0;
+        InitDisplaySprites();
+        return;
+    }
+
     _refState      = REF_WAITING_PLAYER;
     a0->direction = 6;
     InitRefereeAnimationTable(_refWaitingAnimTable);
