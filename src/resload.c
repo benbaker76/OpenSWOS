@@ -1458,6 +1458,12 @@ void DetachOSDisplay(void)
 {
     void *gfxBase = (void *)S_GfxBase;
     open_native_screen();             /* (RTG: the monitor to the chipset) */
+    /* DMACONR/INTENAR/ADKCONR, with the SET bit, for ExitToDos -- however the game was started:
+     * saved only for a Workbench start, a game run from the Shell or a script (the drawer's icon
+     * is one, by IconX) gave AmigaDOS back the machine as the game had it, and it crashed. */
+    S_SavedDmaCon = _custom->dmaconr | 0x8000u;
+    S_SavedIntEna = _custom->intenar | 0x8000u;
+    S_SavedAdkCon = _custom->adkconr | 0x8000u;
     if (S_FromWB == 0 || !gfxBase) {
         force_pal_beam();
         return;
@@ -1471,10 +1477,6 @@ void DetachOSDisplay(void)
     os_GfxWaitTOF(gfxBase);
     os_GfxWaitTOF(gfxBase);
 
-    /* Save DMACONR/INTENAR/ADKCONR with SET bit for later restore */
-    S_SavedDmaCon = _custom->dmaconr | 0x8000u;
-    S_SavedIntEna = _custom->intenar | 0x8000u;
-    S_SavedAdkCon = _custom->adkconr | 0x8000u;
 
     /* Wait for blitter idle */
     wait_blitter();
@@ -1563,6 +1565,10 @@ void ExitToDos(void)
     _custom->copjmp1 = 0;
 
     /* Restore DMA / interrupts / ADKCON */
+    _custom->intena = 0x7FFFu;
+    _custom->intreq = 0x7FFFu;
+    _custom->dmacon = 0x7FFFu;
+    _custom->adkcon = 0x7FFFu;
     _custom->dmacon = S_SavedDmaCon;
     _custom->intena = S_SavedIntEna;
     _custom->adkcon = S_SavedAdkCon;
