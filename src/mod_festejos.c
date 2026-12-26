@@ -687,15 +687,17 @@ static void mate(Man *m, Man *lead)
         case PILE:
             if (m->n >= 4) {                                                /* (no room: he jumps by them) */
                 m->looks = JOY;
-                hops(m, 4);
+                hops(m, 3);
                 break;
             }
             if (m->t <= 12) {
                 const float k = (float)m->t / 12.0f;
+                const int32_t step = m->t < 2 ? 0 : m->t < 4 ? 1 : m->t < 9 ? 2 : m->t < 11 ? 3 : 4;
+                static const int8_t kLeap[5] = { 0, 3, 5, 3, 0 };           /* (held heights, as every hop here) */
                 m->looks = FLIGHT;
                 m->x = m->fx + (m->tx - m->fx) * k;
                 m->y = m->fy + (m->ty - m->fy) * k;
-                m->z = 4.0f * 6.0f * k * (1.0f - k) + (float)kPile[m->n + 1][1] * k;
+                m->z = (float)(kLeap[step] + (kPile[m->n + 1][1] * step + 2) / 4);
                 s_t.piled += m->t == 12;
             } else
                 m->looks = LIES;
@@ -1766,6 +1768,14 @@ static void fe_start(void)
     s_big = 0;
     memset(&G, 0, sizeof G);
     s_last = 0;
+}
+
+/* From src/mod_api.c: two men swapped places from the bench, each with his own goals. */
+void Festejos_Swapped(int32_t team, int32_t a, int32_t b)
+{
+    const int32_t g = s_hat[team][a];
+    s_hat[team][a] = s_hat[team][b];
+    s_hat[team][b] = g;
 }
 
 static void fe_event(const ModMatchEvent *e)
