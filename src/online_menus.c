@@ -2555,6 +2555,12 @@ static void run_live_match(void)
         extern volatile uint16_t _playGame;
         _playGame = 0;
     }
+    {   /* One player sits at the menus again. The match set _twoPlayers (netplay_setup.c); left on, a
+         * lone pad is player 2's (input_sdl.c, split_pad) and does nothing in the lobby and the
+         * menus after it. The next match sets it again. (From tommysammy1976's Vampire V4 port.) */
+        extern uint16_t _twoPlayers;
+        _twoPlayers = 0;
+    }
 
     /* Back to the lobby with the same player: a rematch is two GOs and a START, as it
      * is in SWOS 2020. The menu is shown afresh (OnlineMenus_EnterLobby) rather than
