@@ -62,6 +62,10 @@ bin/data_json/menus/swos2020/*
 !bin/data_json/menus/p2p
 bin/data_json/menus/p2p/*
 !bin/data_json/menus/p2p/*.json
+# ... and the Amiga's lobby, baked into its program (src/amiga_net_lobby.c).
+!bin/data_json/menus/amiga
+bin/data_json/menus/amiga/*
+!bin/data_json/menus/amiga/*.json
 !bin/data_json/menus/openswos
 bin/data_json/menus/openswos/*
 !bin/data_json/menus/openswos/*.json

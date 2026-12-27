@@ -787,7 +787,7 @@ void Stadium_LongBenchPages(int32_t waitFrames)
     extern void Platform_RequestScreenshot(void);
     extern uint8_t _stadiumMenu[];
     const uint16_t places = LongBench_Places();
-#ifdef SWOS_SDL_BUILD
+#if defined(SWOS_SDL_BUILD) || defined(SWOS_AMIGA_NETPLAY)
     extern int32_t NetplayMatch_Enabled(void);
     if (NetplayMatch_Enabled())
         waitFrames = -1;                /* (online: the screens before a match are the game's own) */
@@ -2842,6 +2842,9 @@ __attribute__((used, externally_visible))
 void MultiplayerMenuSelected(void)
 {
 #ifdef SWOS_NETPLAY
+#ifdef SWOS_AMIGA_NETPLAY
+    { extern void AmigaNet_Multiplayer(void); AmigaNet_Multiplayer(); }     /* (amiga_net_lobby.c) */
+#else
     {   /* Mods that change the game play online against a player with the same ones: the
          * handshake compares their signature (Mods_OnlineSignature, src/p2p_link.c). */
         char mods[160];
@@ -2867,6 +2870,7 @@ void MultiplayerMenuSelected(void)
     /* (online is SWOS 96/97 whatever world this game plays offline, the world back after it:
      *  OnlineMenus_Show, src/world_online.c) */
     OnlineMenus_Show("swos2020/logInMenu");
+#endif
     /* Coming back re-unpacks the main menu from its packed bytes, where the CONTINUE and
      * SAVE rows (entries 11/12) are visible and LOAD OLD COMPETITION sits below them --
      * what SWOSMainMenuInit did to them is gone. Every main-menu handler that opens a
@@ -3124,7 +3128,7 @@ void CommonMenuExit(void)
 #ifndef SWOS_NETPLAY
     /* OpenSWOS's MULTIPLAYER button (entry 14) plays over the network, so it is only
      * in a build that has the netplay library (make NETPLAY=1, docs/NETPLAY.md): never
-     * on the Amiga, and never on the web, where a browser has no UDP to play over. */
+     * on the web, where a browser has no UDP to play over. */
     _menuEntries[14].isInvisible = 1;
 #endif
     if (_gameType == GAME_TYPE_DIY_COMPETITION) {

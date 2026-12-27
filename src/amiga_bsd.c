@@ -83,6 +83,30 @@ uint32_t Bsd_Microseconds(void)
     return us < 2147483648.0 ? (uint32_t)(int32_t)us : (uint32_t)(int32_t)(us - 2147483648.0) + 0x80000000u;
 }
 
+/* net_clock.h: the link's and the lobby's milliseconds. The library or the clock not open: 0. */
+uint32_t SDL_GetTicks(void)
+{
+    double ms;
+    if (!s_timerIo)
+        return 0;
+    ms = ticks() * 1000.0 / (double)s_ticksPerSec;
+    while (ms >= 4294967296.0) ms -= 4294967296.0;
+    return ms < 2147483648.0 ? (uint32_t)(int32_t)ms : (uint32_t)(int32_t)(ms - 2147483648.0) + 0x80000000u;
+}
+void SDL_Delay(uint32_t ms)
+{
+    const uint32_t t = SDL_GetTicks();
+    if (s_timerIo)
+        while (SDL_GetTicks() - t < ms) ;
+}
+uint64_t SDL_GetPerformanceCounter(void)
+{
+    uint32_t t[2] = { 0, 0 };
+    if (s_timerIo)
+        CALL(s_timerBase, -60, .a0 = U(t));
+    return (uint64_t)t[0] << 32 | t[1];
+}
+
 struct timespec { long tv_sec, tv_nsec; };
 int clock_gettime(int id, struct timespec *ts)
 {
@@ -99,6 +123,7 @@ int Bsd_Errno(void)                 { return (int)CALL(s_sock, -162, 0); }
 int close(int s)                    { return (int)CALL(s_sock, -120, .d0 = (uint32_t)s); }
 int socket(int f, int t, int p)     { return (int)CALL(s_sock, -30, .d0 = (uint32_t)f, .d1 = (uint32_t)t, .d2 = (uint32_t)p); }
 int bind(int s, const void *a, int n) { return (int)CALL(s_sock, -36, .d0 = (uint32_t)s, .a0 = U(a), .d1 = (uint32_t)n); }
+int getsockname(int s, void *a, int *n) { return (int)CALL(s_sock, -102, .d0 = (uint32_t)s, .a0 = U(a), .a1 = U(n)); }
 int setsockopt(int s, int level, int opt, const void *v, int n)
 {
     return (int)CALL(s_sock, -90, .d0 = (uint32_t)s, .d1 = (uint32_t)level, .d2 = (uint32_t)opt, .a0 = U(v), .d3 = (uint32_t)n);
@@ -136,6 +161,23 @@ int inet_pton(int family, const char *s, uint32_t *out)
     if (*s) return 0;
     *out = v;
     return 1;
+}
+
+const char *inet_ntop(int family, const void *in, char *out, int n)
+{
+    const uint8_t *b = (const uint8_t *)in;
+    char *p = out;
+    (void)family;
+    if (n < 16)
+        return 0;
+    for (int32_t i = 0; i < 4; i++) {
+        const uint32_t v = b[i];
+        if (v > 99) *p++ = (char)('0' + v / 100);
+        if (v > 9) *p++ = (char)('0' + v / 10 % 10);
+        *p++ = (char)('0' + v % 10);
+        *p++ = i < 3 ? '.' : 0;
+    }
+    return out;
 }
 
 /* ---- the rest ---- */

@@ -111,6 +111,7 @@ static struct {
     uint32_t         endScanFrom;         /* p2p: every frame below this is final, not over */
     uint32_t         lingerStartMs;       /* p2p: 0 until the end is known */
     uint32_t         stallRng;            /* p2p: when to pause -- never the game's generator */
+    uint16_t         stepSum;             /* p2p: the last step's peerChecksum */
     uint32_t         randomInput;         /* live: SWOS_LIVE_RANDOM_INPUT's generator, 0 = the pad */
     int32_t          benchInput;          /* live: SWOS_LIVE_BENCH_INPUT's bench place, 0 = none */
     uint32_t         chaseInput;          /* live: SWOS_LIVE_CHASE_INPUT's generator, 0 = off */
@@ -398,12 +399,24 @@ static uint64_t stateHash(uint32_t tiers)
     return h;
 }
 
-/* The frame's checksum, the one GGPO-X compares with the peer's once the frame is
- * confirmed. (Synctest compares the checksums of its saves instead.) */
+/* A frame's checksum where both players are local. (Synctest compares the checksums of its
+ * saves instead.) */
 static uint16_t frameChecksum(void)
 {
     uint64_t h = stateHash(SIM_TIER_SIM);
     return (uint16_t)(h ^ (h >> 16) ^ (h >> 32) ^ (h >> 48));
+}
+
+/* ... and between peers, the two games' check on each other: one frame in SIM_CHECKSUM_EVERY, by
+ * the quick checksum, because a 68060 cannot hash the whole state every frame. Taken in the step,
+ * after the frame and before the clock moves -- where the Amiga's is (src/amiga_net_match.c). */
+static uint16_t peerChecksum(void)
+{
+    int32_t frame = 0;
+    uint32_t h;
+    Netplay_CurrentFrame(s_np.session, &frame);
+    h = (uint32_t)frame % SIM_CHECKSUM_EVERY ? 0 : SimState_Checksum(SIM_TIER_SIM);
+    return (uint16_t)(h ^ (h >> 16));
 }
 
 static void traceGrow(uint32_t frame)
@@ -575,8 +588,10 @@ static GameFrameResult step(const uint8_t *inputs, int32_t logFrame, int32_t com
     /* Between peers a frame past the end of the match gets played: predicted, or
      * re-simulated after a correction that ended the match sooner. The match is over at
      * it, and the frame changes nothing. */
-    if (s_np.mode == NETPLAY_MATCH_P2P && _playGame[0] == 0)
+    if (s_np.mode == NETPLAY_MATCH_P2P && _playGame[0] == 0) {
+        s_np.stepSum = peerChecksum();
         return GAME_FRAME_MATCH_OVER;
+    }
 
     for (p = 0; p < MATCH_PLAYERS; p++)
         MatchStep_UnpackInput(&in[p], inputs + p * MATCH_INPUT_SIZE);
@@ -603,6 +618,8 @@ static GameFrameResult step(const uint8_t *inputs, int32_t logFrame, int32_t com
         }
     }
     r = GameLoop_Frame();
+    if (s_np.mode == NETPLAY_MATCH_P2P)
+        s_np.stepSum = peerChecksum();
     if (r != GAME_FRAME_DONE && r != GAME_FRAME_HELD)
         return r;
     if (compare)
@@ -721,7 +738,7 @@ static int32_t cbAdvance(void *ctx)
         if (done >= 0)
             ReplayRec_SetInput((uint32_t)done, inputs);     /* replaces the predicted one */
     }
-    Netplay_AdvanceFrame(s_np.session, frameChecksum());
+    Netplay_AdvanceFrame(s_np.session, s_np.mode == NETPLAY_MATCH_P2P ? s_np.stepSum : frameChecksum());
     return 1;
 }
 
@@ -1573,6 +1590,7 @@ static void liveEnd(int32_t outcome, const char *why)
      * highlight ring, recorded in drawn coordinates, so it differs between peers on
      * different screen widths without the match doing so. */
     printf("[live] final sim hash %016llx\n", (unsigned long long)SimState_Hash(SIM_TIER_SIM));
+    printf("[live] final checksum %08x\n", (unsigned)SimState_Checksum(SIM_TIER_SIM));  /* (an Amiga's too) */
     {
         /* One tick a frame, as the Amiga (NetplayMatch_OwnsClock): the clocks start at 0
          * with the match, so they end at its frame. relay_test.sh holds it to that. */
@@ -2278,7 +2296,7 @@ prepared:
         if (frame >= 0)
             ReplayRec_SetInput((uint32_t)frame, synced);
     }
-    Netplay_AdvanceFrame(s_np.session, frameChecksum());
+    Netplay_AdvanceFrame(s_np.session, s_np.stepSum);
     if (s_np.live && s_np.abortWhy) {
         liveEnd(NETPLAY_LIVE_ENDED_EARLY, s_np.abortWhy);
         return GAME_FRAME_MATCH_OVER;

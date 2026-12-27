@@ -56,14 +56,19 @@
 #include "match_step.h"
 #include "goal_ring.h"        /* GOAL_RING_BYTES (the m68k build had it from nowhere) */
 #include "endian_helpers.h"
+#ifndef SWOS_SDL_BUILD
+#include "display.h"          /* TILE_SIZE_SHIFT: the bitplane tile */
+#endif
 #include "stoppage.h"         /* a world's stoppage time: match state */
 #include "mod_hooks.h"        /* g_modMatchWords: a gameplay mod's own match state (SIM_OPTIONAL) */
 #include "mod_api.h"          /* g_modKeeperDive: an online shoot-out's keeper (mod_match.c) */
 
 #include <string.h>
-#ifdef SWOS_SDL_BUILD
+#if defined(SWOS_SDL_BUILD) || defined(SWOS_AMIGA_NETPLAY)
+#include <stdio.h>
 #include <stdlib.h>             /* (malloc: SimState_LoadPortable's scratch; the m68k build has none) */
-#else
+#endif
+#ifndef SWOS_SDL_BUILD
 /* The m68k build: no libc. strlen is the support library's; the input latch is match_step.c's,
  * SDL-only until the Amiga has a netplay step -- here, zero (no netplay input). */
 unsigned long strlen(const char *s);
@@ -788,6 +793,25 @@ static uint32_t team_sprites_count(void)
     return n;
 }
 
+extern Sprite _cornerFlagSprite;
+/* A sprite's identity is its slot in the SDL build's table, which has four sprites of its own
+ * after the first corner flag (sprite_data.c: the second flag, the wide screen's grid): the
+ * Amiga leaves their numbers out. */
+#ifdef SWOS_SDL_BUILD
+enum { SDL_SPRITES = 0 };
+static uint32_t sprite_identity(uint32_t slot) { return slot; }
+#else
+enum { SDL_SPRITES = 4 };
+static uint32_t sprite_identity(uint32_t slot)
+{
+    static uint32_t flag;
+    if (!flag)
+        while (_teamSpritesTable[flag] != &_cornerFlagSprite)
+            flag++;
+    return slot <= flag ? slot : slot + SDL_SPRITES;
+}
+#endif
+
 /* The objects a pointer of `kind` can point into, in identity order. Fixed lists come
  * from the tables above; the others are read from the game's own tables, which both
  * peers set up identically before kick-off. */
@@ -804,9 +828,13 @@ static uint32_t objects_of(uint32_t kind, SimObject *buf, const SimObject **list
     case SIM_PTR_GOAL_RING:     *list = k_goalRing;    return 1;
     case SIM_PTR_SPRITE:
         n = team_sprites_count();
+        for (uint32_t i = 0; SDL_SPRITES && i < n + SDL_SPRITES; i++)   /* (a PC's kick-off state */
+            buf[i] = (SimObject){ &_cornerFlagSprite, sizeof(Sprite), sizeof(Sprite) };  /* may name */
+        /* one of its own, in the last match's drawing order: the flag stands in for it. Found
+         * by its address, the flag is still itself: its own slot comes first.) */
         for (uint32_t i = 0; i < n; i++)
-            buf[i] = (SimObject){ _teamSpritesTable[i], sizeof(Sprite), sizeof(Sprite) };
-        return n;
+            buf[sprite_identity(i)] = (SimObject){ _teamSpritesTable[i], sizeof(Sprite), sizeof(Sprite) };
+        return n + SDL_SPRITES;
     case SIM_PTR_SPRITES_TABLE:
         buf[0] = (SimObject){ _teamSpritesTable, (team_sprites_count() + 1) * sizeof(Sprite *),
                               sizeof(Sprite *) };
@@ -885,18 +913,28 @@ static int resolve(uint32_t kind, uint32_t word, uintptr_t *p)
     return 1;
 }
 
+/* Where the pitch's tiles start, and a tile's size: the SDL build's 8bpp tiles of 256 bytes in a
+ * buffer of their own, the Amiga's bitplane tiles after the map in the pitch file's buffer. */
+#ifdef SWOS_SDL_BUILD
+#define TILE_BASE  ((uint32_t)(uintptr_t)_pitchChunkyBuffer)
+#define TILE_BITS  8
+#else
+#define TILE_BASE  ((uint32_t)(uintptr_t)_pitchDatBuffer + PITCH_TILES * 4u)
+#define TILE_BITS  TILE_SIZE_SHIFT
+#endif
+
 /* A fan tile slot holds pitchChunkyBuffer + tile * 256 (the low 32 bits of it on a
  * 64-bit build); 0 is a slot no tile was mapped to. */
 static uint32_t tile_identity(uint32_t slot, uint32_t *unidentified)
 {
-    const uint32_t off = slot - (uint32_t)(uintptr_t)_pitchChunkyBuffer;
+    const uint32_t off = slot - TILE_BASE;
     if (slot == 0)
         return IDENTITY_NULL;
-    if ((off & 0xFF) != 0 || (off >> 8) >= PITCH_TILES) {
+    if ((off & ((1u << TILE_BITS) - 1)) != 0 || (off >> TILE_BITS) >= PITCH_TILES) {
         (*unidentified)++;
         return IDENTITY_UNKNOWN;
     }
-    return (off >> 8) + 1;
+    return (off >> TILE_BITS) + 1;
 }
 
 static int tile_slot(uint32_t word, uint32_t *slot)
@@ -907,7 +945,7 @@ static int tile_slot(uint32_t word, uint32_t *slot)
     }
     if (word == IDENTITY_UNKNOWN || word == IDENTITY_SENTINEL || word - 1 >= PITCH_TILES)
         return 0;
-    *slot = (uint32_t)(uintptr_t)_pitchChunkyBuffer + ((word - 1) << 8);
+    *slot = TILE_BASE + ((word - 1) << TILE_BITS);
     return 1;
 }
 
@@ -1213,7 +1251,7 @@ int SimState_SavePortable(uint8_t *dst, uint32_t tiers)
     return (int)unidentified;
 }
 
-#ifdef SWOS_SDL_BUILD
+#if defined(SWOS_SDL_BUILD) || defined(SWOS_AMIGA_NETPLAY)
 int SimState_LoadPortable(const uint8_t *src, uint32_t tiers)
 {
     /* Decode into a scratch copy first: a buffer that does not resolve must not leave
@@ -1234,6 +1272,8 @@ int SimState_LoadPortable(const uint8_t *src, uint32_t tiers)
         }
         for (uint32_t off = 0; off < r->size; off += r->layout->stride) {
             if (!decode_element(r->layout, src, out)) {
+                fprintf(stderr, "[state] %s, element %u: a pointer this build has not (%08x %08x...)\n", r->name,
+                        (unsigned)(off / r->layout->stride), (unsigned)BE_READ_U32(src), (unsigned)BE_READ_U32(src + 4));
                 free(raw);
                 return -1;
             }
@@ -1353,7 +1393,7 @@ static uint32_t sum_pointer(uint32_t kind, uintptr_t p)
     if (kind == SIM_PTR_SPRITE && p != UINTPTR_MAX) {   /* identify's answer, its list not built */
         for (uint32_t i = 0; i < TEAM_SPRITES_MAX && (uintptr_t)_teamSpritesTable[i] != UINTPTR_MAX; i++)
             if ((uintptr_t)_teamSpritesTable[i] == p)
-                return (i << 16) + 1;
+                return (sprite_identity(i) << 16) + 1;
         return IDENTITY_UNKNOWN;
     }
     return identify(kind, p, &word) ? word : IDENTITY_UNKNOWN;
@@ -1500,7 +1540,7 @@ uint64_t SimState_LayoutHash(void)
         h = mix_bytes(h, k_frameArrayNames[i], (uint32_t)strlen(k_frameArrayNames[i]) + 1);
         h = mix_u32(h, k_frameArrayCounts[i]);
     }
-    h = mix_u32(h, team_sprites_count());
+    h = mix_u32(h, team_sprites_count() + SDL_SPRITES);
     h = mix_u32(h, TACTICS_COUNT);
     h = mix_u32(h, GOALIE_SKILL_TABLES);
     h = mix_u32(h, PITCH_TILES);

@@ -125,6 +125,8 @@ typedef struct InputEvent {
 
 extern uint8_t _keycodeLut[128];
 static volatile uint8_t s_keyHeld, s_keyTapped;     /* raw code + 1; 0 none */
+static volatile uint8_t s_ring[16], s_ringIn, s_ringOut;    /* keys for the menus (repeats too) */
+extern volatile uint8_t _gAmigaShiftHeld;
 static ExecInterrupt    s_inputHandler;
 static uint32_t         s_inputIo;
 
@@ -138,12 +140,27 @@ __attribute__((used)) static InputEvent *input_events(InputEvent *list)
         }
         if (e->cls == 1) {
             const uint8_t key = (uint8_t)((e->code & 0x7F) + 1);
+            if (key - 1 == 0x60 || key - 1 == 0x61) _gAmigaShiftHeld = !(e->code & 0x80);
+            if (!(e->code & 0x80) && (uint8_t)(s_ringIn - s_ringOut) < sizeof s_ring)
+                s_ring[s_ringIn++ % sizeof s_ring] = (uint8_t)(key - 1);
             if (!(e->code & 0x80)) s_keyHeld = s_keyTapped = key;
             else if (s_keyHeld == key) s_keyHeld = 0;
         }
         *at = e->next;
     }
     return list;
+}
+
+/* Into the game's own key buffer, from its own task (GetKey), so that nothing else writes it. */
+void OsAlive_FeedKeys(void)
+{
+    extern volatile uint8_t  _keyBuffer[];
+    extern volatile uint16_t _keyCount;
+    while (s_ringOut != s_ringIn) {
+        if (!g_stepInput && _keyCount < 9)
+            _keyBuffer[_keyCount++] = s_ring[s_ringOut % sizeof s_ring];
+        s_ringOut++;
+    }
 }
 
 __attribute__((naked, used)) static void input_handler(void)

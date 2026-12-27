@@ -51,6 +51,12 @@ extern int32_t DetProbe_OwnsClock(void);
 #else
 #define DET_PROBE_OWNS() 0
 #endif
+#ifdef SWOS_AMIGA_NETPLAY       /* (an online match's clock is its frame step's: amiga_net_match.c) */
+extern int32_t NetplayMatch_OwnsClock(void);
+#define NET_MATCH_OWNS() NetplayMatch_OwnsClock()
+#else
+#define NET_MATCH_OWNS() 0
+#endif
 extern volatile uint16_t _didSwapThisFrame;
 extern volatile uint8_t _audioDbgFlagA;
 extern volatile uint16_t _audioActive;
@@ -257,7 +263,7 @@ void _Int3TimerHandler(void)
       if (!ReplayTest_OwnsGameTick() && !NetplayMatch_OwnsClock() && !CareerAutopilot_OwnsClock() && !DET_PROBE_OWNS())
           _currentTick++; }
 #else
-    if (!DET_PROBE_OWNS())
+    if (!DET_PROBE_OWNS() && !NET_MATCH_OWNS())
         _currentTick++;
 #endif
 
@@ -286,7 +292,7 @@ void _Int3TimerHandler(void)
         { extern int ReplayTest_OwnsGameTick(void); extern int32_t NetplayMatch_OwnsClock(void);
           if (!ReplayTest_OwnsGameTick() && !NetplayMatch_OwnsClock() && !DET_PROBE_OWNS()) _currentGameTick++; }
 #else
-        if (!DET_PROBE_OWNS())
+        if (!DET_PROBE_OWNS() && !NET_MATCH_OWNS())
             _currentGameTick++;
 #endif
 

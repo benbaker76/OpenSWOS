@@ -18,7 +18,7 @@
 #ifndef NETPLAY_LOBBY_H
 #define NETPLAY_LOBBY_H
 
-#ifdef SWOS_SDL_BUILD
+#if defined(SWOS_SDL_BUILD) || defined(SWOS_AMIGA_NETPLAY)
 
 #include "chat_style.h"
 #include "swos_types.h"

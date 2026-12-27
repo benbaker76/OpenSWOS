@@ -932,6 +932,8 @@ static GameFrameResult runFrame(void)
     GameFrameResult r;
 
 #ifdef SWOS_SDL_BUILD
+#endif
+#if defined(SWOS_SDL_BUILD) || defined(SWOS_AMIGA_NETPLAY)
     /* A netplay match runs its frames as steps GGPO can repeat, and ends
      * them itself (docs/NETPLAY.md). */
     {
@@ -940,6 +942,8 @@ static GameFrameResult runFrame(void)
         if (NetplayMatch_Enabled())
             return (GameFrameResult)NetplayMatch_Frame();
     }
+#endif
+#ifdef SWOS_SDL_BUILD
     /* Recorded-game replay: take this frame's record and inject its stick
      * state before anything reads input (docs/TESTS.md 5b). No-op unless the
      * rig is running. */
@@ -1092,6 +1096,8 @@ end_of_match_flow:
     /* Arcade returns straight to attract after the match — skip the friendly
      * "watch replay / exit" menu (it would block on cabinet input). */
     { extern int _gArcadeMode; arcadeNoReplayMenu = _gArcadeMode; }
+#endif
+#if defined(SWOS_SDL_BUILD) || defined(SWOS_AMIGA_NETPLAY)
     /* So does an online match. Its REPLAY would kick off a second match on this
      * machine alone, with no session and nobody at the other end; playing again is
      * the lobby's START, where both players agree to it (docs/NETPLAY.md). */

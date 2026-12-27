@@ -1131,7 +1131,7 @@ static void lobby_test_draw(LobbyState st)
 
     if (s_testReady && st == LOBBY_OPEN) {
         NetplayLobby_SetReady(1);
-        s_testReady = 0;
+        s_testReady = getenv("SWOS_LOBBY_READY")[0] == 'k';  /* (keep: again whenever it is taken down) */
     }
     static uint32_t openSince;
     static int32_t openAfter = -1;      /* the matches played when openSince was taken */

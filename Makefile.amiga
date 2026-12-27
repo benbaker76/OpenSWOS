@@ -127,6 +127,14 @@ SDL_ONLY_SRCS := \
     swos_settings.c       \
     tactics_load_json.c
 
+# NETPLAY=1: the PC's own link, lobby, match setup and state packets, compiled as they are
+# (docs/AMIGA_NETPLAY.md); the match driver and the lobby's screen are the Amiga's (amiga_net_*.c).
+NETPLAY ?= 0
+NETPLAY_SHARED_SRCS := p2p_link.c p2p_menu.c netplay_lobby.c netplay_setup.c netplay.c state_wire.c miniz_impl.c
+ifeq ($(NETPLAY),1)
+SDL_ONLY_SRCS := $(filter-out $(NETPLAY_SHARED_SRCS),$(SDL_ONLY_SRCS))
+endif
+
 # Switch-only C++ is filtered the same way SDL_ONLY_SRCS filters C:
 # platform_switch.cpp is the NN_LOG sink and includes <nn/nn_Log.h>, which the
 # m68k toolchain has no idea about.
@@ -135,13 +143,13 @@ SWITCH_ONLY_SRCS := platform_switch.cpp
 # NETPLAY=1: GGPO-X (third_party/ggpo-x), a match against the PC (docs/AMIGA_NETPLAY.md). Its C++
 # needs a library this toolchain lacks: include/amiga_cxx stands in. It and the C that shares its
 # structs are built for a 68060 with its FPU, whatever the rest is built for; a 68040 runs that too.
-NETPLAY ?= 0
 ifeq ($(NETPLAY),1)
 GGPO_DIR   := third_party/ggpo-x/src
 GGPO_CPU   := -m68060
 GGPO_SRCS  := $(filter-out %/platform_windows.cpp,$(wildcard $(addprefix $(GGPO_DIR)/lib/ggpo/,*.cpp network/*.cpp backends/*.cpp)))
 GGPO_OBJS  := $(addprefix obj/ggpo_,$(patsubst %.cpp,%.o,$(notdir $(GGPO_SRCS))))
-NETPLAY_FPU_OBJS := obj/amiga_bsd.o obj/det_probe.o
+NETPLAY_FPU_OBJS := obj/amiga_bsd.o obj/det_probe.o obj/amiga_net_match.o obj/netplay.o
+NETPLAY_POSIX_OBJS := $(NETPLAY_FPU_OBJS) obj/p2p_link.o obj/netplay_lobby.o
 endif
 
 cpp_sources := $(filter-out $(addprefix src/,$(SWITCH_ONLY_SRCS)),$(wildcard $(addsuffix /*.cpp,$(SRC_DIRS))))
@@ -161,8 +169,11 @@ vasm_objects := $(addprefix obj/, $(patsubst %.asm,%.o,$(notdir $(vasm_sources))
 # data_json/menus/ without .json -- what MenuJson_Load is asked for.
 HOSTCC ?= cc
 BAKED_MENU_MODS := $(patsubst %/mod.json,%,$(shell grep -l '"amiga"' bin/mods/*/mod.json 2>/dev/null))
+ifneq ($(NETPLAY),0)
+NETPLAY_MENUS := bin/data_json/menus/p2p/p2pMenu.json bin/data_json/menus/amiga/amigaLobby.json
+endif
 BAKED_MENU_JSON := bin/data_json/menus/openswos/modEntriesMenu.json \
-    $(foreach m,$(BAKED_MENU_MODS),$(wildcard $(m)/data_json/menus/*/*.json))
+    $(NETPLAY_MENUS) $(foreach m,$(BAKED_MENU_MODS),$(wildcard $(m)/data_json/menus/*/*.json))
 MENU_BAKE_TOOL := obj/menu_bake_host
 MENU_BAKE_SRCS := tools/menu_bake/menu_bake.c src/menu_load_json.c src/mjson.c include/menu_baked.h \
     include/menu_load_json.h include/mjson.h
@@ -231,7 +242,7 @@ ifneq ($(AMIGA_CPU),-m68020)
 CCFLAGS   += -DSWOS_AMIGA_060
 endif
 ifeq ($(NETPLAY),1)
-CCFLAGS   += -DSWOS_OS_ALIVE -DSWOS_AMIGA_NETPLAY
+CCFLAGS   += -DSWOS_OS_ALIVE -DSWOS_AMIGA_NETPLAY -DSWOS_NETPLAY
 endif
 # Escape hatch for one-off defines, e.g. make EXTRA_CFLAGS=-DPITCH_SCROLL_TEST
 CCFLAGS   += $(EXTRA_CFLAGS)
@@ -364,11 +375,12 @@ ifeq ($(NETPLAY),1)
 GGPO_CXXFLAGS := -g -MP -MMD $(GGPO_CPU) -O2 -std=gnu++17 -w -nostdlib -nostdinc++ -fomit-frame-pointer \
     -fno-strict-aliasing -fno-exceptions -fno-rtti -fno-threadsafe-statics -fno-use-cxa-atexit \
     -ffunction-sections -fdata-sections -DGGPO_NO_LOG=1 -DGGPO_MAX_SPECTATORS=1 -DGGPO_SEND_FRAME_ADVANTAGE=0 \
-    -Iinclude/amiga_cxx -I$(GGPO_DIR)/include -I$(GGPO_DIR)/lib/ggpo -I$(GGPO_DIR)/lib/ggpo/network \
+    -Iinclude/amiga_cxx -Iinclude/amiga_posix -I$(GGPO_DIR)/include -I$(GGPO_DIR)/lib/ggpo -I$(GGPO_DIR)/lib/ggpo/network \
     -Iinclude -isystem include/amiga_libc
 $(NETPLAY_FPU_OBJS): override AMIGA_CPU =
 $(NETPLAY_FPU_OBJS): CCFLAGS += $(GGPO_CPU) -I$(GGPO_DIR)/include
-$(GGPO_OBJS): $(wildcard include/amiga_cxx/* include/amiga_cxx/*/*.h)
+$(NETPLAY_POSIX_OBJS): CCFLAGS += -Iinclude/amiga_posix
+$(GGPO_OBJS): $(wildcard include/amiga_cxx/* include/amiga_posix/* include/amiga_posix/*/*.h)
 define GGPO_RULE
 obj/ggpo_$(notdir $(1:.cpp=.o)): $(1)
 	$$(info Compiling $(1))

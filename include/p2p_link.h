@@ -20,7 +20,7 @@
 #ifndef P2P_LINK_H
 #define P2P_LINK_H
 
-#ifdef SWOS_SDL_BUILD
+#if defined(SWOS_SDL_BUILD) || defined(SWOS_AMIGA_NETPLAY)
 
 #include "swos_types.h"
 
@@ -53,6 +53,7 @@ typedef enum {
     P2P_FAIL_VIEW,          /* one plays the DOS view, the other the Amiga view */
     P2P_FAIL_WORLD,         /* another football world (include/world.h) */
     P2P_FAIL_MODS,          /* other mods that change the match (Mods_OnlineSignature) */
+    P2P_FAIL_STYLE_FIXED,   /* an Amiga, which plays one style, joining a host of another */
 } P2PLinkFailure;
 
 /* The rules a match is played by (P2PLink_GameplayFlags), one bit each. */

@@ -126,6 +126,9 @@ int32_t Tweaks_On(uint32_t tweak)
         CareerAutopilot_Active())
         return 0;
 #endif
+#ifdef SWOS_AMIGA_NETPLAY
+    { extern int32_t NetplayMatch_Enabled(void); if (NetplayMatch_Enabled()) return 0; }
+#endif
     return 1;
 }
 #endif

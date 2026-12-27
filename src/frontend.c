@@ -275,6 +275,9 @@ void FrontEndMainLoop(void)
         }
     }
 #endif
+#ifdef AMIGA_NET_TEST
+    { extern void AmigaNet_Multiplayer(void); AmigaNet_Multiplayer(); _quitToDos = 1; }
+#endif
 
     do
     {

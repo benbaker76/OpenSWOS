@@ -1264,10 +1264,17 @@ static uint8_t *make_read_path(uint8_t *name)
 /* Swap interrupt vector 2 to OS (restore saved) */
 static void swap_int2_to_os(void)
 {
+#ifdef SWOS_OS_ALIVE
+    if (g_osAlive) return;
+#endif
     if (whd()) return;      /* WHDLoad switches to the OS for a file itself */
     volatile uint32_t *vec = (volatile uint32_t *)(_S_VBR + LEVEL_2_VEC);
     *vec = S_SavedInt2;
 }
+
+#ifdef SWOS_OS_ALIVE
+int32_t Resload_UnderWhdload(void) { return whd(); }
+#endif
 
 /* Swap interrupt vector 2 back to game handler */
 static void swap_int2_to_game(void)
@@ -1300,6 +1307,9 @@ static inline __attribute__((always_inline)) void wait_blitter(void)
  * After this, no ISR can fire and any previous ISR has completed. */
 static void disable_vblank_and_wait(void)
 {
+#ifdef SWOS_OS_ALIVE
+    if (g_osAlive) return;  /* exec's interrupts stay on: the network's, the disk's own */
+#endif
     /* Disable VBlank interrupt (clear bit 5 — writing without SET bit clears) */
     _custom->intena = (1u << 5);
 
@@ -1316,6 +1326,9 @@ static void disable_vblank_and_wait(void)
 
 static void enable_vblank(void)
 {
+#ifdef SWOS_OS_ALIVE
+    if (g_osAlive) return;
+#endif
     /* Re-enable VBlank interrupt (SET bit + bit 5) */
     _custom->intena = 0x8000u | (1u << 5);
 }

@@ -1,9 +1,9 @@
 # Online play on the 68k Amiga
 
-Status (2026-12-26, branch `amiga-netplay`): a PC and an emulated Amiga play a match against each
-other through GGPO-X, both rolling back, and every frame is the same on both. The Amiga's own
-stick, or a script, in a test build: there is no menu, link or lobby yet, so nobody can play online on an Amiga. Nothing here
-is in a normal build. Aim: a 68060 minimum.
+Status (2026-12-26, branch `amiga-netplay`): **a PC and an emulated Amiga meet by address, share a lobby
+and play match after match, all through their own menus**, and both games' states are the same at the end
+of each. Only in a `NETPLAY=1` build; the ordinary Amiga build has none of it. Aim: a 68060 minimum. Not
+yet played by a person, on a real Amiga, or over a real network driver.
 
 ## What is proved, all in FS-UAE
 | question | result |
@@ -16,6 +16,7 @@ is in a normal build. Aim: a 68060 minimum.
 | the picture after one? | the shown screen every 50 frames against a plain Amiga run's: 10 of 11 pixel for pixel; the other was a guessed frame, its camera 10 lines off |
 | the real stick? | `PROBE_STICK`: FS-UAE's port 1 stick, all four directions and fire, pressed from its keyboard during the match: the PC applied the same input on every frame, 600 of 600 frames equal |
 | the sounds? | a plain Amiga run's 6 effects; with 196 frames played again the same 6, none twice, one late. In the speed test, 10 repeats kept silent of 16 |
+| the link and lobby? | `scripts/amiga/net_test.sh`: the Amiga as joiner and as host, two matches in a row each way, also over an emulated wifi line: every checksum equal |
 | fast enough? | not known: see "Cost" |
 
 Not shown: a second button in a hand, bookings, penalties, other teams, real hardware, a real network driver
@@ -39,8 +40,9 @@ Left out of the checksum, the display's alone: `display_only` in `src/sim_state.
 ## The sync check
 `SimState_Checksum`: the hash's values, a longword at a time, animation pointers remembered; 3.2 ms
 against 14.5 (FS-UAE 68040), taken on one frame in 8 (`SIM_CHECKSUM_EVERY`; the others send 0): 0.4 ms
-a frame. A desync shows up to 8 frames later than before. Both peers must send it: **the PC's live
-match still sends `SimState_Hash`**, so the lobby's work changes it there and raises `NETPLAY_COMPAT`.
+a frame. A desync shows up to 8 frames later than before. Both peers send it (`peerChecksum` in
+`src/netplay_match.c`, `NETPLAY_COMPAT` 26), folded to the 16 bits GGPO-X carries, and both take it at the
+same moment: after `GameLoop_Frame`, before the clock moves.
 
 ## A match with AmigaDOS running (`src/amiga_os_alive.c`)
 The game normally takes the vectors and turns every other interrupt off. `OsAlive_Enter` gives
@@ -53,9 +55,38 @@ sets it, not the ports. `OsAlive_ReadInput` packs this player's own: the stick o
 he plays, both buttons, and the key, from an `input.device` handler ahead of Intuition's, which keeps
 keys and the mouse from the Workbench behind.
 
+## The link, the lobby and the match (`NETPLAY=1`)
+MULTIPLAYER on the main menu runs `AmigaNet_Multiplayer` (`src/amiga_net_lobby.c`): it opens the network
+(or says what is missing: WHDLoad, no FPU, no TCP/IP), gives the machine back to AmigaDOS for good
+(`OsAlive_Enter`; only quitting the game takes it back) and opens the PC's own direct-IP menu
+(`p2p/p2pMenu`), then `amiga/amigaLobby` in place of SWOS 2020's lobby. The menus are JSON baked into the
+binary (`NETPLAY_MENUS` in `Makefile.amiga`). The link, the lobby's rules and the kick-off state are the
+PC's source, shared: `p2p_link.c`, `netplay_lobby.c`, `netplay_setup.c`, `state_wire.c`.
+`src/amiga_net_match.c` is the Amiga's `netplay_match.c`.
+
+- **The Amiga plays AMIGA gameplay, 96/97 and 336 wide, nothing else.** A PC playing another style is
+  refused as it joins, with the reason; as host the Amiga's style is what the PC borrows.
+- **Pointers cross as numbers** (`src/sim_state.c`), so the numbers must be the PC's. The PC's sprite
+  table has four more in the middle: the Amiga leaves their numbers out (`sprite_identity`). Its pitch
+  tiles are 128 or 256 bytes and lie after the map in `_pitchDatBuffer` (`TILE_BASE`, `TILE_BITS`).
+  `[state]` in the log names a pointer that did not resolve.
+- **Never `WaitForVSync` in the driver**: it hung the match. The pacing waits with `SDL_Delay` (the
+  Amiga's own, `include/net_clock.h`).
+- **The menus answer the link while they wait** (`g_vsyncPoll`, every 2 ms by the beam): once a frame
+  made the ping 75 ms on loopback, and the ping sets the input delay. Now 1-25. Every turn of the wait
+  loop was too much: the emulator fell behind.
+- **A `dos_redraw` menu draws only what changed** (`draw_by_need`, `src/menu_system.c`): the whole menu
+  is 160 ms of blits, which made these two run at 6 frames a second.
+
+Walked through by hand in FS-UAE, keys and stick typed into the emulator: MULTIPLAYER, JOIN, the address,
+a team, its line-up, CONFIRM, the match, ESC, the lobby again.
+
+Missing next to the PC: the matchmaking server, chat from the Amiga's side, kits (UNIFORM), custom teams of
+its own, worlds, replays, match reports.
+
 ## The rollback
 - **GGPO-X itself**, not a second peer in C: `make -f Makefile.amiga NETPLAY=1` compiles the library the
-  PC uses against small stand-ins for the C++ library (`include/amiga_cxx/README.md`) and
+  PC uses against small stand-ins for the C++ library (`include/amiga_cxx/README.md`, `include/amiga_posix/README.md`) and
   `bsdsocket.library` (`src/amiga_bsd.c`). The wire is the PC's byte order (`GGPO_PORTABLE_WIRE`).
 - **A replayed frame is not drawn** (`include/sim_only.h`): every decision the drawing makes is still
   made (`onScreen`, the fans and their `Rand`), no blit runs, the buffers are not swapped, the VBlank
@@ -97,9 +128,13 @@ loaded: without it `Bsd_Open` answers 1.
 ## Next
 1. The speed test on a real 68060 or a PiStorm: no emulator here can say whether it is fast enough.
 2. The highlights miss what a replayed frame corrected.
-3. The link and lobby (and the PC sending `SimState_Checksum`), then Roadshow and AmiTCP_NG over a real driver (A2065).
+3. Roadshow and AmiTCP_NG over a real driver (A2065).
+4. The matchmaking server, once playing by address has been tried by people.
 
 ## Running it
+`scripts/amiga/net_test.sh` plays the two through the menus (`AMIGA=host`, `FRAMES=`, `MATCHES=`,
+`PC_ENV="SWOS_NETEM_PROFILE=wifi"`). By hand: a `NETPLAY=1` build, a TCP/IP stack running, MULTIPLAYER; on
+the PC `SWOS --menu=p2p/p2pMenu`. What follows is the older rig, one part at a time.
 ```
 make -f Makefile.amiga EXTRA_CFLAGS="-DSWOS_DET_PROBE -DSWOS_OS_ALIVE -DPROBE_FRAMES=600"
 make X86_64=1 SWOS_DET_PROBE=1        # the PC's side: PROBE.BIN

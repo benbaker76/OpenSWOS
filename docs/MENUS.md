@@ -81,6 +81,8 @@ in wide-coords mode, so it would otherwise be an entry at x = -1000). Bit 0,
 `MENU_FLAG_DOS_REDRAW`, gives the menu the DOS MenuProc: redraw the whole menu,
 `onDraw` included, every frame. JSON: `"menu_flags": {"dos_redraw": true}`. No compiled
 menu has it. See §10.
+On an online Amiga build (`SWOS_AMIGA_NETPLAY`) such a menu draws only the entries `onDraw` changed
+(`draw_by_need`): a whole menu is 160 ms of blits there.
 
 ### 0b. Entry / marker stream (terminated by `end-menu`)
 

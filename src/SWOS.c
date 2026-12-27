@@ -275,7 +275,7 @@ void mainC(void)
         }
     }
 #else
-#if !defined(PITCH_SCROLL_TEST) && !defined(SWOS_DET_PROBE)
+#if !defined(PITCH_SCROLL_TEST) && !defined(SWOS_DET_PROBE) && !defined(AMIGA_NET_TEST)
     ShowLoaderIntroSequence();   /* skipped in the scroll-test rig: boot straight to the pitch */
 #endif
 #endif
