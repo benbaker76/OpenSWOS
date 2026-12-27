@@ -209,7 +209,9 @@ FP  = -fomit-frame-pointer
 ifdef DBG
 OPT = -O0
 endif
-CCFLAGS   = -g -MP -MMD -m68020 $(OPT) -nostdlib -Wextra -Wno-unused-function -Wno-volatile-register-var -Wno-stringop-overflow $(FP) -fno-tree-loop-distribution -fno-strict-aliasing -fno-exceptions -fno-optimize-sibling-calls -ffunction-sections -fdata-sections -Iinclude -isystem include/amiga_libc $(DATA_FLAGS)
+# AMIGA_CPU=-m68020-60: no instruction a 68060 has to emulate (64-bit multiply and divide).
+AMIGA_CPU ?= -m68020
+CCFLAGS   = -g -MP -MMD $(AMIGA_CPU) $(OPT) -nostdlib -Wextra -Wno-unused-function -Wno-volatile-register-var -Wno-stringop-overflow $(FP) -fno-tree-loop-distribution -fno-strict-aliasing -fno-exceptions -fno-optimize-sibling-calls -ffunction-sections -fdata-sections -Iinclude -isystem include/amiga_libc $(DATA_FLAGS)
 
 # DUMP_ASM=1 → save preprocessed .i and assembly .s next to each .o.
 # Slight build slowdown; output lands in obj/ alongside .o files.
@@ -224,6 +226,9 @@ CCFLAGS   += -DSWOS_WORLDS=$(SWOS_WORLDS)
 # `make SWOS_TWEAKS=0|1` overrides it.
 ifdef SWOS_TWEAKS
 CCFLAGS   += -DSWOS_TWEAKS=$(SWOS_TWEAKS)
+endif
+ifneq ($(AMIGA_CPU),-m68020)
+CCFLAGS   += -DSWOS_AMIGA_060
 endif
 ifeq ($(NETPLAY),1)
 CCFLAGS   += -DSWOS_OS_ALIVE -DSWOS_AMIGA_NETPLAY
@@ -361,6 +366,7 @@ GGPO_CXXFLAGS := -g -MP -MMD $(GGPO_CPU) -O2 -std=gnu++17 -w -nostdlib -nostdinc
     -ffunction-sections -fdata-sections -DGGPO_NO_LOG=1 -DGGPO_MAX_SPECTATORS=1 -DGGPO_SEND_FRAME_ADVANTAGE=0 \
     -Iinclude/amiga_cxx -I$(GGPO_DIR)/include -I$(GGPO_DIR)/lib/ggpo -I$(GGPO_DIR)/lib/ggpo/network \
     -Iinclude -isystem include/amiga_libc
+$(NETPLAY_FPU_OBJS): override AMIGA_CPU =
 $(NETPLAY_FPU_OBJS): CCFLAGS += $(GGPO_CPU) -I$(GGPO_DIR)/include
 $(GGPO_OBJS): $(wildcard include/amiga_cxx/* include/amiga_cxx/*/*.h)
 define GGPO_RULE

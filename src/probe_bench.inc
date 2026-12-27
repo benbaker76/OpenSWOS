@@ -131,7 +131,7 @@ GameFrameResult DetProbe_PeerFrame(void)
     if (!s_open) {
         s_open = 1;
         if (Bsd_OpenClock()) {
-            say("This test needs a 68040, 68060 or PiStorm with an FPU.\n");
+            say("No FPU found. This test needs a 68040, a 68060 (with its 68060.library) or a PiStorm.\n");
             WriteFile((uint8_t *)"SPEED.TXT", (uint8_t *)s_text, s_textLen);
             finish();
         }

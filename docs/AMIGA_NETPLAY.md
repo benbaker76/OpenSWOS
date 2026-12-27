@@ -79,7 +79,7 @@ FS-UAE 68040 "max" speed, a frame: shown 7 ms in play (blits included), **played
 saved every frame, an 8-frame rollback every tenth, and `SPEED.TXT` with the times. It needs an FPU and
 the game's drawer.
 ```
-make -f Makefile.amiga NETPLAY=1 EXTRA_CFLAGS="-DSWOS_DET_PROBE -DPROBE_HUMANS -DPROBE_BENCH -DPROBE_LIGHT -DPROBE_DELAY=2 -DPROBE_FRAMES=3000"
+make -f Makefile.amiga NETPLAY=1 AMIGA_CPU=-m68020-60 EXTRA_CFLAGS="-DSWOS_DET_PROBE -DPROBE_HUMANS -DPROBE_BENCH -DPROBE_LIGHT -DPROBE_DELAY=2 -DPROBE_FRAMES=3000"
 ```
 
 ## Cost (cycle-exact A1200, 68020, 8 MB fast; ms)
@@ -89,8 +89,10 @@ a real one, or a PiStorm, must be measured. An 8-frame rollback is ~100 ms here 
 that cannot be skipped.
 
 ## A 68060 build
-The `-m68020` build has ~700 64-bit multiplies and divides, which a 68060 does not have (it traps).
-`-m68020-60` avoids them, and needs `__muldi3` and `__divdi3`, which `-nostdlib` leaves out.
+The `-m68020` build has ~700 64-bit multiplies and divides, which a 68060 does not have (it traps, and
+68060.library does them slowly). `make ... AMIGA_CPU=-m68020-60` avoids them; `src/amiga_int64.c` has the
+routines GCC then calls. The match is the same (600 of 600). A 68060's FPU is off until 68060.library is
+loaded: without it `Bsd_Open` answers 1.
 
 ## Next
 1. The speed test on a real 68060 or a PiStorm: no emulator here can say whether it is fast enough.
