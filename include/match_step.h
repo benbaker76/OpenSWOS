@@ -52,6 +52,8 @@ int32_t MatchStep_TeamOwner(const TeamGeneralInfo *team);
 
 /* Kick-off: no button held, no bench call pending. */
 void    MatchStep_Reset(void);
+/* ... and nothing left of what the sticks did before it (the menus read them too). */
+void    MatchStep_ResetControls(void);
 
 /* The DOS second fire button in local play: opens the subs menu of the team this player
  * controls, which is what DOS's secondaryFire does (swos.asm:92110). DOS mode only -- the

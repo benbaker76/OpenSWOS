@@ -3,6 +3,7 @@
  * SWOS Amiga C/68000 Reversed by Ben Baker (https://github.com/benbaker76)
  * SWOS DOS Reversed by Zlatko Karakaš (https://github.com/zlatkok)
  */
+#include "sim_only.h"
 #include "blitter.h"
 #include "text_render.h"
 #include "display.h"
@@ -302,6 +303,8 @@ void FillRectangle(uint16_t x, uint16_t y, uint16_t w, uint16_t h, uint16_t colo
     uint16_t wrapRows;
     int16_t overflow;
 
+    if (SIM_ONLY())
+        return;
 #ifndef SWOS_SDL_BUILD
     /* Amiga: hardware-scroll wrap offsets are part of how the display
      * pans its bitplane base pointer — coordinates need to be shifted

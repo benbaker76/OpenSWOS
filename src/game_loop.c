@@ -947,7 +947,7 @@ static GameFrameResult runFrame(void)
 #endif
 #ifdef SWOS_DET_PROBE
     { extern void DetProbe_FrameStart(void); DetProbe_FrameStart(); }
-#ifdef PROBE_PEER
+#if defined(PROBE_PEER) || defined(PROBE_BENCH)
     { extern GameFrameResult DetProbe_PeerFrame(void); return DetProbe_PeerFrame(); }
 #endif
 #endif

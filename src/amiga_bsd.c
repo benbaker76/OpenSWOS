@@ -24,7 +24,7 @@ int32_t Bsd_HaveFpu(void)
     return (*(uint16_t *)(SYSBASE + 296) & 0x70) != 0;      /* AttnFlags: 68881, 68882, FPU40 */
 }
 
-int32_t Bsd_Open(void)
+int32_t Bsd_OpenClock(void)
 {
     if (!Bsd_HaveFpu())
         return 1;
@@ -40,6 +40,14 @@ int32_t Bsd_Open(void)
     }
     s_timerBase = *(uint32_t *)(s_timerIo + 20);            /* io_Device */
     s_ticksPerSec = CALL(s_timerBase, -60, .a0 = U(s_t0));  /* ReadEClock */
+    return 0;
+}
+
+int32_t Bsd_Open(void)
+{
+    const int32_t rc = Bsd_OpenClock();
+    if (rc)
+        return rc;
     s_sock = CALL(SYSBASE, -552, .a1 = U("bsdsocket.library"), .d0 = 0);
     if (!s_sock) {
         Bsd_Close();

@@ -22,6 +22,7 @@
 #include "display.h"
 #include "teams.h"
 #include "match_step.h"
+#include "sfx_again.h"
 #include <string.h>
 
 #ifndef PROBE_FRAMES
@@ -69,6 +70,10 @@ static uint32_t s_frame;
 static int32_t  s_testRc;
 #endif
 static uint8_t  s_out[PROBE_FRAMES * 8];
+
+#if defined(PROBE_PEER) || defined(PROBE_BENCH)     /* the frames are played from here, not by the match loop */
+#define PROBE_STEPPED 1
+#endif
 
 /* PROBE_REGION_FRAME (or, on SDL, DET_PROBE_REGIONS=<frame> in the environment): at that
  * frame's end, PROBEREG.BIN -- each SIM registry entry's bytes as hashed
@@ -144,13 +149,22 @@ int32_t DetProbe_SetupPlayers(void)
 
 /* Before a frame of the match: the first one starts the clock from kick-off (replay_test.c
  * applyFirstFrameSetup, and why the last tick starts one behind). */
+#ifndef PROBE_SCRIPT
+#define PROBE_SCRIPT 0x1D872B41u
+#endif
 #ifdef PROBE_HUMANS
 /* Two players and a script for their sticks: the same on every machine. Directions held for
  * 4-35 frames, fire for 1-12, the bench called now and then, as an online match's inputs are:
  * through match_step.c. */
 static void script_next(MatchPlayerInput in[MATCH_PLAYERS])
 {
-    static uint32_t r = 0x1D872B41;
+    static uint32_t r = PROBE_SCRIPT;
+#ifdef SWOS_SDL_BUILD
+    static int32_t asked;               /* PROBE_SCRIPT=<n> in the environment: another script, unbuilt */
+    extern char *getenv(const char *);
+    extern int atoi(const char *);
+    if (!asked++ && getenv("PROBE_SCRIPT")) r = (uint32_t)atoi(getenv("PROBE_SCRIPT"));
+#endif
     static uint8_t  hold[2], fire[2], dir[2];
     static const uint8_t k_dir[9] = { 0, MATCH_UP, MATCH_UP | MATCH_RIGHT, MATCH_RIGHT,
         MATCH_RIGHT | MATCH_DOWN, MATCH_DOWN, MATCH_DOWN | MATCH_LEFT, MATCH_LEFT, MATCH_LEFT | MATCH_UP };
@@ -177,18 +191,25 @@ static void scripted_input(void)
 }
 #endif
 
-void DetProbe_FrameStart(void)
+#ifdef AUDIO_SFX_FILTERED
+static void sound_heard(int32_t frame, uint8_t kind, uint8_t channel, uint16_t id, int32_t late);
+#endif
+static void frame_start(void)
 {
-#if defined(PROBE_HUMANS) && !defined(PROBE_PEER)
+#if defined(PROBE_HUMANS) && !defined(PROBE_STEPPED)
     if (s_on && !s_first)
         scripted_input();
 #endif
     if (!s_on || !s_first)
         return;
     s_first = 0;
+#ifdef AUDIO_SFX_FILTERED
+    SfxAgain_Reset(sound_heard);
+    Audio_SetSfxFilter(SfxAgain_Filter);
+#endif
 #ifdef SWOS_OS_ALIVE
     OsAlive_Enter();
-#ifndef PROBE_PEER
+#ifndef PROBE_STEPPED
     s_testRc = OsAlive_TestStart();
 #endif
 #endif
@@ -212,27 +233,57 @@ void DetProbe_FrameStart(void)
         g_stepInput = 1;
 #endif
         MatchStep_Reset();
-#ifndef PROBE_PEER
+        MatchStep_ResetControls();
+#ifndef PROBE_STEPPED
         scripted_input();
 #endif
     }
 #endif
 }
 
-/* After a frame: its checksum. */
+void DetProbe_FrameStart(void)
+{
+    frame_start();
+#if defined(AUDIO_SFX_FILTERED) && !defined(PROBE_STEPPED)
+    if (s_on) SfxAgain_Begin((int32_t)s_frame, 0);
+#endif
+}
+
+/* After a frame: SimState_Checksum above, the full hash below, both in the record: two proofs. */
 static uint32_t frame_hash(uint32_t frame)
 {
-    const uint64_t h = SimState_Hash(SIM_TIER_SIM);
+    const uint64_t h = (uint64_t)SimState_Checksum(SIM_TIER_SIM) << 32 | (uint32_t)SimState_Hash(SIM_TIER_SIM);
     if (frame < PROBE_FRAMES)
         for (int32_t i = 0; i < 8; i++)
             s_out[frame * 8 + i] = (uint8_t)(h >> (56 - 8 * i));
     return (uint32_t)h;
 }
 
+#ifdef AUDIO_SFX_FILTERED
+/* SOUND.BIN: every effect heard -- its frame, kind, channel, id, big-endian -- to compare a match
+ * with rollbacks to a plain one. */
+#define SOUNDS 2048
+static uint8_t  s_sounds[SOUNDS * 6];
+static uint32_t s_soundCount;
+static void sound_heard(int32_t frame, uint8_t kind, uint8_t channel, uint16_t id, int32_t late)
+{
+    uint8_t *o = s_sounds + s_soundCount * 6;
+    if (s_soundCount == SOUNDS) return;
+    s_soundCount++;
+    o[0] = (uint8_t)(frame >> 8); o[1] = (uint8_t)frame;
+    o[2] = (uint8_t)(kind | (late ? 0x80 : 0)); o[3] = channel;
+    o[4] = (uint8_t)(id >> 8); o[5] = (uint8_t)id;
+}
+#endif
+
 static void finish(void)
 {
     int16_t r;
-#if defined(SWOS_OS_ALIVE) && !defined(PROBE_PEER)
+#ifdef AUDIO_SFX_FILTERED
+    if (s_soundCount)
+        WriteFile((uint8_t *)"SOUND.BIN", s_sounds, s_soundCount * 6);
+#endif
+#if defined(SWOS_OS_ALIVE) && !defined(PROBE_STEPPED)
     {
         static uint32_t n[9];
         memcpy(n, OsAlive_TestEnd(), 32);
@@ -312,11 +363,13 @@ static void probe_pic(uint32_t frame)
     WriteFile(name, pic, sizeof pic);
 }
 #else
-#define probe_pic(frame) ((void)0)
+#define probe_pic(frame) ((void)(frame))
 #endif
 
 #ifdef PROBE_PEER
 #include "probe_peer.inc"
+#elif defined(PROBE_BENCH)
+#include "probe_bench.inc"
 #endif
 
 /* After a frame's vertical-blank wait: the interrupt's work, once (SDL; on the Amiga the
@@ -328,8 +381,8 @@ void DetProbe_AfterFrame(void)
         extern void _Int3TimerHandler(void);
         _Int3TimerHandler();
     }
-#elif defined(PROBE_PEER)
-    if (!s_resim) probe_pic(s_peer.frames);
+#elif defined(PROBE_STEPPED)
+    if (!s_resim) probe_pic(s_pic);
 #else
     if (s_on && s_frame) probe_pic(s_frame - 1);
 #endif

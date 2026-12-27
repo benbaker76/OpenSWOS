@@ -1,8 +1,8 @@
 # Online play on the 68k Amiga
 
 Status (2026-12-26, branch `amiga-netplay`): a PC and an emulated Amiga play a match against each
-other through GGPO-X, both rolling back, and every frame is the same on both. Scripted sticks in a
-test build: there is no menu, link or lobby yet, so nobody can play online on an Amiga. Nothing here
+other through GGPO-X, both rolling back, and every frame is the same on both. The Amiga's own
+stick, or a script, in a test build: there is no menu, link or lobby yet, so nobody can play online on an Amiga. Nothing here
 is in a normal build. Aim: a 68060 minimum.
 
 ## What is proved, all in FS-UAE
@@ -14,9 +14,11 @@ is in a normal build. Aim: a 68060 minimum.
 | the keyboard? | a key typed through `input.device`: 300 of 300 reads right |
 | the rollback? | PC against Amiga through GGPO-X, 60 ms + 20 jitter + 5% loss, the PC slowed by 45 ms a frame: 600 of 600 frames equal to a plain run's on BOTH. The Amiga loaded a state 56 times (up to 7 frames back) and played 155 frames again |
 | the picture after one? | the shown screen every 50 frames against a plain Amiga run's: 10 of 11 pixel for pixel; the other was a guessed frame, its camera 10 lines off |
+| the real stick? | `PROBE_STICK`: FS-UAE's port 1 stick, all four directions and fire, pressed from its keyboard during the match: the PC applied the same input on every frame, 600 of 600 frames equal |
+| the sounds? | a plain Amiga run's 6 effects; with 196 frames played again the same 6, none twice, one late. In the speed test, 10 repeats kept silent of 16 |
 | fast enough? | not known: see "Cost" |
 
-Not shown: a real stick or key in a hand (the script goes in where `OsAlive_ReadInput`'s bytes will), bookings, penalties, other teams, real hardware, a real network driver
+Not shown: a second button in a hand, bookings, penalties, other teams, real hardware, a real network driver
 (the socket library was FS-UAE's own, `--bsdsocket_library=1`; not Roadshow or AmiTCP_NG).
 
 ## The two rules that had to be alike
@@ -25,9 +27,20 @@ Not shown: a real stick or key in a hand (the script goes in where `OsAlive_Read
   play SDL's rule (`camera.c`, `game_loop.c`, under `SWOS_DET_PROBE` and `SWOS_AMIGA_NETPLAY`).
 - `contest_own_ratings`: on offline on SDL, off online and on the Amiga.
 
-Left out of the probe's hash, the display's alone: `probe_skips` in `src/sim_state.c`. They must
-leave the real checksum too, or be made alike. One 68060 run also differed for 34 frames
-(1253-1286) and healed; a second did not. Not identified.
+- The kick gate: `GateKickSampleAndCrowd` asks the audio interrupt whether the last sound has ended,
+  and what it decides (`_lastKickSampleTick`) is match state. An online Amiga gates what is heard
+  instead (`audio.c`), as SDL does. Probably the 34 frames (1253-1286) one 68060 run differed for and
+  healed; not proved, it happened once.
+- What the sticks did before the kick-off: `MatchStep_ResetControls`, on both. A stick held through
+  the start made frame 0 differ.
+
+Left out of the checksum, the display's alone: `display_only` in `src/sim_state.c`.
+
+## The sync check
+`SimState_Checksum`: the hash's values, a longword at a time, animation pointers remembered; 3.2 ms
+against 14.5 (FS-UAE 68040), taken on one frame in 8 (`SIM_CHECKSUM_EVERY`; the others send 0): 0.4 ms
+a frame. A desync shows up to 8 frames later than before. Both peers must send it: **the PC's live
+match still sends `SimState_Hash`**, so the lobby's work changes it there and raises `NETPLAY_COMPAT`.
 
 ## A match with AmigaDOS running (`src/amiga_os_alive.c`)
 The game normally takes the vectors and turns every other interrupt off. `OsAlive_Enter` gives
@@ -54,8 +67,20 @@ keys and the mouse from the Workbench behind.
 - With the OS alive gdb cannot stop the match. `-DPROBE_TRAIL` sends a datagram at each step to
   127.0.0.1:19780: the last one says where it hung.
 
-FS-UAE 68040 "max" speed, a frame: shown 16.6 ms (blits included), **played again 0.9**, state save
-0.6, load 0.8, network 1.0. The hash is 14.5, and a match takes it every frame.
+- **A sound is started once** (`src/sfx_again.c`, the PC's own filter, shared): a frame played again
+  starts only what it did not start before.
+
+FS-UAE 68040 "max" speed, a frame: shown 7 ms in play (blits included), **played again 0.2**, state save
+0.6, load 0.6, network 1.0, sync check 0.4. The worst rollback (8 back) is 10 ms. The bench's menus are
+30-80 ms a frame, with a rollback or without: the same drawing as offline.
+
+## The speed test, for a real 68060 or a PiStorm
+`PROBE_BENCH` (`src/probe_bench.inc`): no network, one Amiga. The scripted match for a minute, a state
+saved every frame, an 8-frame rollback every tenth, and `SPEED.TXT` with the times. It needs an FPU and
+the game's drawer.
+```
+make -f Makefile.amiga NETPLAY=1 EXTRA_CFLAGS="-DSWOS_DET_PROBE -DPROBE_HUMANS -DPROBE_BENCH -DPROBE_LIGHT -DPROBE_DELAY=2 -DPROBE_FRAMES=3000"
+```
 
 ## Cost (cycle-exact A1200, 68020, 8 MB fast; ms)
 camera and timers 0.5, the match 2.2, scroll 1.1, sprites 8.1; saving the SIM state 8.6 (with long
@@ -68,12 +93,9 @@ The `-m68020` build has ~700 64-bit multiplies and divides, which a 68060 does n
 `-m68020-60` avoids them, and needs `__muldi3` and `__divdi3`, which `-nostdlib` leaves out.
 
 ## Next
-1. The hash: every pointer in the state is looked up in lists. Take it on some frames only, or make it faster.
-2. This player's input (`OsAlive_ReadInput`) sent, in place of the script.
-3. Sounds: a replayed frame still starts its own again (`audio.c`'s filter is SDL's only). The
-   highlights miss what a replayed frame corrected.
-4. The link and lobby, then Roadshow and AmiTCP_NG over a real driver (A2065).
-5. A real 68060 or a PiStorm: no emulator here can say whether it is fast enough.
+1. The speed test on a real 68060 or a PiStorm: no emulator here can say whether it is fast enough.
+2. The highlights miss what a replayed frame corrected.
+3. The link and lobby (and the PC sending `SimState_Checksum`), then Roadshow and AmiTCP_NG over a real driver (A2065).
 
 ## Running it
 ```
@@ -95,3 +117,7 @@ scripts/amiga/lag_proxy.py 75 60 20 5          # seconds, delay, jitter (ms), lo
 `PROBE_SLOW=45` on the PC makes the Amiga the one that rolls back. Both write `PEER.BIN` (the counters of
 `s_peer`) and `PROBE.BIN`, to compare with a run of the same without `PROBE_PEER`. `-DPROBE_PIC=50` on
 the Amiga keeps the shown screen every 50 frames.
+`-DPROBE_STICK` on the Amiga sends its real stick; compare the two machines' files then, not a plain
+run's. `PROBE_SCRIPT=38` (a define on the Amiga, the environment on the PC) plays a match with more
+sounds and the bench. `PROBE_LIGHT` leaves the full hash out. `SOUND.BIN`: every effect heard; `INPUT.BIN`:
+every input applied.

@@ -513,7 +513,7 @@ should ever be survivable rather than fatal.
 A frame GGPO plays again has already been played once, and the sound effects it started were
 heard then. Replaying them would repeat every kick, whistle and crowd chant of the rolled-back
 frames, up to eight frames late, once per rollback. Effects are now gated
-(`include/audio_sfx_filter.h`, installed by `netplay_match.c`):
+(`include/audio_sfx_filter.h`, installed by `netplay_match.c`; the filter itself is `src/sfx_again.c`, the Amiga's too):
 
 - Every effect a frame starts -- a preset (`AudioApplyPresetToChannels`) or a wave
   (`AudioChannelQueueNextWaveIfEnabled`), the only two ways the match starts one on SDL -- is

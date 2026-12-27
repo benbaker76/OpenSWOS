@@ -57,6 +57,43 @@ void MatchStep_Reset(void)
     memset(&g_matchInputLatch, 0, sizeof g_matchInputLatch);
 }
 
+/* The joystick history the game keeps between frames -- the registry's "controls"
+ * block (src/sim_state.c) -- back to its boot state, all zero.
+ *
+ * Player1StatusProc/Player2StatusProc carry a fire counter, a last-fired flag and the
+ * was/press edge detectors from one call to the next, and they run in the MENUS too. A
+ * player who pressed START left their counter mid-count: two peers came out of the
+ * lobby with _pl1FireCounter 2 against 0, and desynced on frame 1. The directions
+ * themselves are recomputed from the registers on every call; they are cleared only
+ * so the whole block starts the same. The live test never met this -- it skips the
+ * front end, so its controls were still at boot. */
+void MatchStep_ResetControls(void)
+{
+    extern uint16_t _pl1Direction[1], _pl2Direction[1];
+    extern uint8_t  _pl1Fire, _pl2Fire, _pl1ShortFire, _pl2ShortFire;
+    extern uint8_t  _pl1Up, _pl1Down, _pl1Left, _pl1Right, _pl2Up, _pl2Down, _pl2Left, _pl2Right;
+    extern uint8_t  _pl1UpRight, _pl1UpLeft, _pl1DownLeft, _pl1DownRight;
+    extern uint8_t  _pl2UpRight, _pl2UpLeft, _pl2DownLeft, _pl2DownRight;
+    extern uint8_t  _pl1WasUp, _pl1WasDown, _pl1WasLeft, _pl1WasRight;
+    extern uint8_t  _pl2WasUp, _pl2WasDown, _pl2WasLeft, _pl2WasRight;
+    extern uint8_t  _pl1UpPress, _pl1DownPress, _pl1LeftPress, _pl1RightPress;
+    extern uint8_t  _pl2UpPress, _pl2DownPress, _pl2LeftPress, _pl2RightPress;
+    extern uint16_t _pl1FireCounter[1], _pl2FireCounter[1];
+    extern uint8_t  _pl1LastFired, _pl2LastFired, _subsFire;
+
+    _pl1Direction[0] = _pl2Direction[0] = 0;
+    _pl1Fire = _pl2Fire = _pl1ShortFire = _pl2ShortFire = 0;
+    _pl1Up = _pl1Down = _pl1Left = _pl1Right = _pl2Up = _pl2Down = _pl2Left = _pl2Right = 0;
+    _pl1UpRight = _pl1UpLeft = _pl1DownLeft = _pl1DownRight = 0;
+    _pl2UpRight = _pl2UpLeft = _pl2DownLeft = _pl2DownRight = 0;
+    _pl1WasUp = _pl1WasDown = _pl1WasLeft = _pl1WasRight = 0;
+    _pl2WasUp = _pl2WasDown = _pl2WasLeft = _pl2WasRight = 0;
+    _pl1UpPress = _pl1DownPress = _pl1LeftPress = _pl1RightPress = 0;
+    _pl2UpPress = _pl2DownPress = _pl2LeftPress = _pl2RightPress = 0;
+    _pl1FireCounter[0] = _pl2FireCounter[0] = 0;
+    _pl1LastFired = _pl2LastFired = _subsFire = 0;
+}
+
 /* JOY0DAT/JOY1DAT encoding, identical to input_sdl.c's encode_joydat -- the same registers
  * the SDL input path writes, so Player1StatusProc/Player2StatusProc decode the input
  * exactly as they decode a real stick. */

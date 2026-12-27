@@ -7,6 +7,7 @@
 #include "ggponet.h"
 #include "game_loop.h"
 #include "sim_only.h"
+#include "endian_helpers.h"
 #ifdef SWOS_SDL_BUILD
 #include <stdlib.h>
 #include <time.h>
@@ -43,12 +44,13 @@ void DetProbe_AfterFrame(void);
 
 static struct {
     uint32_t rc, frames, resims, loads, deepest, stalls, waits, desyncs, gone;
-    uint32_t usPlay, usSim, usSave, usLoad, usHash, usNet, bytes, wallMs;
+    uint32_t usPlay, usSim, usSave, usLoad, usHash, usNet, bytes, wallMs, usProof, sounds, soundsLate, soundsAgain;
 } s_peer;                               /* PEER.BIN */
 
 static GGPOSession     *s_ggpo;
 static GGPOPlayerHandle s_me;
 static uint32_t         s_since;            /* the last frame played, or the start: a stuck match ends */
+#define s_pic s_peer.frames
 static int32_t          s_running, s_resim, s_waitFrames;
 static uint8_t         *s_free[PEER_WINDOW + 4];
 static int32_t          s_frees;
@@ -109,7 +111,12 @@ static void cb_free(void *c, void *buf)
     else free(buf);
 }
 
-/* One frame, first played or played again; its hash, for the record and for GGPO's desync check. */
+/* INPUT.BIN: both players' input for each frame, as finally played. */
+static uint8_t s_inputs[PROBE_FRAMES * MATCH_PLAYERS * MATCH_INPUT_SIZE];
+
+/* One frame, first played or played again; its checksum for GGPO's desync check (one frame in
+ * SIM_CHECKSUM_EVERY), and its full hash for the record. PROBE_LIGHT: no full hash, which no real
+ * match takes -- the record is the checksums alone. */
 static uint16_t peer_step(const uint8_t *in)
 {
     MatchPlayerInput p[MATCH_PLAYERS];
@@ -117,6 +124,9 @@ static uint16_t peer_step(const uint8_t *in)
     uint32_t t = net_us(), h;
     GameFrameResult r;
     ggpo_get_current_frame(s_ggpo, &frame);
+    if (frame < PROBE_FRAMES)
+        memcpy(s_inputs + (uint32_t)frame * (MATCH_PLAYERS * MATCH_INPUT_SIZE), in, MATCH_PLAYERS * MATCH_INPUT_SIZE);
+    SfxAgain_Begin(frame, s_resim);
     for (int32_t i = 0; i < MATCH_PLAYERS; i++)
         MatchStep_UnpackInput(&p[i], in + i * MATCH_INPUT_SIZE);
     MatchStep_ApplyInput(p, -1);
@@ -124,9 +134,18 @@ static uint16_t peer_step(const uint8_t *in)
     r = GameLoop_Frame();
     trail(4, (uint32_t)r);
     *(s_resim ? &s_peer.usSim : &s_peer.usPlay) += net_us() - t;
+    SfxAgain_End();
     t = net_us();
-    h = frame_hash((uint32_t)frame);
+    h = (uint32_t)frame % SIM_CHECKSUM_EVERY ? 0 : SimState_Checksum(SIM_TIER_SIM);
     s_peer.usHash += net_us() - t;
+#ifdef PROBE_LIGHT
+    if (frame < PROBE_FRAMES)
+        BE_WRITE_U32(s_out + (uint32_t)frame * 8, h);
+#else
+    t = net_us();
+    frame_hash((uint32_t)frame);
+    s_peer.usProof += net_us() - t;
+#endif
     MatchStep_AdvanceClock();
     trail(5, h);
     GameLoop_EndFrame(!s_resim);
@@ -173,12 +192,14 @@ static void peer_finish(uint32_t rc)
     static uint8_t out[sizeof s_peer];
     const uint32_t *v = (const uint32_t *)&s_peer;
     s_peer.rc = rc;
+    s_peer.sounds = g_sfxAgain.played; s_peer.soundsLate = g_sfxAgain.late; s_peer.soundsAgain = g_sfxAgain.repeats;
     if (s_ggpo) ggpo_close_session(s_ggpo);
     net_close();
     for (uint32_t i = 0; i < sizeof s_peer / 4; i++)
         for (int32_t b = 0; b < 4; b++)
             out[i * 4 + b] = (uint8_t)(v[i] >> (24 - 8 * b));
     WriteFile((uint8_t *)"PEER.BIN", out, sizeof out);
+    WriteFile((uint8_t *)"INPUT.BIN", s_inputs, sizeof s_inputs);
     finish();
 }
 
@@ -244,11 +265,15 @@ GameFrameResult DetProbe_PeerFrame(void)
         script_next(script);
         scripted++;
     }
+#if defined(PROBE_STICK) && !defined(SWOS_SDL_BUILD)
+    OsAlive_ReadInput(mine);            /* the real stick, buttons and keys, not the script */
+#else
     MatchStep_PackInput(&script[PROBE_PEER - 1], mine);
+#endif
     for (;;) {
-        t = net_us(); sim = s_peer.usSim + s_peer.usHash + s_peer.usSave + s_peer.usLoad;
+        t = net_us(); sim = s_peer.usSim + s_peer.usHash + s_peer.usProof + s_peer.usSave + s_peer.usLoad;
         ggpo_idle(s_ggpo);
-        s_peer.usNet += net_us() - t - (s_peer.usSim + s_peer.usHash + s_peer.usSave + s_peer.usLoad - sim);
+        s_peer.usNet += net_us() - t - (s_peer.usSim + s_peer.usHash + s_peer.usProof + s_peer.usSave + s_peer.usLoad - sim);
         if (net_us() - s_since > (s_running ? 20u : 120u) * 1000000u)
             peer_finish(s_running ? 31 : 30);       /* stuck, or nobody came */
         ggpo_get_confirmed_frame(s_ggpo, &confirmed);

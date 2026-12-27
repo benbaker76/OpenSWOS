@@ -66,15 +66,18 @@ extern int16_t PlaySong(uint8_t *name, uint8_t *dest);  /* asset_loader.c */
 /* ---- Pointer to each channel by index ---- */
 static AudioChannel *audioChannels[4];
 
-#ifdef SWOS_SDL_BUILD
+#ifdef AUDIO_SFX_FILTERED
 /* include/audio_sfx_filter.h: netplay's gate on the effects a re-simulated frame starts. */
-static AudioSfxFilter   s_sfxFilter;
-static AudioSfxObserver s_sfxObserver;
+static AudioSfxFilter s_sfxFilter;
 
 void Audio_SetSfxFilter(AudioSfxFilter filter)
 {
     s_sfxFilter = filter;
 }
+#endif
+
+#ifdef SWOS_SDL_BUILD
+static AudioSfxObserver s_sfxObserver;
 
 void Audio_SetSfxObserver(AudioSfxObserver observer)
 {
@@ -521,6 +524,10 @@ void AudioApplyPresetToChannels(uint16_t presetId)
     uint16_t noteId;
 
     presetId &= 0x3F;
+#ifdef AUDIO_SFX_FILTERED
+    if (s_sfxFilter && !s_sfxFilter(AUDIO_SFX_PRESET, 0xFF, presetId))
+        return;
+#endif
 
     /* bankSectionPtrs[2] is the preset table pointer */
     presetTable = _audioState.bankSectionPtrs[2];
@@ -614,6 +621,22 @@ void AudioChannelQueueNextWaveIfEnabled(uint16_t channel, uint16_t waveId)
     uint32_t waveOffset;
     uint8_t *waveData;
 
+#ifdef AUDIO_SFX_FILTERED
+    if (s_sfxFilter && !s_sfxFilter(AUDIO_SFX_WAVE, (uint8_t)(channel & 3), waveId))
+        return;
+    {   /* GateKickSampleAndCrowd's test, on what is heard and not in the match (the SDL half above) */
+        extern volatile uint8_t _audioDbgFlagA;
+        static uint16_t s_lastWave;
+        if ((channel & 3) == 3) {
+            if ((waveId == SFX_BALL_BOUNCE_1 || waveId == SFX_BALL_PASSED_OR_TACKLED ||
+                 waveId == SFX_BALL_KEEPER_SAFE_2 || waveId == SFX_BALL_SHOT_HEADER_LOW ||
+                 waveId == SFX_BALL_BOUNCE_3) && (_audioDbgFlagA & 0x80) &&
+                s_lastWave != SFX_CROWD_KEEPERSAVES && s_lastWave != SFX_CROWD_NEARMISS)
+                return;
+            s_lastWave = waveId;
+        }
+    }
+#endif
     /* Check modeFlags bit 2 (audioFlags bit 2 in asm) */
     if (!(_audioState.modeFlags & 0x04))
         return;

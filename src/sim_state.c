@@ -1281,18 +1281,8 @@ uint32_t SimState_DumpHashed(uint8_t *dst, uint32_t cap, uint32_t tiers)
 #endif
 
 #ifdef SWOS_DET_PROBE
-/* What the two targets' displays make differently (the crowd's tile numbers, the draw list with
- * SDL's second corner flag, the widescreen score panels, the fade): not compared by the probe. */
-static int32_t probe_skips(const char *name)
-{
-    static const char *const k[] = { "_fadeInitFlag", "_fadeState", "_pitchDatBuffer:top_fans",
-        "_pitchDatBuffer:bottom_fans", "_sortedSprites", "_numSpritesToRender",
-        "_gridUpperRowExtraSprite", "_gridMiddleRowExtraSprite", "_gridBottomRowExtraSprite" };
-    for (uint32_t i = 0; i < sizeof k / sizeof k[0]; i++)
-        if (strcmp(name, k[i]) == 0)
-            return 1;
-    return 0;
-}
+static int32_t display_only(const char *name);
+#define probe_skips(name) display_only(name)    /* (the probe compares across the two targets) */
 #else
 #define probe_skips(name) 0
 #endif
@@ -1326,6 +1316,122 @@ uint64_t SimState_Hash(uint32_t tiers)
     s_hashUnidentified = unidentified;
     return h;
 }
+
+#if defined(SWOS_SDL_BUILD) || defined(SWOS_AMIGA_NETPLAY) || defined(SWOS_DET_PROBE)
+/* ---- the peers' checksum (sim_state.h SimState_Checksum) ----
+ * SimState_Hash goes a byte at a time through a 64-bit multiply, and looks every animation
+ * pointer up in ~100 tables: 115 ms on a 68020. The same values here, a longword at a time. */
+static inline uint32_t sum_mix(uint32_t h, uint32_t v)
+{
+    h ^= v;
+    h = (h << 13) | (h >> 19);
+    return h * 5u + 0xe6546b64u;        /* (one to one in h: a single difference always shows) */
+}
+
+/* An animation table or frame array by its address: constant data, so an answer stays right. */
+static uint32_t sum_static_pointer(uint32_t kind, uintptr_t p)
+{
+    static struct { uintptr_t p; uint32_t kind, word; } known[256];
+    const uint32_t at = (uint32_t)((p >> 1) ^ (p >> 9)) & 255u;
+    if (known[at].p != p || known[at].kind != kind) {
+        uint32_t word;
+        if (!identify(kind, p, &word))
+            word = IDENTITY_UNKNOWN;
+        known[at].p = p;
+        known[at].kind = kind;
+        known[at].word = word;
+    }
+    return known[at].word;
+}
+
+static uint32_t sum_pointer(uint32_t kind, uintptr_t p)
+{
+    uint32_t word;
+    if (p == 0) return IDENTITY_NULL;
+    if (kind == SIM_PTR_ANIM_TABLE || kind == SIM_PTR_FRAME_INDICES)
+        return sum_static_pointer(kind, p);
+    if (kind == SIM_PTR_SPRITE && p != UINTPTR_MAX) {   /* identify's answer, its list not built */
+        for (uint32_t i = 0; i < TEAM_SPRITES_MAX && (uintptr_t)_teamSpritesTable[i] != UINTPTR_MAX; i++)
+            if ((uintptr_t)_teamSpritesTable[i] == p)
+                return (i << 16) + 1;
+        return IDENTITY_UNKNOWN;
+    }
+    return identify(kind, p, &word) ? word : IDENTITY_UNKNOWN;
+}
+
+/* (Unaligned: the byte runs start anywhere. A 68020 reads a longword at any address.) */
+#ifdef SWOS_SDL_BUILD
+static inline uint32_t sum_be32(const uint8_t *p) { return BE_READ_U32(p); }
+static inline uint32_t sum_n32(const uint8_t *p) { uint32_t v; memcpy(&v, p, 4); return v; }
+static inline uint16_t sum_n16(const uint8_t *p) { uint16_t v; memcpy(&v, p, 2); return v; }
+#else
+#define sum_be32(p) (*(const uint32_t *)(p))
+#define sum_n32(p)  (*(const uint32_t *)(p))
+#define sum_n16(p)  (*(const uint16_t *)(p))
+#endif
+
+static uint32_t sum_field(uint32_t h, const SimField *f, const uint8_t *in, uint32_t count)
+{
+    switch (f->type) {
+    case SIM_FIELD_BYTES:
+        for (; count >= 4; count -= 4, in += 4) h = sum_mix(h, sum_be32(in));
+        for (; count; count--) h = sum_mix(h, *in++);
+        return h;
+    case SIM_FIELD_WORD16:              /* in pairs, the first the high half */
+#ifdef SWOS_SDL_BUILD
+        for (; count >= 2; count -= 2, in += 4) h = sum_mix(h, (uint32_t)sum_n16(in) << 16 | sum_n16(in + 2));
+#else
+        for (; count >= 2; count -= 2, in += 4) h = sum_mix(h, sum_n32(in));
+#endif
+        return count ? sum_mix(h, sum_n16(in)) : h;
+    case SIM_FIELD_WORD32:
+        for (; count; count--, in += 4) h = sum_mix(h, sum_n32(in));
+        return h;
+    case SIM_FIELD_POINTER: {
+        uintptr_t v;
+        memcpy(&v, in, sizeof v);
+        return sum_mix(h, sum_pointer(f->kind, v));
+    }
+    default:                            /* LOCAL: this display's. Tile slots: display_only's regions */
+        return h;
+    }
+}
+
+/* What the two targets' displays make differently, and the match reads nothing of: the crowd's
+ * tiles, the draw list with SDL's second corner flag, the widescreen score panels, the fade. */
+static int32_t display_only(const char *name)
+{
+    static const char *const k[] = { "_fadeInitFlag", "_fadeState", "_pitchDatBuffer:top_fans",
+        "_pitchDatBuffer:bottom_fans", "_sortedSprites", "_numSpritesToRender",
+        "_gridUpperRowExtraSprite", "_gridMiddleRowExtraSprite", "_gridBottomRowExtraSprite" };
+    for (uint32_t i = 0; i < sizeof k / sizeof k[0]; i++)
+        if (strcmp(name, k[i]) == 0)
+            return 1;
+    return 0;
+}
+
+uint32_t SimState_Checksum(uint32_t tiers)
+{
+    static uint8_t skip[MAX_REGIONS];       /* 1: counted; 2: not (display_only, asked once) */
+    uint32_t h = 0x811c9dc5u;
+    for (int32_t i = 0; i < g_simStateRegionCount; i++) {
+        const SimStateRegion *r = &g_simStateRegions[i];
+        const SimLayout *l = r->layout;
+        const uint8_t *p = (const uint8_t *)r->addr;
+        if (!skip[i]) skip[i] = display_only(r->name) ? 2 : 1;
+        if (skip[i] == 2 || !SimState_RegionActive(i, tiers)) continue;
+        if (l->fieldCount == 1 && l->fields[0].type <= SIM_FIELD_WORD32) {     /* an array of one type */
+            h = sum_field(h, &l->fields[0], p, r->size / l->stride);
+            continue;
+        }
+        for (uint32_t off = 0; off < r->size; off += l->stride)
+            for (uint32_t k = 0; k < l->fieldCount; k++)
+                h = sum_field(h, &l->fields[k], p + off + l->fields[k].offset, l->fields[k].count);
+    }
+    return h;
+}
+
+#endif  /* the peers' checksum */
 
 uint32_t SimState_HashUnidentified(void)
 {
