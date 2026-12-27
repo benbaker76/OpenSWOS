@@ -661,7 +661,9 @@ static int32_t cbSave(void *ctx, uint8_t **state, int32_t *len, int32_t *checksu
         return 0;
     SimState_Save(buf, SIM_TIER_ALL);
     sim = stateHash(SIM_TIER_SIM);
-    view = stateHash(SIM_TIER_VIEW);
+    /* The VIEW tier counts only where the saves' checksums are compared (synctest) or a trace is
+     * written: between peers GGPO compares the frame's (peerChecksum), a save's only goes to its log. */
+    view = s_np.mode == NETPLAY_MATCH_SYNCTEST || s_np.tracePath ? stateHash(SIM_TIER_VIEW) : 0;
     both = sim ^ ((view << 1) | (view >> 63));
     *state = buf;
     *len = (int32_t)s_np.stateSize;
