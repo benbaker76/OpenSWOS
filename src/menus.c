@@ -6168,6 +6168,14 @@ void ExitOptions(void)
    flag==0: during-match status bits (mask 0x1C), flag!=0: after-match bits (mask 0x03) */
 extern uint16_t ShouldApplyRandomPlayerStatusAfterSim(void);
 
+/* A light injury, which keeps nobody out: the face with it, one for each of the original's three.
+ * The fourth face (player_face3.h) has the black one's: the sprite after it is the cross with a 1,
+ * out for a match, and he looked injured and could play. */
+static uint16_t light_injury_icon(uint16_t face)
+{
+    return (uint16_t)(0x99 + (face == 3 ? 2 : face));
+}
+
 __attribute__((used, externally_visible))
 void SetSquadMenuEntryStatusSprite(MenuEntry *entry, PlayerFile *playerFile, uint16_t flag)
 {
@@ -6188,7 +6196,7 @@ void SetSquadMenuEntryStatusSprite(MenuEntry *entry, PlayerFile *playerFile, uin
                 return;
             }
             if (d3 == 0x20) {
-                entry->fgWord = d1 + 0x99;
+                entry->fgWord = light_injury_icon(d1);
                 return;
             }
             goto injury_0;
@@ -6233,7 +6241,7 @@ void SetSquadMenuEntryStatusSprite(MenuEntry *entry, PlayerFile *playerFile, uin
             return;
         }
         if (d3 == 0x20) {
-            entry->fgWord = d1 + 0x99;
+            entry->fgWord = light_injury_icon(d1);
             return;
         }
         goto injury_1;
@@ -6297,7 +6305,7 @@ void SetSquadMenuEntryStatusSprite_AfterSim(MenuEntry *entry, PlayerFile *player
         return;
     }
     if (d3 == 0x20) {
-        entry->fgWord = d1 + 0x99;
+        entry->fgWord = light_injury_icon(d1);
         return;
     }
     /* Injured */
