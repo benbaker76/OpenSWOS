@@ -342,6 +342,13 @@ void ShowHighlights(void)
 
     viewAndRestoreMenu(ViewHighlights);
 
+#ifdef SWOS_SDL_BUILD
+    /* What the viewer was playing ends with it: the menu music's start stopped it, so with
+     * MENU MUSIC off the crowd went on in the menus. */
+    { extern void StopAudioAndClearFlags(void); extern void AudioSDL_SilenceSfx(void);
+      StopAudioAndClearFlags(); AudioSDL_SilenceSfx(); }
+#endif
+
     InitMenuMusic();
     if (_menuMusic != 0)
         TryPlayMusic();
