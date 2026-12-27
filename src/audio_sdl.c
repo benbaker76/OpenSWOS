@@ -145,9 +145,9 @@ static int16_t           s_out_buf[48000 * 2 / 50 + 128];
  *
  * WASM runs single-threaded and pumps audio once per emscripten_sleep frame,
  * which jitters more (browser scheduling / GC) than a native timer thread — a
- * deeper queue rides that out. Paired with the real-audio fill loop (below /
- * Platform_RenderFrame) instead of the native silence-pad. */
-#ifdef SWOS_WASM_BUILD
+ * deeper queue rides that out. Android gets it as well: some of its devices take
+ * the sound in larger pieces than they are asked to (a TV box over HDMI). */
+#if defined(SWOS_WASM_BUILD) || defined(__ANDROID__)
 #define QUEUE_TARGET_MS  120
 #else
 #define QUEUE_TARGET_MS  80
@@ -164,6 +164,32 @@ static int16_t           s_out_buf[48000 * 2 / 50 + 128];
 static SDL_Thread  *s_pump_thread;
 static volatile int s_pump_run;
 static int audio_pump_thread(void *unused);
+
+
+/* What the device does with the queue, for the log (audio_report): with s_mtx held. */
+static Uint32 s_lastQueued;     /* the queue as the last look left it, 0 after a clear */
+static Uint32 s_maxTaken;       /* the most bytes gone between two looks */
+static Uint32 s_lastLook, s_maxLookGap;     /* ms */
+static int    s_ranEmpty;       /* times the queue was found empty: a gap in the sound is likely */
+
+static void clear_queue(void)
+{
+    SDL_ClearQueuedAudio(s_audio_dev);
+    s_lastQueued = 0;           /* (emptied on purpose) */
+}
+
+static void queue_looked_at(Uint32 queued)
+{
+    const Uint32 now = SDL_GetTicks();
+    if (s_lastLook && now - s_lastLook > s_maxLookGap)
+        s_maxLookGap = now - s_lastLook;
+    s_lastLook = now;
+    if (s_lastQueued > queued && s_lastQueued - queued > s_maxTaken)
+        s_maxTaken = s_lastQueued - queued;
+    if (s_lastQueued && !queued)
+        s_ranEmpty++;
+    s_lastQueued = queued;
+}
 
 int AudioSDL_Init(int mono)
 {
@@ -204,6 +230,9 @@ int AudioSDL_Init(int mono)
         fprintf(stderr, "SDL_OpenAudioDevice: %s\n", SDL_GetError());
         return -1;
     }
+    fprintf(stderr, "[audio] %s: %d Hz, %d channels, %d samples a buffer (%d ms), %d ms queued ahead\n",
+            SDL_GetCurrentAudioDriver(), s_audio_spec.freq, s_audio_spec.channels, s_audio_spec.samples,
+            s_audio_spec.freq ? s_audio_spec.samples * 1000 / s_audio_spec.freq : 0, QUEUE_TARGET_MS);
     s_master_volume = 0;
     SDL_PauseAudioDevice(s_audio_dev, 0);
 
@@ -231,7 +260,7 @@ void AudioSDL_PauseAndClear(void)
 {
     if (s_audio_dev) {
         SDL_PauseAudioDevice(s_audio_dev, 1);
-        SDL_ClearQueuedAudio(s_audio_dev);
+        clear_queue();
     }
 }
 
@@ -246,14 +275,15 @@ void AudioSDL_Shutdown(void)
     }
     if (s_audio_dev) {
         SDL_PauseAudioDevice(s_audio_dev, 1);
-        SDL_ClearQueuedAudio(s_audio_dev);
+        clear_queue();
         SDL_CloseAudioDevice(s_audio_dev);
         s_audio_dev = 0;
     }
     if (s_mtx) { SDL_DestroyMutex(s_mtx); s_mtx = NULL; }
 }
 
-/* Produce audio and queue it into SDL. Called once per game tick
+/* One 20 ms tick of sound queued: 1, or 0 when the queue is full enough.
+ * AudioSDL_Tick calls it until it is. Called once per game tick
  * (50 Hz) from BOTH the main thread (via Platform_RenderFrame) and the
  * SDL_AddTimer worker (tick_timer_cb). Either thread is sufficient;
  * having both means audio keeps flowing even when one is blocked
@@ -279,13 +309,13 @@ void AudioSDL_Shutdown(void)
  * If both threads arrive simultaneously, the loser sees the queue
  * already topped up and bails out — guaranteeing the song state
  * advances at most once per "queue underflow event", not twice. */
-void AudioSDL_Tick(void)
+static int audio_tick(void)
 {
-    if (!s_audio_dev) return;
+    if (!s_audio_dev) return 0;
 
     const int freq = s_audio_spec.freq ? s_audio_spec.freq : AUDIO_SAMPLE_RATE;
     const int samples_per_tick = (freq * 2) / 50;        /* mix samples (stereo) per 50 Hz tick */
-    if (samples_per_tick > (int)(sizeof s_mix_buf / sizeof s_mix_buf[0])) return;   /* safety */
+    if (samples_per_tick > (int)(sizeof s_mix_buf / sizeof s_mix_buf[0])) return 0;   /* safety */
     const Uint32 out_bytes = (Uint32)samples_per_tick * 2;   /* S16 device bytes to queue */
 
     /* Queue sizes are device (S16) bytes = 4 per stereo frame. */
@@ -298,9 +328,10 @@ void AudioSDL_Tick(void)
      * both calling RJP1_HandleTick for the same tick (which would
      * double-step the song state). */
     Uint32 queued_bytes = SDL_GetQueuedAudioSize(s_audio_dev);
+    queue_looked_at(queued_bytes);
     if (queued_bytes >= target_bytes) {
         SDL_UnlockMutex(s_mtx);
-        return;
+        return 0;
     }
 
     if (s_cut_solo) {               /* (a cutscene: its sound alone) */
@@ -322,8 +353,9 @@ void AudioSDL_Tick(void)
             s_out_buf[i * 2] = s_out_buf[i * 2 + 1] = (int16_t)(smp < -32768 ? -32768 : smp > 32767 ? 32767 : smp);
         }
         SDL_QueueAudio(s_audio_dev, s_out_buf, out_bytes);
+        s_lastQueued += out_bytes;
         SDL_UnlockMutex(s_mtx);
-        return;
+        return 1;
     }
 
     if (s_fade_left > 0) {
@@ -458,22 +490,43 @@ void AudioSDL_Tick(void)
     /* Enqueue inside the lock so a concurrent caller's queue re-check sees the
      * new size. SDL_QueueAudio is internally locked; nesting s_mtx is safe. */
     SDL_QueueAudio(s_audio_dev, s_out_buf, out_bytes);
-
-#ifndef SWOS_WASM_BUILD
-    /* If a long main-thread stall left us under target, top up with silence
-     * rather than mixing multiple ticks (which would desync the fade tempo).
-     * WASM does NOT do this — it would stutter, since the once-per-frame pump
-     * regularly leaves us under target. Instead AudioSDL_Tick is called in a
-     * loop (Platform_RenderFrame) so the queue fills with REAL ticks; the device
-     * drains at real time so the song tempo stays correct. */
-    queued_bytes = SDL_GetQueuedAudioSize(s_audio_dev);
-    if (queued_bytes + out_bytes < target_bytes) {
-        SDL_memset(s_out_buf, 0, (size_t)out_bytes);
-        SDL_QueueAudio(s_audio_dev, s_out_buf, out_bytes);
-    }
-#endif
+    s_lastQueued += out_bytes;
 
     SDL_UnlockMutex(s_mtx);
+    return 1;
+}
+
+/* Fill the queue up to its target, with real ticks only: the device plays them in real time, so
+ * the song's tempo stays right however late this comes. (Silence was put in here once, when one
+ * tick was not enough: a device that takes more than 40 ms at a time then had a hole in the
+ * music at every turn.) The bound is for a device that takes them as fast as they come. */
+void AudioSDL_Tick(void)
+{
+    for (int i = 0; i < 32 && audio_tick(); i++)
+        ;
+}
+
+/* How the device takes the sound, once after ten seconds and then each minute it ran dry in. */
+static void audio_report(void)
+{
+    static Uint32 s_next = 10000, s_start;
+    const Uint32 now = SDL_GetTicks();
+    const int perMs = (s_audio_spec.freq ? s_audio_spec.freq : AUDIO_SAMPLE_RATE) * 4 / 1000;
+
+    if (!s_start)
+        s_start = now ? now : 1;
+    if (now - s_start < s_next)
+        return;
+    SDL_LockMutex(s_mtx);
+    const int first = s_next == 10000, empty = s_ranEmpty;
+    const Uint32 taken = s_maxTaken / (Uint32)perMs, gap = s_maxLookGap;
+    s_ranEmpty = 0;
+    s_maxTaken = s_maxLookGap = 0;
+    SDL_UnlockMutex(s_mtx);
+    s_next = now - s_start + 60000;
+    if (first || empty)
+        fprintf(stderr, "[audio] the device took up to %u ms at once, the queue was looked at every %u ms at worst, "
+                "and ran empty %d times\n", (unsigned)taken, (unsigned)gap, empty);
 }
 
 /* Dedicated pump loop (see s_pump_thread). Polls faster than the queue drains so
@@ -485,6 +538,7 @@ static int audio_pump_thread(void *unused)
     (void)unused;
     while (s_pump_run) {
         AudioSDL_Tick();
+        audio_report();
         SDL_Delay(5);
     }
     return 0;
@@ -571,7 +625,7 @@ int AudioSDL_StartSong(const uint8_t *song_data, int song_size,
     /* Drop whatever stale audio was queued so the new song starts
      * immediately instead of after the previous song's residual buffer. */
     if (s_audio_dev)
-        SDL_ClearQueuedAudio(s_audio_dev);
+        clear_queue();
 
     SDL_UnlockMutex(s_mtx);
     return 0;
@@ -644,7 +698,7 @@ int AudioSDL_StreamStart(const char *name, int loop)
             RJP1_StopAll(&s_player);
         s_player_active = 0;
         s_loop_song = 0;
-        SDL_ClearQueuedAudio(s_audio_dev);
+        clear_queue();
     }
     SDL_UnlockMutex(s_mtx);
     return ok ? 0 : -1;
@@ -672,7 +726,7 @@ int AudioSDL_ModStart(const char *rel)
             RJP1_StopAll(&s_player);
         s_player_active = 0;
         s_loop_song = 0;
-        SDL_ClearQueuedAudio(s_audio_dev);
+        clear_queue();
     }
     SDL_UnlockMutex(s_mtx);
     return ok ? 0 : -1;
@@ -704,7 +758,7 @@ int AudioSDL_PcSongStart(const char *stem, int loop)
     MusicStream_Stop();
     ModPlayer_Stop();
     DosMusic_StartSong(stem, loop);
-    SDL_ClearQueuedAudio(s_audio_dev);
+    clear_queue();
     SDL_UnlockMutex(s_mtx);
     return DosMusic_Playing() ? 0 : -1;
 }
@@ -978,7 +1032,7 @@ int AudioSDL_LoadSfxBank(const uint8_t *song_data, int song_size,
         /* Drop residual queued audio so the next mix tick starts clean. With the
          * 2nd player the music is mid-flight in the shared output queue — leave it. */
         if (s_audio_dev)
-            SDL_ClearQueuedAudio(s_audio_dev);
+            clear_queue();
     }
 
     SDL_UnlockMutex(s_mtx);
