@@ -155,12 +155,24 @@ the pitches made with it are mods too (their `grafs_dos/pitch<N>.tmj`).
 
 ## 7. The Amiga OCS/ECS target
 
-The original's graphics on the original's chipset, as its own build beside the AGA one:
-`make -f Makefile.amiga OCS=1` -> `bin/SWOS2_OCS`, the 4-bitplane `grafs/` tier, without
-`#define AGA` (`include/display.h`: the switch exists, last verified before the recent AGA work,
-docs/AGA.md). Its own SWOS drawer in the setup. To measure first: the binary's size and what it
-needs of chip and fast RAM -- the AGA build needs 8 MB of fast; an A500 or A600 with an
-expansion, or an emulator set up as one, is the likely floor, and the doc will say so.
+**Built 2026-12-27.** The original's graphics on the original's chipset, beside the AGA build:
+`make -f Makefile.amiga OCS=1` -> `bin/SWOS2_OCS` and its Slave `bin/OpenSWOS_OCS.slave` (4 planes,
+16 colours, the `grafs/` tier; `SWOS_OCS` leaves `#define AGA` out, `include/display.h`). `obj/` is
+shared with the AGA build, so changing over rebuilds everything. `build_dist.sh`'s `amiga` target
+makes both and packs this one as `dist/SWOS-Amiga-ECS.zip`: the same drawer, the program in it still
+named `SWOS2` and the Slave `OpenSWOS.slave`, so the icon, the script and the data setup are the
+same. The setup carries the AGA program; "Choose..." takes the ECS archive.
+
+**What it needs:** a 68020 (both builds are compiled for one: no plain 68000), 1 MB of chip RAM
+(its hunks take 866 KB; the AGA build's 1.51 MB) and 8 MB of fast RAM (5.9 MB of hunks). With
+512 KB of chip it says there is not enough memory and does not start.
+
+**Tested in FS-UAE** (A500+, ECS, 68020, 1 MB chip, 8 MB fast), never on a real Amiga: 50 fps for
+most of a match, as the AGA build on an A1200.
+
+**One bug of the original's is fixed in it:** the whole-screen copies (`PANEL_HEIGHT_LINES`) blitted
+1,144 plane rows out of a buffer of 1,088, so the second frontbuffer ran into the first, and the
+first into the hardware sprites: the top 13 lines of a menu jumped 32 pixels, with an orange line.
 
 ---
 

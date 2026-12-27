@@ -47,7 +47,8 @@ copy, once, and downloads nothing. [INSTALL.md](INSTALL.md) shows you how.
   computer.
 - **The PC and Amiga versions' looks and sounds**, and optionally the Atari Jaguar's
   sprites and SWOS 2020's pitches.
-- **A real Amiga version** for the A1200/A4000 (AGA), built from the same source code.
+- **A real Amiga version** for the A1200/A4000 (AGA), built from the same source code, and a
+  16-colour one for Amigas without AGA (OCS/ECS) with a 68020 or better.
 - **Android and iPhone/iPad**, with on-screen controls or a Bluetooth controller.
 - **World 2026-27** (optional): today's clubs, players and competitions, from the
   [SWOS 96/97 Mod](https://github.com/aminta/swos-9697-mod) -- a download of its own, switched

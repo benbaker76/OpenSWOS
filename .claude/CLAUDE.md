@@ -9,6 +9,7 @@ original `SWOS2.s`. **One** source tree builds **both** targets:
 |---|---|---|---|
 | SDL (Linux/Windows/macOS/WASM/ARM) | `make` | `bin/SWOS*` | the day-to-day dev target |
 | Amiga m68k (A1200/AGA) | `make -f Makefile.amiga` | `bin/SWOS2` | runs under FS-UAE/WinUAE or real hardware |
+| Amiga m68k (OCS/ECS, 68020+) | `make -f Makefile.amiga OCS=1` | `bin/SWOS2_OCS` | 4 planes, `grafs/`; no `#define AGA`. docs/MODS.md §7 |
 | Android (arm64, x86_64) | `scripts/build_android.sh` | `dist/OpenSWOS-Android.apk` | a flavour of the SDL build: Gradle + `packaging/mobile/CMakeLists.txt` (mirrors the Makefile -- keep in step); signed with the key in `~/.openswos-keys` (never lose it). See `docs/MOBILE.md` |
 | iOS (arm64) | `scripts/build_ios.sh` | `dist/OpenSWOS-iOS.ipa` | built on the Mac mini over ssh; unsigned, for sideloading (AltStore/Sideloadly). See `docs/MOBILE.md` |
 | Nintendo Switch (NX-NXFP2-a64) | `scripts/build_switch.sh` | `bin/SWOS.nss` | a flavour of the SDL build; needs the NDA SDK + SDL fork, neither in this tree. **Not yet linked or run** — see `docs/SWITCH.md` |
@@ -307,6 +308,7 @@ beside it.
 | `dist/SWOS.zip` | 10 MB | the 6 binaries only — for someone who already has a `bin/` |
 | `dist/SWOS-portable.zip` | 45 MB | every PC binary + the project's own data + the data setup (`openswos-setup.exe`, `swosdata`) + the Cygwin runtime for `SWOS.exe`; NO original game data (was `SWOS-full.zip`) |
 | `dist/SWOS-Amiga.zip` | 2 MB | a SWOS drawer + icon: `SWOS2`, its Workbench script and icon, only the trees the m68k binary opens, `c`/`s`, an empty `save/` |
+| `dist/SWOS-Amiga-ECS.zip` | 2 MB | the same drawer for OCS/ECS (`bin/SWOS2_OCS`, in it as `SWOS2`; no `grafs_aga`) |
 | `dist/SWOS-Setup.exe` | 14 MB | Inno Setup installer — the Windows half of the full zip, for a tester who'd rather double-click |
 | `dist/SWOS.nsp` | 84 MB | the Switch package (`scripts/build_switch.sh`) |
 | `dist/portmaster/swos.zip` | 5 MB | the PortMaster port (its own folder: on a Windows drive `dist/swos.zip` is `dist/SWOS.zip`, which overwrote it until 2026-11-04 -- every packer now checks it holds the launcher) (target `portmaster`: `scripts/build_portmaster.sh --no-build` on the drop's `bin/SWOS.aarch64`); also `portmaster/swos.zip` in SWOS-portable.zip, OpenSWOS-Setup.zip, SWOS-Setup.exe and SWOS-macOS-app.zip (sent to the Mac by `build_macos.sh`, so build the port first), where the setup's Handheld screen finds it to put on the card; itch.io channel `portmaster` |

@@ -21,6 +21,7 @@ target architecture. Pass an arch flag for cross builds.
 | macOS `.app` bundle (data + SDL2 inside)| `make macos-app`       | `bin/SWOS.app`        |
 | WebAssembly (browser)                  | `make WASM=1`          | `dist/web/SWOS.html`  |
 | **Amiga m68k (A1200/AGA)**             | `make -f Makefile.amiga` | `bin/SWOS2`         |
+| **Amiga m68k (OCS/ECS, 68020+)**       | `make -f Makefile.amiga OCS=1` | `bin/SWOS2_OCS` |
 
 Common flags:
 - `make clean` first if you've switched between archs in the same checkout.

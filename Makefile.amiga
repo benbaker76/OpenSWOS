@@ -172,7 +172,16 @@ $(foreach f,$(SWITCH_ONLY_SRCS),$(if $(wildcard src/$(f)),,$(error SWITCH_ONLY_S
 # game's relative loads (data/ grafs/ grafs_aga/ sound/ save/) resolve inside
 # bin/ exactly as they do for the SDL build. That is why bin/ no longer has a
 # duplicate under uae/ — see CLAUDE.md "Data".
+#
+# OCS=1: the build for OCS and ECS machines (4 bitplanes, 16 colours, grafs/), beside the AGA one.
+ifeq ($(OCS),1)
+program ?= bin/SWOS2_OCS
+SLAVE_NAME = OpenSWOS_OCS.slave
+SLAVE_FLAGS = -DSWOS_OCS=1
+else
 program ?= bin/SWOS2
+SLAVE_NAME = OpenSWOS.slave
+endif
 OUT = $(program)
 LDSCRIPT = SWOS2.ld
 CC = m68k-amiga-elf-gcc
@@ -214,6 +223,9 @@ CCFLAGS   += -DSWOS_WORLDS=$(SWOS_WORLDS)
 ifdef SWOS_TWEAKS
 CCFLAGS   += -DSWOS_TWEAKS=$(SWOS_TWEAKS)
 endif
+ifeq ($(OCS),1)
+CCFLAGS   += -DSWOS_OCS
+endif
 # Escape hatch for one-off defines, e.g. make EXTRA_CFLAGS=-DPITCH_SCROLL_TEST
 CCFLAGS   += $(EXTRA_CFLAGS)
 CPPFLAGS  = $(CCFLAGS) -fno-rtti -fcoroutines -fno-use-cxa-atexit
@@ -223,7 +235,7 @@ VASMFLAGS = -m68020 -Felf -opt-fconst -nowarn=62 -dwarf=3 -quiet -x -I. -I$(SDKD
 
 # OpenSWOS's own WHDLoad Slave (asm/whdload/): it asks WHDLoad for the memory THIS
 # SWOS2 needs, read from its hunk header, so it is rebuilt with it.
-SLAVE = $(dir $(OUT))OpenSWOS.slave
+SLAVE = $(dir $(OUT))$(SLAVE_NAME)
 ifdef WINDOWS
 	PYTHON ?= python
 else
@@ -235,7 +247,7 @@ all: $(OUT) $(SLAVE)
 $(SLAVE): asm/whdload/OpenSWOS.slave.s asm/whdload/whdload_api.i scripts/amiga/whdload_sizes.py $(OUT)
 	$(info Assembling $(notdir $@))
 	@$(PYTHON) scripts/amiga/whdload_sizes.py $(OUT) obj/whdload_sizes.i
-	@$(VASM) -m68020 -Fhunkexe -kick1hunks -nosym -quiet -Iasm/whdload -Iobj -o $@ $<
+	@$(VASM) -m68020 -Fhunkexe -kick1hunks -nosym -quiet $(SLAVE_FLAGS) -Iasm/whdload -Iobj -o $@ $<
 
 $(OUT): $(OUT).elf
 	$(info Elf2Hunk $(program))

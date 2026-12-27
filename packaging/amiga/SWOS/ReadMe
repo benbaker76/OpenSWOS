@@ -21,12 +21,19 @@
  WHAT YOU NEED
  -------------
 
- - An AGA Amiga with a 68020 or better: an A1200 or A4000, or an
-   emulator set up as one (FS-UAE, WinUAE).
+ OpenSWOS for the Amiga comes in two versions. Both play the same game:
+
+ - SWOS-Amiga.zip, 256 colours: an AGA Amiga with a 68020 or better (an
+   A1200 or A4000), or an emulator set up as one (FS-UAE, WinUAE).
+ - SWOS-Amiga-ECS.zip, 16 colours: an Amiga without AGA (A500, A600,
+   A2000, A3000) with a 68020 or better and at least 1 MB of CHIP RAM.
+   A plain 68000 cannot run it: it needs an accelerator.
+
+ Either one needs:
+
  - At least 8 MB of FAST RAM. With less, the game does not start at all
    ("not enough memory available"), whichever world you play. In WinUAE
-   or FS-UAE, add 8 MB of fast RAM to the A1200: its standard setup has
-   none.
+   or FS-UAE, add 8 MB of fast RAM: the standard setups have none.
  - A hard drive, and Workbench to start it from.
 
 
@@ -43,7 +50,9 @@
  2. Download OpenSWOS-Setup.zip from https://baker76.itch.io/openswos,
     unpack it and run OpenSWOS Setup (its ReadMe.txt says how).
  3. Install from your disk images, then under "Amiga version" choose the
-    SWOS drawer and press "Add the game data".
+    SWOS drawer and press "Add the game data". (To let the setup make the
+    drawer or the WHDLoad package from SWOS-Amiga-ECS.zip, press
+    "Choose..." there and pick that archive: its own copy is the AGA one.)
  4. Copy the drawer to your Amiga's hard drive, or to the drive of
     FS-UAE / WinUAE. Open it and double-click SWOS.
 
@@ -78,7 +87,7 @@
  SWOS2         the game
  data          teams, competitions and the rest of the game's data
  grafs         graphics
- grafs_aga     AGA graphics
+ grafs_aga     AGA graphics (the ECS version does not use them)
  sound         music and sound effects
                (these four are filled by OpenSWOS Setup)
  save          your saved games

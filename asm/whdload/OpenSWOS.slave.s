@@ -44,7 +44,11 @@ base:
 	rts
 	dc.b	"WHDLOADS"		; ws_ID
 	dc.w	17			; ws_Version
+	IFD	SWOS_OCS
+	dc.w	WHDLF_ClearMem|WHDLF_Req68020	; ws_Flags
+	ELSE
 	dc.w	WHDLF_ClearMem|WHDLF_Req68020|WHDLF_ReqAGA	; ws_Flags
+	ENDC
 	dc.l	BASEMEM			; ws_BaseMemSize
 	dc.l	0			; ws_ExecInstall
 	dc.w	start-base		; ws_GameLoader
@@ -62,7 +66,11 @@ expmem:	dc.l	EXPMEM			; ws_ExpMem (WHDLoad writes its address here)
 	dc.w	0			; ws_config
 
 dir:	dc.b	"data",0
+	IFD	SWOS_OCS
+name:	dc.b	"OpenSWOS (ECS)",0
+	ELSE
 name:	dc.b	"OpenSWOS (AGA)",0
+	ENDC
 copy:	dc.b	"2026 OpenSWOS, from Sensible World of Soccer (1994-97 Sensible Software)",0
 info:	dc.b	"github.com/benbaker76/OpenSWOS",0
 prog:	dc.b	"SWOS2",0
