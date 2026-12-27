@@ -22,6 +22,7 @@ target architecture. Pass an arch flag for cross builds.
 | WebAssembly (browser)                  | `make WASM=1`          | `dist/web/SWOS.html`  |
 | **Amiga m68k (A1200/AGA)**             | `make -f Makefile.amiga` | `bin/SWOS2`         |
 | **Amiga m68k (OCS/ECS, 68020+)**       | `make -f Makefile.amiga OCS=1` | `bin/SWOS2_OCS` |
+| **AmigaOS 4 (PowerPC)**                | `scripts/build_os4.sh` (Docker) | `dist/OpenSWOS_AmigaOS4.lha` |
 
 Common flags:
 - `make clean` first if you've switched between archs in the same checkout.

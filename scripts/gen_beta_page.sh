@@ -33,6 +33,7 @@ SWOS-portable.zip|Windows / Linux|Unzip, run <code>openswos-setup.exe</code> (Li
 OpenSWOS-macOS.dmg|macOS|Drag SWOS to Applications; its first start makes the game data
 SWOS-Amiga.zip|Amiga|A SWOS drawer: OpenSWOS Setup adds the game data and the mods, then copy it to your Amiga
 SWOS-Amiga-ECS.zip|Amiga OCS/ECS|The same for an Amiga without AGA: 16 colours, a 68020 or better, 1 MB of chip RAM and 8 MB of fast RAM
+OpenSWOS_AmigaOS4.lha|AmigaOS 4|PowerPC: unpack it and run SWOS_Setup once, which makes the game data on the Amiga itself
 OpenSWOS-Setup.zip|Windows / macOS / Linux|OpenSWOS Setup on its own: for the Amiga drawer and the WHDLoad package
 OpenSWOS-Android.apk|Android|Install on the phone (allow installs from this source)
 SWOS.zip|All|Binaries only: to update an install that already has its data'

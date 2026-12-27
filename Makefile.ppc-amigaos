@@ -185,10 +185,12 @@ release:
 	@cp -r ./packaging/ppc-amigaos/* ./release/OpenSWOS/
 
 	@mv ./release/OpenSWOS/OpenSWOS.info ./release/OpenSWOS.info
-	@cp ./bin/SWOS ./bin/swosdata ./bin/SWOS_Setup ./release/OpenSWOS/
+	@cp $(OUT) $(SD_OUT) $(GUI_OUT) ./release/OpenSWOS/
 	@# Only git-tracked files, never the folders whole: a developer's bin/ can hold the original
 	@# game's data or a World package, which OpenSWOS does not ship (scripts/stage_runtime.sh).
 	@bash scripts/stage_runtime.sh ./release/OpenSWOS data data_json setup mods grafs_arcade
+	@for d in data data_json setup mods grafs_arcade; do test -d ./release/OpenSWOS/$$d || \
+	    { echo "release: nothing staged for $$d (git not working here?)" >&2; exit 1; }; done
 	@$(STRIP) ./release/OpenSWOS/SWOS
 	@$(STRIP) ./release/OpenSWOS/swosdata
 	@$(STRIP) ./release/OpenSWOS/SWOS_Setup

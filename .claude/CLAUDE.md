@@ -10,6 +10,7 @@ original `SWOS2.s`. **One** source tree builds **both** targets:
 | SDL (Linux/Windows/macOS/WASM/ARM) | `make` | `bin/SWOS*` | the day-to-day dev target |
 | Amiga m68k (A1200/AGA) | `make -f Makefile.amiga` | `bin/SWOS2` | runs under FS-UAE/WinUAE or real hardware |
 | Amiga m68k (OCS/ECS, 68020+) | `make -f Makefile.amiga OCS=1` | `bin/SWOS2_OCS` | 4 planes, `grafs/`; no `#define AGA`. docs/MODS.md §7 |
+| AmigaOS 4 (PowerPC) | `scripts/build_os4.sh` | `dist/OpenSWOS_AmigaOS4.lha` | a flavour of the SDL build (`Makefile.ppc-amigaos`, by walkero) in their Docker compiler image; never run here -- no OS4 machine |
 | Android (arm64, x86_64) | `scripts/build_android.sh` | `dist/OpenSWOS-Android.apk` | a flavour of the SDL build: Gradle + `packaging/mobile/CMakeLists.txt` (mirrors the Makefile -- keep in step); signed with the key in `~/.openswos-keys` (never lose it). See `docs/MOBILE.md` |
 | iOS (arm64) | `scripts/build_ios.sh` | `dist/OpenSWOS-iOS.ipa` | built on the Mac mini over ssh; unsigned, for sideloading (AltStore/Sideloadly). See `docs/MOBILE.md` |
 | Nintendo Switch (NX-NXFP2-a64) | `scripts/build_switch.sh` | `bin/SWOS.nss` | a flavour of the SDL build; needs the NDA SDK + SDL fork, neither in this tree. **Not yet linked or run** — see `docs/SWITCH.md` |

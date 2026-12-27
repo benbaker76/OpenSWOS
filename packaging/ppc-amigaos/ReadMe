@@ -38,15 +38,15 @@
  programs find their files in the drawer they are in (PROGDIR:).
 
    SWOS             the game
-   SWOSSetup        this setup
+   SWOS_Setup       this setup
    swosdata         the same setup in a Shell, without a window
-   setup/           the setup's own files   (needed by SWOSSetup)
-   data/            including credits_icons.bmp   (needed by SWOSSetup)
+   setup/           the setup's own files   (needed by SWOS_Setup)
+   data/            including credits_icons.bmp   (needed by SWOS_Setup)
    data_json/       the game's menus, settings and tactics
    mods/            the mods that come with the game
    grafs_arcade/    the pictures of the arcade's attract screen
 
- If setup/ and data/ are missing, SWOSSetup says so and makes nothing.
+ If setup/ and data/ are missing, SWOS_Setup says so and makes nothing.
 
  What the setup and the game then write, in userdata/ inside that drawer:
 
@@ -66,7 +66,7 @@
  USING THE SETUP
  ---------------
 
- Double-click SWOSSetup. The window has three steps. Do them in order, once.
+ Double-click SWOS_Setup. The window has three steps. Do them in order, once.
 
  1. YOUR COPY OF THE GAME (on the left)
     "Add file..." takes one file: an .adf, .hdf, .lha, a CD image, the
@@ -147,7 +147,7 @@
  "Nothing can be made yet": add your game first (step 1).
 
  "The setup's own files are missing": the setup/ and data/ drawers must be
- in the drawer SWOSSetup is in.
+ in the drawer SWOS_Setup is in.
 
  Downloads are greyed out: the log says why. The Amiga must be online (a
  network interface up), and AmiSSL 6 must be installed, with its
