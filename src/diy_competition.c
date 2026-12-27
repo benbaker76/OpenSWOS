@@ -11610,7 +11610,8 @@ uint16_t DIY_PlayCupMatchAndAdvance(int16_t allowSquadChanges, int16_t mode) {
         /* Play sim match */
         InitInGameTeams_WithMatchParam(team1, team2);
     } else if (mode == 1) {
-        if (PlayDIYCupFixtureAndCacheResult(team1, team2, allowSquadChanges, 0) != 0)
+        /* (VIEW MATCH: as the league's, DIY_PlayOrSimulateLeagueFixture) */
+        if (PlayDIYCupFixtureAndCacheResult(team1, team2, 1, 0) != 0)
             return 1;
     } else if (mode == 3) {
         if (PlayDIYCupFixtureAndCacheResult(team1, team2, allowSquadChanges, 1) != 0)
@@ -11631,7 +11632,7 @@ uint16_t DIY_PlayCupMatchAndAdvance(int16_t allowSquadChanges, int16_t mode) {
          * league selector==2 already forces 1. (Bug reported 2026-07-10: preset
          * WC group stage OK, KO stage "VIEW RESULT".)
          *
-         * mode 0/1/3 (RESULT / VIEW MATCH / VIEW HIGHLIGHTS) keep the passed
+         * mode 0/3 (RESULT / VIEW HIGHLIGHTS) keep the passed
          * value, matching their league siblings which also inherit d6. */
         if (PlayDIYCupFixtureAndCacheResult(team1, team2, 1, 0) != 0)
             return 1;
@@ -12021,7 +12022,10 @@ uint16_t DIY_PlayOrSimulateLeagueFixture(int16_t allowSquadChanges, int16_t sele
         /* Sim match */
         InitInGameTeams_WithMatchParam(team1, team2);
     } else if (selector == 1) {
-        if (PlayDIYLeagueMatchAndCacheResult(team1, team2, allowSquadChanges, 0) != 0)
+        /* VIEW MATCH: the match is watched, so its team screen is a friendly's between two
+         * computer teams -- VIEW MATCH and UNIFORM. A standalone competition passes 0 here,
+         * which showed VIEW RESULT and no UNIFORM. */
+        if (PlayDIYLeagueMatchAndCacheResult(team1, team2, 1, 0) != 0)
             return 1;
     } else if (selector == 3) {
         if (PlayDIYLeagueMatchAndCacheResult(team1, team2, allowSquadChanges, 1) != 0)
