@@ -99,6 +99,8 @@ enum {
     kQuietTimeoutMs  = 6000,    /* connected, then nothing heard */
     kMaxReadsPerPoll = 32,      /* a frame's worth; the rest waits for the next poll */
     kJoinPortTries   = 10,      /* two peers on one machine need different local ports */
+    kPortWaitMs      = 4000,    /* how long a punch waits for the port the server saw it on */
+    kPrivateRounds   = 2,       /* a punch's first rounds: to the peer's private addresses only */
     kMaxCandidates   = 8,       /* what the matchmaker hands over (MM_MAX_PEER_ADDRS) */
     kDelayIntervalMs = 250,     /* re-send the proposal until the peer's is known (UDP) */
     kDelayMax        = 8,       /* more input lag than this is worse than the rollback */
@@ -199,10 +201,10 @@ typedef struct {
     char               peerText[24];    /* "255.255.255.255:65535" */
 
     /* NAT traversal: every address the peer might be reachable at. Both sides
-     * send to all of them at once -- see punch_send. */
+     * send to all of them, the private ones first -- see punch_send. */
     struct sockaddr_in candidates[kMaxCandidates];
     int32_t            numCandidates;
-    int32_t            punchRounds;     /* SWOS_P2P_LOG bookkeeping */
+    int32_t            punchRounds;     /* (the first ones: kPrivateRounds) */
     int32_t            heardAnything;   /* any datagram from anywhere, ever */
     struct { struct sockaddr_in from; int32_t ours, refused; } heard[6];
     int32_t            heardSources;
@@ -1085,15 +1087,35 @@ static int32_t relay_answer(P2PLink *l, const uint8_t *buf, int32_t len)
     return 1;
 }
 
+/* 10/8, 172.16/12, 192.168/16, 127/8, 169.254/16: an address only a local network reaches. */
+static int32_t addr_is_private(const struct sockaddr_in *a)
+{
+    const uint32_t h = ntohl(a->sin_addr.s_addr);
+    return (h >> 24) == 10 || (h >> 24) == 127 || (h >> 20) == 0xAC1 || (h >> 16) == 0xC0A8 ||
+           (h >> 16) == 0xA9FE;
+}
+
 static void punch_send(P2PLink *l)
 {
-    int32_t i;
+    int32_t i, priv = 0;
     /* First, so the server knows us before our hello reaches it: a hello from an
      * address it cannot place is not forwarded. */
     if (l->relayToken)
         relay_register(l);
+    /* The peer's private addresses first, and for the first rounds alone: whichever hello arrives
+     * first decides the path, and between two players behind one router one that went round
+     * through its public address could win -- a whole match by way of the router, at 100-150 ms
+     * instead of a few. Players on the internet connect a second later for it, well before the
+     * relay is asked. (From tommysammy1976's Vampire V4 port.) */
     for (i = 0; i < l->numCandidates; i++)
-        send_setup_packet(l, &l->candidates[i], PKT_HELLO);
+        if (addr_is_private(&l->candidates[i])) {
+            send_setup_packet(l, &l->candidates[i], PKT_HELLO);
+            priv++;
+        }
+    if (!priv || l->punchRounds >= kPrivateRounds)
+        for (i = 0; i < l->numCandidates; i++)
+            if (!addr_is_private(&l->candidates[i]))
+                send_setup_packet(l, &l->candidates[i], PKT_HELLO);
     l->punchRounds++;
     if (link_log_on() && (l->punchRounds == 1 || (l->punchRounds % 10) == 0)) {
         char buf[64];
@@ -1635,14 +1657,28 @@ static int32_t link_punch(P2PLink *l, const char *const *addresses, int32_t coun
         return 1;
     }
     l->numCandidates = n;
+    l->punchRounds   = 0;           /* (every connection's first rounds, not the program's) */
 
     {
-        P2PLinkFailure bad = open_socket(l, localPort, kJoinPortTries);
+        /* The port the peer was told is the only one its packets come to. The socket that had it
+         * was closed a moment ago, and not every system gives it back at once: wait for it before
+         * taking the next one. (From tommysammy1976's Vampire V4 port.) */
+        P2PLinkFailure bad = open_socket(l, localPort, 1);
+        const uint32_t from = now_ms();
+        while (localPort && bad == P2P_FAIL_PORT_IN_USE && now_ms() - from < (uint32_t)kPortWaitMs) {
+            SDL_Delay(25);
+            bad = open_socket(l, localPort, 1);
+        }
+        if (bad != P2P_FAIL_NONE)
+            bad = open_socket(l, localPort, kJoinPortTries);
         if (bad != P2P_FAIL_NONE) {
             l->state = P2P_FAILED;
             l->failure = bad;
             return 1;
         }
+        if (localPort && now_ms() - from >= 25)
+            fprintf(stderr, "[p2p] port %u was still taken: got %u after %u ms\n", (unsigned)localPort,
+                    (unsigned)l->localPort, (unsigned)(now_ms() - from));
     }
     setup_local(&l->local);
     l->isHost = 0;
@@ -2106,6 +2142,20 @@ int32_t P2PLink_SelfTest(void)
             printf("    A %s, B %s\n", state_name(pa.state), state_name(pb.state));
         link_close(&pa);
         link_close(&pb);
+    }
+
+    {   /* which addresses are tried first (punch_send) */
+        static const struct { const char *text; int32_t priv; } k[] = {
+            { "10.1.2.3", 1 }, { "127.0.0.1", 1 }, { "172.16.0.1", 1 }, { "172.31.255.1", 1 },
+            { "192.168.178.32", 1 }, { "169.254.7.7", 1 }, { "172.15.0.1", 0 }, { "172.32.0.1", 0 },
+            { "192.169.0.1", 0 }, { "11.0.0.1", 0 }, { "198.51.100.7", 0 } };
+        int32_t ok = 1;
+        for (size_t i = 0; i < sizeof k / sizeof k[0]; i++) {
+            struct sockaddr_in a;
+            memset(&a, 0, sizeof a);
+            ok &= inet_pton(AF_INET, k[i].text, &a.sin_addr) == 1 && addr_is_private(&a) == k[i].priv;
+        }
+        check(ok, "private addresses are told from public ones");
     }
 
     /* 2. A second player is turned away while the host has one. */

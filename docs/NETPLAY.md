@@ -1664,7 +1664,9 @@ Working and tested end to end against a local server:
   `mpWaitingMenu` up and reports the link's state
 
 Since then (2026-09-16/17) the rest of the path exists: both peers punch to all of the
-other's candidate addresses at once rather than meeting on the first one (`P2PLink_Punch`),
+other's candidate addresses at once rather than meeting on the first one (`P2PLink_Punch`;
+since 2026-12-27 the first second goes to the private ones alone, so that two players behind
+one router do not end up playing by way of it),
 the host is asked to accept or refuse a player who wants to join (`hostGameMessageMenu`),
 the link hands over to the lobby (§6), the lobby to a live GGPO match, and the match back to
 the lobby for a rematch. Two people doing it on two machines has happened too, since the
