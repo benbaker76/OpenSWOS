@@ -319,6 +319,22 @@ static void amigaOnline_OnDraw(void)
     set_entry(O_main, s_linking || s_connect || MmClient_State() == MM_CONNECTING ||
                       (on && (MmClient_GameInfo() || s_joining[0])) ? "CANCEL" : on ? "HOST A GAME" : "CONNECT", 1, kGreen);
     set_entry(O_direct, "BY IP ADDRESS", !s_linking, s_linking ? kGray : kLightBlue);
+    /* Asked to let somebody in: the cursor goes to the answer (it stood on CANCEL, and fire closed the
+     * game), and back when the row it is on goes. The whole menu again: the old one's frame goes too. */
+    {
+        extern uint8_t  _currentMenu[];
+        extern volatile uint16_t _menuStatus;
+        static int32_t  asked;
+        Menu *menu = (Menu *)_currentMenu;
+        const int32_t asking = on && s_asker[0];
+        MenuEntry *to = asking && !asked ? entry_at(O_row0)
+                      : menu->selectedEntry && menu->selectedEntry->isInvisible ? entry_at(O_main) : NULL;
+        asked = asking;
+        if (to && to != menu->selectedEntry) {
+            menu->selectedEntry = to;
+            _menuStatus = 1;
+        }
+    }
 #ifdef AMIGA_NET_TEST
     if (test_role()) test_step();
 #endif

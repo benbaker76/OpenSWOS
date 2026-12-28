@@ -2030,6 +2030,10 @@ static int32_t entries_meet(const MenuEntry *a, const MenuEntry *b)
            a->y < b->y + b->dwHeight && b->y < a->y + a->dwHeight;
 }
 
+/* The backdrop is seen where it is: a text without a box, or an entry just made invisible, whose box is
+ * still on the screen (a button that went stayed there, pressed by nobody). */
+static int32_t is_bare(const MenuEntry *e) { return e->background == NO_BACKGROUND || e->isInvisible; }
+
 static int32_t draw_by_need(void)               /* 0: the whole menu is wanted */
 {
     const Menu *menu = (const Menu *)_currentMenu;
@@ -2053,8 +2057,8 @@ static int32_t draw_by_need(void)               /* 0: the whole menu is wanted *
     }
     if (!any)
         return 1;
-    for (i = n - 1; i >= 0; i--)                /* what a bare text lies on */
-        for (j = 0; j < i && draw[i] && _menuEntries[i].background == NO_BACKGROUND; j++)
+    for (i = n - 1; i >= 0; i--)                /* what a bare text lies on, or a box now gone */
+        for (j = 0; j < i && draw[i] && is_bare(&_menuEntries[i]); j++)
             if (_menuEntries[j].background != NO_BACKGROUND && entries_meet(&_menuEntries[i], &_menuEntries[j]))
                 draw[j] = 1;
     for (i = 0; i < n; i++)                     /* what lies on a box drawn again */
@@ -2066,7 +2070,7 @@ static int32_t draw_by_need(void)               /* 0: the whole menu is wanted *
             MenuEntry *e = &_menuEntries[i];
             if (!draw[i])
                 continue;
-            if (e->background == NO_BACKGROUND && e->dwWidth && e->dwHeight)
+            if (is_bare(e) && e->dwWidth && e->dwHeight)
                 DrawMenuItemBackgroundMasked(e->x, e->y, e->dwWidth, e->dwHeight);
             DrawMenuItem(e);
         }
