@@ -375,6 +375,38 @@ static P2PLinkFailure setup_mismatch(const Setup *mine, const Setup *theirs, int
     return bad;
 }
 
+/* ---- the game in the server's list ---- */
+
+const char *P2PLink_GameTag(void)
+{
+    static char tag[32];
+    Setup s;
+    setup_local(&s);
+    snprintf(tag, sizeof tag, "%s/%u/%u/%08X", s.screenWidth & kFixedDisplay ? "AMIGA" : "PC",
+             (unsigned)setup_style(&s), (unsigned)s.world, (unsigned)s.mods);
+    return tag;
+}
+
+int32_t P2PLink_TagIsAmiga(const char *tag) { return strncmp(tag, "AMIGA/", 6) == 0; }
+
+int32_t P2PLink_CanJoinTag(const char *tag)
+{
+    const char *p = strchr(tag, '/');
+    char *end;
+    unsigned long style, world, mods;
+    Setup s;
+    if (!p)
+        return 1;
+    style = strtoul(p + 1, &end, 10);
+    if (*end != '/') return 1;
+    world = strtoul(end + 1, &end, 10);
+    if (*end != '/') return 1;
+    mods = strtoul(end + 1, &end, 16);
+    setup_local(&s);
+    return world == s.world && mods == s.mods &&
+           (!(s.screenWidth & kFixedDisplay) || style == (unsigned long)setup_style(&s));
+}
+
 /* ---- packets ---- */
 
 static int32_t pkt_header(uint8_t *p, uint8_t type)

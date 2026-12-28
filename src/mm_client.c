@@ -19,6 +19,8 @@
  * and refusing to draw 64 users because a 65th appeared would be worse.
  */
 #include "mm_client.h"
+#include "p2p_link.h"         /* P2PLink_GameTag */
+#include <stddef.h>
 #include "netplay_compat.h"   /* NETPLAY_COMPAT: in the VERSION: tag */
 #include "project_identity.h" /* PROJECT_NETPLAY_TAG: its name */
 #include "world.h"            /* and the football world, if not 96/97 */
@@ -291,9 +293,11 @@ static int32_t parse_int(const char *p, const char *end)
 
 /* ---- the list payload ----------------------------------------------------- */
 /* <count>:<name>:<dataLen>:<raw dataLen bytes><name>:... — see the file header.
- * Writes at most `cap` names and returns how many were written. */
+ * Writes at most `cap` names and returns how many were written. `aboutAt`: where in each
+ * record the data goes, as text of MM_ABOUT_MAX; 0: nowhere. */
 static int32_t parse_name_list(const char *p, size_t len,
-                               char (*out)[MM_NAME_MAX], int32_t stride, int32_t cap)
+                               char (*out)[MM_NAME_MAX], int32_t stride, int32_t cap,
+                               int32_t aboutAt)
 {
     const char *end = p + len;
     const char *colon;
@@ -326,6 +330,9 @@ static int32_t parse_name_list(const char *p, size_t len,
         if (written < cap) {
             copy_str((char *)out + (size_t)written * (size_t)stride, MM_NAME_MAX,
                      p, (int32_t)(nameEnd - p));
+            if (aboutAt)
+                copy_str((char *)out + (size_t)written * (size_t)stride + aboutAt, MM_ABOUT_MAX,
+                         lenEnd + 1, dataLen);
             written++;
         }
         p = lenEnd + 1 + dataLen;
@@ -354,7 +361,7 @@ static int32_t parse_open_games(const char *p, size_t len,
     int32_t written = 0;
 
     if (find_ch(p, end, ':') != NULL)
-        return parse_name_list(p, len, out, stride, cap);
+        return parse_name_list(p, len, out, stride, cap, (int32_t)offsetof(MmGame, about));
 
     while (p < end && written < cap) {
         const char *comma = find_ch(p, end, ',');
@@ -774,10 +781,11 @@ static void handle_packet(const char *data, size_t len)
      * of it would match; the headers are distinct, so a simple chain is fine. */
     if ((body = match_header(data, len, H_PLAYERSACTIVE, &blen)) != NULL) {
         s_mm.numUsers = parse_name_list(body, blen, (char (*)[MM_NAME_MAX])s_mm.users,
-                                        (int32_t)sizeof(MmUser), MM_MAX_USERS);
+                                        (int32_t)sizeof(MmUser), MM_MAX_USERS, 0);
         return;
     }
     if ((body = match_header(data, len, H_GAMESOPEN, &blen)) != NULL) {
+        memset(s_mm.games, 0, sizeof s_mm.games);
         s_mm.numGames = parse_open_games(body, blen, (char (*)[MM_NAME_MAX])s_mm.games,
                                          (int32_t)sizeof(MmGame), MM_MAX_GAMES);
         return;
@@ -880,9 +888,9 @@ static void mm_service(uint32_t timeoutMs)
             send_local_addresses();
             {
                 char login[MM_NAME_MAX * 2];
-                /* LOGIN:<name>:<userData>. We send no user data; the colon still
-                 * has to be there, because the server splits on it. */
-                snprintf(login, sizeof login, "%s:", s_mm.userName);
+                /* LOGIN:<name>:<userData>. LIST2: tell us of each open game what its host
+                 * says of it (MmGame.about; third_party/matchmaker/OPENSWOS.md). */
+                snprintf(login, sizeof login, "%s:LIST2", s_mm.userName);
                 send_text(H_LOGIN, login);
             }
             break;
@@ -989,16 +997,14 @@ static int32_t require_connected(void)
 
 int32_t MmClient_CreateGame(void)
 {
+    char create[8 + MM_ABOUT_MAX];
     if (!require_connected())
         return 1;
-    /* CREATE's content is "<minPlayers>,<maxPlayers>" and nothing else.
-     * Server/User.cpp: it splits on ',', requires EXACTLY two parts, and
-     * std::stoi's both -- anything else throws and the game is silently not
-     * created, with no reply at all. Sending a descriptive string here (the
-     * obvious guess) looks exactly like the server ignoring you.
-     *
-     * SWOS is two players, so both are 2. */
-    send_text(H_CREATE, "2,2");
+    /* CREATE:<minPlayers>,<maxPlayers>,<about>: SWOS is two players, so both are 2, and `about`
+     * is what the list says of this game (P2PLink_GameTag: no comma, no colon). Server/User.cpp
+     * drops an `about` it does not like, and a server from before it reads the two numbers. */
+    snprintf(create, sizeof create, "2,2,%s", P2PLink_GameTag());
+    send_text(H_CREATE, create);
     return 0;
 }
 

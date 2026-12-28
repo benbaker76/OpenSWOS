@@ -65,7 +65,10 @@ typedef enum {
 } MmFailure;
 
 typedef struct { char name[MM_NAME_MAX]; } MmUser;
-typedef struct { char owner[MM_NAME_MAX]; } MmGame;
+#define MM_ABOUT_MAX       33
+/* `about`: what the host says of its game (P2PLink_GameTag); "" from a build or a server that
+ * does not say. */
+typedef struct { char owner[MM_NAME_MAX]; char about[MM_ABOUT_MAX]; } MmGame;
 
 /* The game you are in, as host or joiner. `requested` are players waiting for
  * the host to approve them; as host they are yours to approve or eject. */

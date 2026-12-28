@@ -170,6 +170,10 @@ INFO:<ip:port,ip:port,...>     public + local candidates, for NAT traversal
 LOGIN:<userName>:<userData>
 ```
 
+A `userData` of `LIST2` asks for `GAMESOPEN:` as `<count>:<name>:<length>:<about>...`, where
+`about` is the third field of the host's `CREATE:2,2,<about>`: its machine, gameplay style, world
+and mods (`P2PLink_GameTag`). Any other client gets the plain `<name>,<name>,` list.
+
 then `CREATE:<blob>`, `JOIN:<owner>`, `APPROVE:<player>`, `EJECT:<player>`,
 `LEAVE:`, `START:`.
 

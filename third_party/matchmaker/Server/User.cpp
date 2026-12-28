@@ -96,14 +96,21 @@ bool User::CreateGame(const std::string& data)
          * DISCONNECTS the user, so the client SWOS 2020 ships could not host
          * against this server at all (scripts/matchmaker_interop_test.sh,
          * round 3). The blob is accepted and ignored: nothing here stores it,
-         * so the open-games list keeps the old format both clients parse. */
+         * so the open-games list keeps the old format both clients parse.
+         * Except ours, a third field of at most 32 of A-Z 0-9 /: what the host says of
+         * its game (src/p2p_link.c P2PLink_GameTag), listed to clients that ask for it. */
         auto s = stringSplit(data,',');
         if (s.size() < 2)
             throw std::exception();
         int min_players = std::stoi(s[0]);
         int max_players = std::stoi(s[1]);
         
-        if (m_connections->OpenGame(this, min_players, max_players))
+        std::string about;
+        if (s.size() == 3 && s[2].size() <= 32 &&
+            s[2].find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/") == std::string::npos)
+            about = s[2];
+
+        if (m_connections->OpenGame(this, min_players, max_players, about))
         {
             Message::Make(MessageType::Create,Name()).OnData(SendTo(Peer()));
             m_connections->BroadcastMessage(Message::Make(MessageType::Info, "New Game created"));

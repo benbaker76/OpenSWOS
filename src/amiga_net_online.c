@@ -9,8 +9,10 @@
 #if !defined(SWOS_SDL_BUILD) && defined(SWOS_AMIGA_NETPLAY)
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
+#include "amiga_bsd.h"
 #include "input_text.h"
 #include "menu_load_json.h"
 #include "menu_symbols.h"
@@ -19,6 +21,7 @@
 #include "online_menus.h"
 #include "p2p_link.h"
 #include "p2p_menu.h"
+#include "sim_state.h"
 #include "test_rules.h"
 #include "world.h"
 
@@ -31,12 +34,14 @@ static char s_nameFile[] = "save/ONLINE.NAM";
 static char s_name[13];
 static const char k_prompt[] = "TYPE IT HERE";
 
-static char s_status[56], s_row[kRows][MM_NAME_MAX + 8], s_title[32];
+static char s_status[56], s_row[kRows][MM_NAME_MAX + 8], s_title[40];
 static char s_said[56];                 /* what the last thing done had to say, until the next */
 static char s_asker[MM_NAME_MAX];       /* who wants into our game */
 static char s_joining[MM_NAME_MAX];     /* whose game we asked to join */
 static char s_peer[MM_NAME_MAX];
 static int32_t s_connect;               /* frames until the connection starts (it may stop the picture) */
+static int32_t s_rowGame[kRows], s_shown;     /* the open games this Amiga can join; how many */
+static int32_t s_slow;                 /* 1: too slow, not said yet; 2: said, and the player goes on */
 static int32_t s_linking, s_player;     /* the server has paired us: the link to the other game */
 
 #ifdef AMIGA_NET_TEST
@@ -79,6 +84,48 @@ static void name_load(void)
     if (Resload_ReadSmallFile(s_nameFile, (uint8_t *)s_name, n) != n)
         s_name[0] = 0;
     s_name[n] = 0;
+}
+
+/* Fast enough? The worst a late guess can cost is a state loaded and eight frames played again,
+ * each saved and one of them summed: as long as twelve saves and a sum (a load is a save, a frame
+ * played again a third of one: docs/AMIGA_NETPLAY.md's times, 10 ms on FS-UAE's fast 68040, this
+ * says the same). Longer than a whole frame, 20 ms, the match cannot keep up. The state is only
+ * read, so it can be done in a menu. A warning, not a refusal: no 68060 has been timed. */
+static void speed_check(void)
+{
+    enum { kTimes = 6, kFrameUs = 20000 };
+    static int32_t done;
+    volatile uint32_t sum = 0;
+    uint32_t save = ~0u, add = ~0u, t;          /* the best of a few: an interrupt is not the CPU's speed */
+    uint8_t *state;
+    if (done || !(state = (uint8_t *)malloc(SimState_Size(SIM_TIER_SIM))))
+        return;
+    done = 1;
+    for (int32_t i = 0; i < kTimes; i++) {
+        t = Bsd_Microseconds();
+        SimState_Save(state, SIM_TIER_SIM);
+        t = Bsd_Microseconds() - t;
+        if (t < save) save = t;
+        t = Bsd_Microseconds();
+        sum += SimState_Checksum(SIM_TIER_SIM);
+        t = Bsd_Microseconds() - t;
+        if (t < add) add = t;
+    }
+    free(state);
+    t = 12 * save + add;
+    s_slow = t > kFrameUs;
+    fprintf(stderr, "[online] speed: a save %u us, a sum %u, the worst rollback %u%s\n", (unsigned)save,
+            (unsigned)add, (unsigned)t, s_slow ? ": TOO SLOW" : "");
+}
+
+/* The first try to go online on a slow Amiga is answered with why not; the second goes. */
+static int32_t slow_warned(void)
+{
+    if (s_slow != 1)
+        return 0;
+    s_slow = 2;
+    snprintf(s_said, sizeof s_said, "THIS AMIGA IS TOO SLOW ONLINE. PRESS AGAIN TO TRY");
+    return 1;
 }
 
 static int32_t online(void) { return MmClient_State() == MM_CONNECTING || MmClient_State() == MM_CONNECTED; }
@@ -223,7 +270,7 @@ static void test_step(void)
         if (!strcmp(test_role(), "host")) {
             acted = 1;
             amigaOnline_main_OnSelect();
-        } else if ((void)MmClient_OpenGames(&n), n > 0) {
+        } else if ((void)MmClient_OpenGames(&n), n > 0 && s_shown > 0) {
             acted = 1;
             amigaOnline_row_OnSelect(entry_at(O_row0));
         }
@@ -254,12 +301,18 @@ static void amigaOnline_OnDraw(void)
         set_entry(O_row0, "YES, PLAY", 1, kGreen);
         set_entry(O_row0 + 1, "NO", 1, kRed);
     } else if (on && !MmClient_GameInfo() && !s_joining[0]) {
-        snprintf(s_title, sizeof s_title, numGames ? "JOIN A GAME" : "NO GAMES OPEN: HOST ONE");
-        for (i = 0; i < kRows && i < numGames; i++) {
-            snprintf(s_row[i], sizeof s_row[i], "%.30s", games[i].owner);
-            capitals(s_row[i]);
-            set_entry(O_row0 + i, s_row[i], 1, kLightBlue);
+        s_shown = 0;
+        for (i = 0; i < numGames && s_shown < kRows; i++) {
+            if (!P2PLink_CanJoinTag(games[i].about))
+                continue;               /* (a PC's of another style, world or mods) */
+            snprintf(s_row[s_shown], sizeof s_row[s_shown], "%.20s%s", games[i].owner,
+                     P2PLink_TagIsAmiga(games[i].about) ? " (AMIGA)" : "");
+            capitals(s_row[s_shown]);
+            set_entry(O_row0 + s_shown, s_row[s_shown], 1, kLightBlue);
+            s_rowGame[s_shown++] = i;
         }
+        snprintf(s_title, sizeof s_title, s_shown ? "JOIN A GAME" : numGames ? "NO GAMES FOR AN AMIGA: HOST ONE"
+                                                                             : "NO GAMES OPEN: HOST ONE");
     }
     entry_at(O_list)->fg = (uintptr_t)s_title;
 
@@ -299,6 +352,7 @@ static void amigaOnline_main_OnSelect(void)
     } else if (s_connect || MmClient_State() == MM_CONNECTING) {
         server_leave();
     } else if (MmClient_State() != MM_CONNECTED) {
+        if (s_name[0] && slow_warned()) return;
         if (s_name[0]) s_connect = 2;       /* CONNECTING is drawn first: the look-up may take seconds */
         else amigaOnline_name_OnSelect();
     } else if (MmClient_GameInfo() || s_joining[0]) {
@@ -321,15 +375,15 @@ static void amigaOnline_row_OnSelect(MenuEntry *entry)
         if (row == 0) MmClient_Approve(s_asker);
         else MmClient_Eject(s_asker);
         s_asker[0] = 0;
-    } else if (!MmClient_GameInfo() && !s_joining[0] && row < n) {
-        snprintf(s_joining, sizeof s_joining, "%s", games[row].owner);
+    } else if (!MmClient_GameInfo() && !s_joining[0] && row < s_shown && s_rowGame[row] < n) {
+        snprintf(s_joining, sizeof s_joining, "%s", games[s_rowGame[row]].owner);
         MmClient_JoinGame(s_joining);
     }
 }
 
 static void amigaOnline_direct_OnSelect(void)
 {
-    if (s_linking)
+    if (s_linking || slow_warned())
         return;
     server_leave();
     P2PMenu_Show();
@@ -365,6 +419,7 @@ void AmigaOnline_Show(void)
         return;
     TestRules_Online(1);
     World_OnlineEnter();
+    speed_check();
     ShowMenu(menu);
     World_OnlineLeave();
     if (s_linking) link_end();

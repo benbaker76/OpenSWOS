@@ -185,9 +185,20 @@ void Connections::BroadcastOpenGames() const
     {
         const std::string key = PlayKey(u->Version());
         std::string gamelist;
+        // A client that said so at LOGIN (LIST2) gets what each host says of its game, in
+        // the form PLAYERSACTIVE has: <count>:<name>:<length>:<about>... The others get
+        // the names they always got.
+        const bool about = u->Data() == "LIST2";
+        int count = 0;
         for (const auto& g : m_games)
             if (PlayKey(g.CreatedBy()->Version()) == key)
-                gamelist += g.ShortInfo() + ",";
+            {
+                count++;
+                gamelist += about ? g.CreatedBy()->Name() + ":" + std::to_string(g.About().size()) + ":" + g.About()
+                                  : g.ShortInfo() + ",";
+            }
+        if (about)
+            gamelist = std::to_string(count) + ":" + gamelist;
         Message::Make(MessageType::GamesOpen, gamelist).OnData(SendTo(u->Peer()));
     }
     std::cout << "Broadcast message: " << (int)MessageType::GamesOpen << "\n";
@@ -196,9 +207,10 @@ void Connections::Update()
 {
    
 }
-bool Connections::OpenGame(User* creator, int min_players, int max_players)
+bool Connections::OpenGame(User* creator, int min_players, int max_players, const std::string& about)
 {
     m_games.push_back(Game(creator, min_players, max_players));
+    m_games.back().SetAbout(about);
     return true;
 }
 

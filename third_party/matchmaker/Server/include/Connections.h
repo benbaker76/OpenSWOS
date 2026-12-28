@@ -27,7 +27,7 @@ public:
     void BroadcastMessage(const class Message& m) const override;
     void BroadcastActiveUsers() const override;
     void BroadcastOpenGames() const override;
-    bool OpenGame(User* creator, int min_players, int max_players) override;
+    bool OpenGame(User* creator, int min_players, int max_players, const std::string& about) override;
     bool RequestToJoin(User* requestor, const std::string& data) override;
     void RemoveUserFromAnyGames(User* user) override;
     void Eject(User* owner, const std::string& other) override;

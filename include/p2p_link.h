@@ -207,6 +207,13 @@ const uint8_t *P2PLink_Received(int32_t channel, uint32_t *len, uint16_t *genera
 /* 0..100 over every message still crossing, either way; -1 when none is. */
 int32_t        P2PLink_TransferProgress(void);
 
+/* What the matchmaking server's list says of the game this one hosts, for others to read before
+ * they ask to join: "<AMIGA|PC>/<style>/<world>/<mods>", of A-Z 0-9 / only. */
+const char    *P2PLink_GameTag(void);
+int32_t        P2PLink_TagIsAmiga(const char *tag);
+/* 0: the link would refuse this game's host (setup_differs). A tag that says nothing: 1. */
+int32_t        P2PLink_CanJoinTag(const char *tag);
+
 /* Whether `text` is a dotted IPv4 address -- what P2PLink_Join takes. */
 int32_t        P2PLink_IsAddress(const char *text);
 

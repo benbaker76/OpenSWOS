@@ -700,7 +700,8 @@ static void matchMakingMenu_OnDraw(void)
         s_rowGame[row] = hasGame ? row : -1;
         if (hasGame) {
             snprintf(s_hostRow[row], sizeof s_hostRow[row], "%s", games[row].owner);
-            snprintf(s_modeRow[row], sizeof s_modeRow[row], "FRIENDLY");
+            snprintf(s_modeRow[row], sizeof s_modeRow[row], "%s",
+                     P2PLink_TagIsAmiga(games[row].about) ? "AMIGA" : "FRIENDLY");
             set_text(MatchMakingMenu_host_00 + row, s_hostRow[row]);
             set_text(MatchMakingMenu_mode_00 + row, s_modeRow[row]);
         }

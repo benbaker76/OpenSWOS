@@ -97,6 +97,14 @@ TCP/IP stack (`gethostbyname`: the picture stands still for as long as that take
 - Paired by the server, both sides punch from the port it saw, or play through it (`--relay`), as on the PC.
 - Each side asks the server about both teams: the Amiga's claim (`CustomTeam_Claim`, amiga_net_lobby.c) is
   the 96/97 id and the checksum of the players as they came, in the database's order.
+- **What the list says of a game** (`P2PLink_GameTag`): the host's machine, style, world and mods go with
+  CREATE and come back to a client that asked at LOGIN (`LIST2`, third_party/matchmaker/OPENSWOS.md); older
+  clients get the list they always got. The PC shows AMIGA in the MODE column; the Amiga leaves out a
+  game whose host its link would refuse (another style, world or mods). A host or a server from before
+  this says nothing, and its game is shown.
+- **The speed check** (`speed_check`): a state's save and sum timed as MULTIPLAYER opens, the worst rollback
+  worked out from them (12 saves and a sum). Longer than a frame, the first CONNECT or BY IP ADDRESS is
+  answered THIS AMIGA IS TOO SLOW ONLINE; the second goes. FS-UAE's fast 68040 10 ms, a 68020 123 ms.
 - Proved in FS-UAE against a local server only (2026-12-28): hosting and joining a PC, direct and through
   the relay, each match's final state equal on both; no server, a name in use, a player turned away.
 - To test: `EXTRA_CFLAGS="-DAMIGA_NET_TEST='\"mm-host\"'"` (or `mm-join`; `mm-hand` leaves the pressing to
@@ -184,9 +192,8 @@ loaded: without it `Bsd_Open` answers 1.
    fast enough. (A Vampire V2 plays.)
 2. The highlights miss what a replayed frame corrected.
 3. AmiTCP_NG (Roadshow works, on a real A1200).
-4. The matchmaking server, before it is released: an Amiga's game marked in the PC's list, a speed check
-   before going online, and only games an Amiga can join offered to it (a host of another gameplay style
-   is refused at the link today).
+4. The matchmaking server on a real Amiga over the internet, and its speed warning's limit set by the
+   times real 68060s report (`[online] speed` in the log).
 
 ## Running it
 `scripts/amiga/net_test.sh` plays the two through the menus (`AMIGA=host`, `FRAMES=`, `MATCHES=`,
