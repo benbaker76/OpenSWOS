@@ -401,9 +401,9 @@ static int aiSubPositionCost(int oldPos, int newPos)
 }
 
 static void aiReplaceInjuredPlayer(TeamGeneralInfo *team, TeamGame *tg,
-                                   int isTopTeam, int isAllowed)
+                                   int isTeam1, int isAllowed)
 {
-    uint16_t *used = isTopTeam ? &_team1NumSubs : &_team2NumSubs;
+    uint16_t *used = isTeam1 ? &_team1NumSubs : &_team2NumSubs;
     int leaving = -1, entering = -1, best = 100000;
     int i, j;
     uintptr_t oldBenchTeam, oldBenchGame;
@@ -459,7 +459,7 @@ static void aiReplaceInjuredPlayer(TeamGeneralInfo *team, TeamGame *tg,
     }
     ++*used;
     if (entering == 11) {
-        if (isTopTeam) ++_team1GoalkeeperReplaced;
+        if (isTeam1) ++_team1GoalkeeperReplaced;
         else ++_team2GoalkeeperReplaced;
     }
     InitializePlayerSpriteFrameIndices();
@@ -472,8 +472,8 @@ static void aiReplaceInjuredPlayer(TeamGeneralInfo *team, TeamGame *tg,
     { extern void ModMatch_Event(int32_t kind, int32_t team, int32_t player, int32_t arg);
       ModMatch_Event(17 /* MODEVENT_SUBSTITUTION */, team->teamNumber, (int32_t)leaving, (int32_t)entering); }
 #ifdef SWOS_SDL_BUILD
-    fprintf(stderr, "[tweaks] ai_injury_subs: the %s team's slot %d off injured, bench %d on\n",
-            isTopTeam ? "top" : "bottom", leaving, entering);
+    fprintf(stderr, "[tweaks] ai_injury_subs: team %s's slot %d off injured, bench %d on\n",
+            isTeam1 ? "1" : "2", leaving, entering);
 #endif
 }
 
@@ -489,12 +489,16 @@ static void aiCheckInjuredSubs(void)
         _refState || _injuriesForever || _statsTimer ||
         _gameStatePl == ST_GAME_IN_PROGRESS || _whichCard || _playingPenalties ||
         (_gameState >= ST_STARTING_GAME && _gameState <= ST_GAME_ENDED)) return;
-    if (_topTeamPtr)
-        aiReplaceInjuredPlayer(&_topTeamData, _topTeamPtr, 1,
-                               _aiInjurySubsTeam1Allowed);
-    if (_bottomTeamPtr)
-        aiReplaceInjuredPlayer(&_bottomTeamData, _bottomTeamPtr, 0,
-                               _aiInjurySubsTeam2Allowed);
+    /* The side attacking the top goal is in _topTeamData, team 1 or team 2, and they change over at
+     * half time; _topTeamPtr and the Allowed flags are team 1's all match. So by the team's number. */
+    for (int32_t t = 1; t <= 2; t++) {
+        TeamGeneralInfo *team = _topTeamData.teamNumber == t ? &_topTeamData : &_bottomTeamData;
+        TeamGame *tg = t == 1 ? _topTeamPtr : _bottomTeamPtr;
+        const int allowed = t == 1 ? _aiInjurySubsTeam1Allowed : _aiInjurySubsTeam2Allowed;
+        if (!tg)
+            continue;
+        aiReplaceInjuredPlayer(team, tg, t == 1, allowed);
+    }
 }
 
 /* ================================================================
