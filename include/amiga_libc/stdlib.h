@@ -25,5 +25,8 @@ int   abs(int v);
 long  labs(long v);
 void  qsort(void *base, size_t n, size_t size, int (*cmp)(const void *, const void *));
 char *getenv(const char *name);
+#ifdef SWOS_AMIGA_NETPLAY
+__attribute__((noreturn)) void abort(void);   /* amiga_bsd.c */
+#endif
 
 #endif

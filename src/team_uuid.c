@@ -4,6 +4,7 @@
  * Amiga's mods check a team's number against its id with these (ModApi_TeamByUuidNumber).
  */
 #include "team_uuid.h"
+#include "team_db.h"          /* (the checksum, below) */
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -183,4 +184,36 @@ void TeamDb_DerivedPlayerUuid(int32_t country, int32_t ordinal, int32_t index, c
     char name[64];
     snprintf(name, sizeof name, "96-97/team/%d/%d/player/%d", (int)country, (int)ordinal, (int)index);
     uuid5(name, out);
+}
+
+/* (SHA-1, uuid5 and the derived 96/97 ids: src/team_uuid.c, both targets) */
+
+void TeamDb_Checksum(const TeamFileEx *team, char out[TEAM_CHECKSUM_TEXT])
+{
+    TeamDb_ChecksumPlayers(team->players, TEAM_PLAYERS, out);
+}
+
+/* The same of any players, in order (a world club's players 17..: the team check's
+ * TEAMCHECK_PROTOCOL_EXTRAS, scripts/assign_team_uuids.py's checksum of its "extra_players"). */
+void TeamDb_ChecksumPlayers(const PlayerFile *players, int32_t count, char out[TEAM_CHECKSUM_TEXT])
+{
+    TeamSha1 s;
+    uint8_t digest[20];
+    int32_t i;
+
+    TeamSha1_Start(&s);
+    for (i = 0; i < count; i++) {
+        const PlayerFile *p = &players[i];
+        const uint8_t plays[9] = {
+            (uint8_t)((p->positionAndFace & PF_POSITION_MASK) >> 5),
+            (uint8_t)(p->passing & 15),
+            (uint8_t)((p->velocityHeading >> 4) & 15), (uint8_t)(p->velocityHeading & 15),
+            (uint8_t)((p->tacklingControl >> 4) & 15), (uint8_t)(p->tacklingControl & 15),
+            (uint8_t)((p->speedFinishing >> 4) & 15),  (uint8_t)(p->speedFinishing & 15),
+            (uint8_t)p->price,
+        };
+        TeamSha1_Add(&s, plays, sizeof plays);
+    }
+    TeamSha1_End(&s, digest);
+    TeamUuid_Hex(digest, (TEAM_CHECKSUM_TEXT - 1) / 2, out);
 }

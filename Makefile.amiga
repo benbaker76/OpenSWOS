@@ -130,7 +130,7 @@ SDL_ONLY_SRCS := \
 # NETPLAY=1: the PC's own link, lobby, match setup and state packets, compiled as they are
 # (docs/AMIGA_NETPLAY.md); the match driver and the lobby's screen are the Amiga's (amiga_net_*.c).
 NETPLAY ?= 0
-NETPLAY_SHARED_SRCS := p2p_link.c p2p_menu.c netplay_lobby.c netplay_setup.c netplay.c state_wire.c miniz_impl.c
+NETPLAY_SHARED_SRCS := p2p_link.c p2p_menu.c netplay_lobby.c netplay_setup.c netplay.c state_wire.c miniz_impl.c mm_client.c
 ifeq ($(NETPLAY),1)
 SDL_ONLY_SRCS := $(filter-out $(NETPLAY_SHARED_SRCS),$(SDL_ONLY_SRCS))
 endif
@@ -149,7 +149,10 @@ GGPO_CPU   := -m68060
 GGPO_SRCS  := $(filter-out %/platform_windows.cpp,$(wildcard $(addprefix $(GGPO_DIR)/lib/ggpo/,*.cpp network/*.cpp backends/*.cpp)))
 GGPO_OBJS  := $(addprefix obj/ggpo_,$(patsubst %.cpp,%.o,$(notdir $(GGPO_SRCS))))
 NETPLAY_FPU_OBJS := obj/amiga_bsd.o obj/det_probe.o obj/amiga_net_match.o obj/netplay.o
-NETPLAY_POSIX_OBJS := $(NETPLAY_FPU_OBJS) obj/p2p_link.o obj/netplay_lobby.o
+NETPLAY_POSIX_OBJS := $(NETPLAY_FPU_OBJS) obj/p2p_link.o obj/netplay_lobby.o obj/mm_client.o obj/enet_amiga.o
+# ENet, the matchmaking server's transport: the PC's copy; src/enet_amiga.c for its unix.c.
+ENET_SRCS := $(addprefix third_party/enet/,callbacks.c host.c list.c packet.c peer.c protocol.c)
+ENET_OBJS := $(addprefix obj/enet_,$(patsubst %.c,%.o,$(notdir $(ENET_SRCS))))
 endif
 
 cpp_sources := $(filter-out $(addprefix src/,$(SWITCH_ONLY_SRCS)),$(wildcard $(addsuffix /*.cpp,$(SRC_DIRS))))
@@ -170,7 +173,7 @@ vasm_objects := $(addprefix obj/, $(patsubst %.asm,%.o,$(notdir $(vasm_sources))
 HOSTCC ?= cc
 BAKED_MENU_MODS := $(patsubst %/mod.json,%,$(shell grep -l '"amiga"' bin/mods/*/mod.json 2>/dev/null))
 ifneq ($(NETPLAY),0)
-NETPLAY_MENUS := bin/data_json/menus/p2p/p2pMenu.json bin/data_json/menus/amiga/amigaLobby.json
+NETPLAY_MENUS := bin/data_json/menus/p2p/p2pMenu.json bin/data_json/menus/amiga/amigaLobby.json bin/data_json/menus/amiga/amigaOnline.json
 endif
 BAKED_MENU_JSON := bin/data_json/menus/openswos/modEntriesMenu.json \
     $(NETPLAY_MENUS) $(foreach m,$(BAKED_MENU_MODS),$(wildcard $(m)/data_json/menus/*/*.json))
@@ -178,7 +181,7 @@ MENU_BAKE_TOOL := obj/menu_bake_host
 MENU_BAKE_SRCS := tools/menu_bake/menu_bake.c src/menu_load_json.c src/mjson.c include/menu_baked.h \
     include/menu_load_json.h include/mjson.h
 
-objects := $(GGPO_OBJS) $(cpp_objects) $(c_objects) $(s_objects) $(swos_asm_objects) $(vasm_objects) obj/menus_baked.o
+objects := $(GGPO_OBJS) $(ENET_OBJS) $(cpp_objects) $(c_objects) $(s_objects) $(swos_asm_objects) $(vasm_objects) obj/menus_baked.o
 
 # Fail loudly if an SDL-only name no longer exists — otherwise the entry rots
 # silently and stops excluding anything the day the file is renamed.
@@ -396,6 +399,10 @@ GGPO_CXXFLAGS := -g -MP -MMD $(GGPO_CPU) -O2 -std=gnu++17 -w -nostdlib -nostdinc
 $(NETPLAY_FPU_OBJS): override AMIGA_CPU =
 $(NETPLAY_FPU_OBJS): CCFLAGS += $(GGPO_CPU) -I$(GGPO_DIR)/include
 $(NETPLAY_POSIX_OBJS): CCFLAGS += -Iinclude/amiga_posix
+obj/mm_client.o obj/enet_amiga.o: CCFLAGS += -Ithird_party/enet/include
+$(ENET_OBJS): obj/enet_%.o: third_party/enet/%.c
+	$(info Compiling $<)
+	@$(CC) $(CCFLAGS) -w -Iinclude/amiga_posix -Ithird_party/enet/include -c -o $@ $(CURDIR)/$<
 $(GGPO_OBJS): $(wildcard include/amiga_cxx/* include/amiga_posix/* include/amiga_posix/*/*.h)
 define GGPO_RULE
 obj/ggpo_$(notdir $(1:.cpp=.o)): $(1)

@@ -29,6 +29,8 @@
 #include "online_menus.h"
 #include "p2p_link.h"
 #include "p2p_menu.h"
+#include "team_db.h"
+#include "team_proto.h"
 #include "play_match_menu.h"
 #include "world.h"
 
@@ -102,7 +104,8 @@ static int32_t same_player(const PlayerFile *a, const PlayerFile *b)
            a->price == b->price;
 }
 
-static int32_t same_players(const TeamFileEx *a, const TeamFileEx *b)
+/* Are they the same sixteen? `ordered`: a's, each in his place in b's order. */
+static int32_t same_players(const TeamFileEx *a, const TeamFileEx *b, TeamFileEx *ordered)
 {
     uint32_t taken = 0;
     for (int32_t i = 0; i < 16; i++) {
@@ -114,6 +117,7 @@ static int32_t same_players(const TeamFileEx *a, const TeamFileEx *b)
         if (j == 16)
             return 0;
         taken |= 1u << j;
+        ordered->players[j] = a->players[i];
     }
     return 1;
 }
@@ -141,39 +145,61 @@ uint8_t *AmigaNet_ReadFile(const char *name, uint32_t *size)
     return out;
 }
 
-int32_t CustomTeam_Allowed(const TeamFileEx *team)
+/* What is known of a team: the lobby asks of the same two many times a second. */
+typedef struct {
+    TeamFileEx team;
+    int32_t    known, allowed;
+    uint8_t    uuid[16], checksum[8];
+} AskedTeam;
+
+static const AskedTeam *ask(const TeamFileEx *team)
 {
-    static TeamFileEx asked;            /* the lobby asks of the same team several times a second */
-    static int32_t answer = -1;
-    char name[16];
+    static AskedTeam asked[2];
+    static TeamFileEx ordered;
+    static int32_t next;
+    AskedTeam *a = asked;
+    char name[16], id[TEAM_UUID_TEXT], sum[TEAM_CHECKSUM_TEXT];
     uint8_t *file;
     uint32_t size = 0;
 
-    if (answer >= 0 && memcmp(&asked, team, sizeof asked) == 0)
-        return answer;
-    asked = *team;
-    answer = 0;
+    for (int32_t i = 0; i < 2; i++)
+        if (asked[i].known && memcmp(&asked[i].team, team, sizeof *team) == 0)
+            return &asked[i];
+    a = &asked[next ^= 1];
+    a->team = *team;
+    a->known = 1;
+    a->allowed = 0;
+    ordered = *team;
     snprintf(name, sizeof name, "data/team.%03u", (unsigned)(uint8_t)team->team.countryNumber);
     file = AmigaNet_ReadFile(name, &size);
     if (file) {
         const uint16_t n = *(const uint16_t *)file;
         const TeamFileEx *t = (const TeamFileEx *)(file + 2);
-        for (uint16_t i = 0; i < n && 2 + (i + 1u) * sizeof *t <= size && !answer; i++, t++)
-            answer = t->team.countryNumber == team->team.countryNumber &&
-                     t->team.teamOrdinal == team->team.teamOrdinal && same_players(team, t);
+        for (uint16_t i = 0; i < n && 2 + (i + 1u) * sizeof *t <= size && !a->allowed; i++, t++)
+            a->allowed = t->team.countryNumber == team->team.countryNumber &&
+                         t->team.teamOrdinal == team->team.teamOrdinal && same_players(team, t, &ordered);
         free(file);
     }
-    if (!answer)
+    if (!a->allowed) {
+        ordered = *team;
         fprintf(stderr, "[lobby] %.16s is not that team of the database\n", (const char *)team->team.teamName);
-    return answer;
+    }
+    TeamDb_DerivedTeamUuid(team->team.countryNumber, team->team.teamOrdinal, id);
+    TeamDb_Checksum(&ordered, sum);
+    TeamCheck_Hex(id, a->uuid, 16);
+    TeamCheck_Hex(sum, a->checksum, 8);
+    return a;
 }
 
-/* (asked of a match the matchmaking server arranged, which the Amiga has none of) */
+int32_t CustomTeam_Allowed(const TeamFileEx *team) { return ask(team)->allowed; }
+
+/* What the matchmaking server is asked about a team (custom_team.c's: docs/TEAM_IDS.md): its id,
+ * the 96/97 database's, and the checksum of its players as they came, in the database's order. */
 void CustomTeam_Claim(const TeamFileEx *team, uint8_t uuid[16], uint8_t checksum[8])
 {
-    (void)team;
-    memset(uuid, 0, 16);
-    memset(checksum, 0, 8);
+    const AskedTeam *a = ask(team);
+    memcpy(uuid, a->uuid, 16);
+    memcpy(checksum, a->checksum, 8);
 }
 
 /* ---- the screen ---- */
@@ -507,6 +533,7 @@ void OnlineMenus_EnterLobby(int32_t player, const char *name)
 /* The main menu's MULTIPLAYER. */
 void AmigaNet_Multiplayer(void)
 {
+    extern void AmigaOnline_Show(void);
     extern void ShowErrorMenu(uint8_t *text);
     extern void Pitch_CrowdWarm(void);
     const char *no = World_Current() != WORLD_9697 ? "TURN THE WORLD MOD OFF TO PLAY ONLINE" : network_open();
@@ -517,7 +544,7 @@ void AmigaNet_Multiplayer(void)
     Pitch_CrowdWarm();                  /* (seconds of unpacking the start of a match must not wait for) */
     g_menuFrameHook = menu_hook;
     g_vsyncPoll = P2PLink_Poll;
-    P2PMenu_Show();
+    AmigaOnline_Show();
     g_menuFrameHook = NULL;
     g_vsyncPoll = NULL;
 }
@@ -537,6 +564,7 @@ extern char _gAmigaLog[];
 extern void WriteFile(uint8_t *name, uint8_t *data, uint32_t size);
 int32_t g_amigaNetTestFrames = AMIGA_NET_TEST_FRAMES;
 static int32_t s_matches;
+int32_t AmigaNet_TestDone(void) { return s_matches >= 9; }
 
 /* What the log ring has got since, to 127.0.0.1:19781 (FS-UAE's host): net_test.sh listens. */
 void AmigaNet_TestLog(void)

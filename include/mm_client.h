@@ -1,5 +1,5 @@
 /*
- * mm_client.h -- the matchmaking client (SDL builds).
+ * mm_client.h -- the matchmaking client (SDL builds, and the Amiga's online build).
  *
  * Online play in SWOS 2020 goes through a matchmaking server rather than players
  * swapping IP addresses: you log in, you see who else is on and what games are
@@ -27,7 +27,7 @@
 
 #include "project_identity.h"
 
-#ifdef SWOS_SDL_BUILD
+#if defined(SWOS_SDL_BUILD) || defined(SWOS_AMIGA_NETPLAY)
 
 #include "swos_types.h"
 
@@ -61,6 +61,7 @@ typedef enum {
     MM_FAIL_NO_SOCKET,     /* could not create the local ENET host */
     MM_FAIL_NO_ANSWER,     /* the server never completed the connection */
     MM_FAIL_LOST,          /* connected, then the server went away */
+    MM_FAIL_NAME_TAKEN,    /* somebody with that name is on already */
 } MmFailure;
 
 typedef struct { char name[MM_NAME_MAX]; } MmUser;
@@ -167,5 +168,5 @@ int32_t MmClient_SelfTest(const char *host, uint16_t port);
  * `role` is "host" or "join". scripts/matchmaker_pair_test.sh runs the pair. */
 int32_t MmClient_PairTest(const char *role, const char *host, uint16_t port);
 
-#endif /* SWOS_SDL_BUILD */
+#endif /* SWOS_SDL_BUILD || SWOS_AMIGA_NETPLAY */
 #endif /* MM_CLIENT_H */

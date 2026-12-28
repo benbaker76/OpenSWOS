@@ -23,7 +23,7 @@
 #include "project_identity.h" /* PROJECT_NETPLAY_TAG: its name */
 #include "world.h"            /* and the football world, if not 96/97 */
 
-#ifdef SWOS_SDL_BUILD
+#if defined(SWOS_SDL_BUILD) || defined(SWOS_AMIGA_NETPLAY)
 
 #include <stdio.h>
 #include <string.h>
@@ -117,6 +117,10 @@ uint16_t MmClient_DefaultPort(void)
 
 #include <enet/enet.h>
 
+/* The number an address is on the wire is its four octets read as a LITTLE-endian word (the
+ * server and the PCs are x86/ARM): a big-endian machine swaps it. */
+#define MM_BIG_ENDIAN (__BYTE_ORDER__ == __ORDER_BIG_ENDIAN__)
+
 /* Not in a browser: its socket layer has no interfaces to list, and a browser's
  * local addresses are no use to a peer -- it only ever talks to the server. */
 /* AmigaOS 4 does not define __unix__ but clib4 has getifaddrs: without the LAN address in INFO a
@@ -202,6 +206,8 @@ typedef struct {
     uint64_t    relayFbToken;
     int32_t     relayFbPlayer;
     int32_t     haveRelayFb;
+
+    int32_t     nameTaken;      /* the server said so (INFO:), and will hang up */
 } MmClient;
 
 static MmClient s_mm;
@@ -470,7 +476,7 @@ static int32_t addr_wire_to_text(const char *p, const char *end, char *out, int3
         return 1;
 
     hostBE = (uint32_t)hostVal;
-#ifdef __amigaos4__
+#if MM_BIG_ENDIAN
     /* The number on the wire is the four octets read as a little-endian word (the server and the
      * other clients are x86/ARM): on this big-endian machine the octets in memory order are
      * its byte-swapped value. */
@@ -614,7 +620,7 @@ static void send_local_addresses(void)
                  * ToString prints. Send that number, NOT a dotted quad: the
                  * server atoi's this field (see addr_wire_to_text). */
                 memcpy(&hostBE, &in->sin_addr, sizeof hostBE);
-#ifdef __amigaos4__
+#if MM_BIG_ENDIAN
                 hostBE = __builtin_bswap32(hostBE);     /* the wire number is little-endian (see addr_wire_to_text) */
 #endif
                 n = snprintf(text, sizeof text, "%lu:%u",
@@ -632,6 +638,13 @@ static void send_local_addresses(void)
             freeifaddrs(addrs);
         }
     }
+#elif defined(SWOS_AMIGA_NETPLAY)
+    {   /* the one address this machine reaches the server from */
+        extern uint32_t Bsd_LocalAddress(uint32_t to);
+        const uint32_t own = s_mm.server ? Bsd_LocalAddress(s_mm.server->address.host) : 0;
+        if (own)
+            used = (size_t)snprintf(msg, sizeof msg, "%lu:%u", (unsigned long)__builtin_bswap32(own), (unsigned)port);
+    }
 #endif
 
     if (!used) {
@@ -639,7 +652,7 @@ static void send_local_addresses(void)
         uint32_t loopback;
         uint8_t o[4] = { 127, 0, 0, 1 };
         memcpy(&loopback, o, sizeof loopback);
-#ifdef __amigaos4__
+#if MM_BIG_ENDIAN
         loopback = __builtin_bswap32(loopback);
 #endif
         snprintf(msg, sizeof msg, "%lu:%u", (unsigned long)loopback, (unsigned)port);
@@ -823,7 +836,13 @@ static void handle_packet(const char *data, size_t len)
         s_mm.removed = 1;
         return;
     }
-    /* INFO:, USERMESSAGE:, READY:, VERSION: and anything we do not know are
+    if ((body = match_header(data, len, H_INFO, &blen)) != NULL) {
+        static const char taken[] = "Username already in use";      /* (Server/User.cpp) */
+        if (blen >= sizeof taken - 1 && memcmp(body, taken, sizeof taken - 1) == 0)
+            s_mm.nameTaken = 1;
+        return;
+    }
+    /* The other INFO:s, USERMESSAGE:, READY:, VERSION: and anything we do not know are
      * ignored rather than treated as an error -- the server is allowed to be
      * newer than us. */
 }
@@ -874,7 +893,7 @@ static void mm_service(uint32_t timeoutMs)
             break;
 
         case ENET_EVENT_TYPE_DISCONNECT:
-            fail(s_mm.state == MM_CONNECTED ? MM_FAIL_LOST : MM_FAIL_NO_ANSWER);
+            fail(s_mm.nameTaken ? MM_FAIL_NAME_TAKEN : s_mm.state == MM_CONNECTED ? MM_FAIL_LOST : MM_FAIL_NO_ANSWER);
             return;
 
         default:
@@ -910,6 +929,7 @@ const char *MmClient_FailureText(void)
     case MM_FAIL_NO_SOCKET:   return "COULD NOT OPEN SOCKET";
     case MM_FAIL_NO_ANSWER:   return "NO ANSWER FROM SERVER";
     case MM_FAIL_LOST:        return "LOST THE SERVER";
+    case MM_FAIL_NAME_TAKEN:  return "THAT NAME IS IN USE";
     }
     return "";
 }
@@ -1014,6 +1034,7 @@ int32_t MmClient_LeaveGame(void)
     return 0;
 }
 
+#ifdef SWOS_SDL_BUILD
 /* ---- self-test ------------------------------------------------------------ */
 /* Drives a real conversation with a real server, because the parsers are the
  * part worth testing and only the server produces the messages they read.
@@ -1269,6 +1290,8 @@ int32_t MmClient_PairTest(const char *role, const char *host, uint16_t port)
     return failed != 0;
 }
 
+#endif  /* SWOS_SDL_BUILD: the self-tests */
+
 #else  /* !SWOS_NETPLAY ------------------------------------------------------ */
 
 int32_t MmClient_Connect(const char *host, uint16_t port,
@@ -1310,4 +1333,4 @@ int32_t MmClient_PairTest(const char *role, const char *host, uint16_t port)
 
 #endif /* SWOS_NETPLAY */
 
-#endif /* SWOS_SDL_BUILD */
+#endif /* SWOS_SDL_BUILD || SWOS_AMIGA_NETPLAY */

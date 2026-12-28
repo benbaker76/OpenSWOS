@@ -163,6 +163,29 @@ int inet_pton(int family, const char *s, uint32_t *out)
     return 1;
 }
 
+/* A name's address, asked of the TCP/IP stack (gethostbyname: it may take seconds); 0: none. */
+uint32_t Bsd_HostByName(const char *name)
+{
+    const struct { char *name; char **aliases; int32_t type, length; uint32_t **addresses; } *h =
+        (const void *)CALL(s_sock, -210, .a0 = U(name));
+    return h && h->type == 2 && h->addresses && h->addresses[0] ? *h->addresses[0] : 0;
+}
+
+/* This machine's own address, the one `to` is reached from: a UDP socket "connected" there
+ * (nothing is sent) knows it. 0: unknown. */
+uint32_t Bsd_LocalAddress(uint32_t to)
+{
+    struct { uint8_t len, family; uint16_t port; uint32_t addr, zero[2]; } a = { 16, 2, 9, to, { 0, 0 } };
+    const int s = socket(2, 2, 0);
+    int n = sizeof a;
+    if (s < 0)
+        return 0;
+    if (CALL(s_sock, -54, .d0 = (uint32_t)s, .a0 = U(&a), .d1 = sizeof a) != 0 || getsockname(s, &a, &n) != 0)
+        a.addr = 0;
+    close(s);
+    return a.addr;
+}
+
 const char *inet_ntop(int family, const void *in, char *out, int n)
 {
     const uint8_t *b = (const uint8_t *)in;
