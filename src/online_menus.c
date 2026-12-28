@@ -2546,6 +2546,14 @@ static void run_live_match(void)
         online_menus_fork()->liveMatchStart();
     InitAndPlayGame(&_selectedTeams[0], &_selectedTeams[1]);
     s_lobbyMatches++;
+    {   /* The match is over and the menus have the screen. A live match comes back with
+         * _playGame still set -- it ends on the session's last frame, not through the game's
+         * own end of match, which is what clears it (game_timers.c) -- and while it is set, ESC
+         * on the main menu does not quit (platform_sdl.c, issue 48) and the DOS graphics draw
+         * the menus in the pitch's palette. */
+        extern volatile uint16_t _playGame;
+        _playGame = 0;
+    }
 
     /* Back to the lobby with the same player: a rematch is two GOs and a START, as it
      * is in SWOS 2020. The menu is shown afresh (OnlineMenus_EnterLobby) rather than

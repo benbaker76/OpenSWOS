@@ -616,6 +616,11 @@ static int32_t fr_list(TeamFileEx *team, uint8_t **list, uint16_t *count)
 
 static PlayerFile *fr_player(TeamFileEx *team, int16_t idx)
 {
+    /* The career club's own players 17.. are ITS reserves, after its team in memory, as GetPlayer
+     * reads them -- never the world's squad extras of the club it was: a bought goalkeeper in goal
+     * read as that club's extra outfielder, and PLAY MATCH was gone (issues 35 and 36). */
+    if (team == &_careerTeam || team == &_currentTeam)
+        return &team->players[idx];
     if (idx >= 16) {
         PlayerFile *x = SquadExtras_BenchRecord(PACK_BE_U16(team->team.countryNumber, team->team.teamOrdinal),
                                                 (uint16_t)idx);
