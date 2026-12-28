@@ -18,7 +18,7 @@
 
 /* The Amiga m68k <string.h> is partial (memcpy, not strcmp): its prototype, as cal_label.c
  * gives it; the symbol is src/swos_io.c's. */
-#if defined(__m68k__) || defined(__amigaos__) || defined(__amigaos4__)
+#if (defined(__m68k__) || defined(__amigaos__)) && !defined(__amigaos4__)
 extern int strcmp(const char *a, const char *b);
 #else
 #include <stdio.h>

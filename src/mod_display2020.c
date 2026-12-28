@@ -73,9 +73,35 @@ static int32_t band_mode(void)
  * (or paused: frameKept) -- the HUD layer's 100 ms rule (platform_sdl.c). */
 static uint64_t s_drawnMs;
 
+/* The match's last frame is drawn with `_playGame` already 0 -- the final whistle, or online the
+ * session's end, which can come with the statistics up -- and that frame stays on the screen while
+ * the match fades out (game_loop.c end_of_match_flow), online after the session has closed too.
+ * Still the match's: its statistics get the band, not the game's grid (the grid came up there,
+ * after a whole match of the band). */
+static int32_t match_drawing(void) { return _playGame || ModApi_InMatch(); }
+
+/* The match is over and its last frame fades out (matchEnded until the fade is done): the band
+ * stays on it. */
+static int32_t s_endFade;
+extern volatile uint16_t _fadeState;
+
 static int32_t fresh(void)
 {
+    if (s_endFade) {
+        if (_fadeState != 0 || ModApi_InMatch())
+            return s_drawnMs != 0;
+        s_endFade = 0;                  /* (faded out: the menus come, without it) */
+        s_drawnMs = 0;
+    }
+    if (!_playGame && ModApi_InMatch())
+        return s_drawnMs != 0;          /* (its last frame, held while an online match's session ends) */
     return s_drawnMs && Platform_NowMs() - s_drawnMs <= 100;
+}
+
+static void match_ended(const ModMatchResult *result)
+{
+    (void)result;
+    s_endFade = s_drawnMs != 0;
 }
 
 static void frame_kept(void)
@@ -253,12 +279,13 @@ static void sprites_begin(void)
 {
     Band *b = band_for(_frontbufferBasePtr, 1);
     b->y0 = b->y1 = 0;
-    s_drawnMs = _playGame ? Platform_NowMs() : 0;
+    s_drawnMs = match_drawing() ? Platform_NowMs() : 0;
+    s_endFade = 0;
 }
 
 static int32_t sprite_draw(const Sprite *spr, const SpriteGraphics *gfx, int16_t *x, int16_t *y)
 {
-    if (!_playGame)
+    if (!match_drawing())
         return 0;
     if (spr == &_team1NameSprite || spr == &_team2NameSprite) {
         if (wide_layout() && kits_on())
@@ -277,8 +304,8 @@ static int32_t sprite_draw(const Sprite *spr, const SpriteGraphics *gfx, int16_t
 
 static void frame_under(void)
 {
-    if (!_playGame || !layer_ready())
-        return;
+    if (!(match_drawing() || s_endFade) || !layer_ready())
+        return;                         /* (the match's last frame fading out: still the band's) */
     if (s_dirty) {
         memset(s_layer, 0, (size_t)s_layerW * s_layerH * 4);
         s_dirty = 0;
@@ -338,6 +365,7 @@ const ModDef ModDef_display2020 = {
     .spritesBegin = sprites_begin,
     .spriteDraw = sprite_draw,
     .frameKept = frame_kept,
+    .matchEnded = match_ended,
     .matchFrame = match_frame,
 };
 

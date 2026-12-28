@@ -85,7 +85,7 @@ uint8_t SaveJson_GetLoadedPrimaryCountryCode(void)
  * is undeclared too. Provide explicit prototypes for the strict
  * builtin-mismatch check; the symbols themselves resolve at link
  * time via libc / gcc8_c_support. */
-#if defined(__m68k__) || defined(__amigaos__) || defined(__amigaos4__)
+#if (defined(__m68k__) || defined(__amigaos__)) && !defined(__amigaos4__)
 extern size_t strlen(const char *s);
 extern int    strcmp(const char *a, const char *b);
 extern int    memcmp(const void *a, const void *b, size_t n);
@@ -9365,6 +9365,8 @@ int16_t SaveJson_LoadCareer(uint8_t *filename, const uint8_t *src_unused,
     extern void RebuildPointersAfterLoad(void);
     RebuildPointersAfterLoad();
     PROF_END(rebuild_ptrs, "career-load");
+
+    Career_RepairTmdTeamPool();     /* (a save with a bought player still at his old club) */
 
     /* The career mods: each that is on gets its section, or is told there is none. */
     PROF_START(mod_sections);

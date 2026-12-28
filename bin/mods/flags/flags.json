@@ -1,7 +1,7 @@
 {
  "format": "openswos-flags",
  "version": 1,
- "comment": "Flag files are flags/<name>.bmp: GoSquared's 24 px set (MIT: LICENSE_Flags.txt), and four of OpenSWOS's own drawn at its size (scripts/draw_extra_flags.py). A team's flag: teams[its database id] (the 96/97 national teams: a renamed one keeps its flag), else names[its name], else the file whose name is its name's letters; a club with none of those, countries[the country it plays for] (96/97's numbers and World 2026-27's new ones). A world's own (worlds[its tag]: teams, countries) come first: World 2026-27's country 41 is Serbia's league, 1984-85's Yugoslavia is SFR Yugoslavia's.",
+ "comment": "Flag files are flags/<name>.bmp: GoSquared's 24 px set (MIT: LICENSE_Flags.txt), and four of OpenSWOS's own drawn at its size (scripts/draw_extra_flags.py). A team's flag: teams[its database id] (the 96/97 national teams: a renamed one keeps its flag), else names[its name], else the file whose name is its name's letters; a club with none of those, countries[the country it plays for] (96/97's numbers and World 2026-27's new ones). A world's own (worlds[its tag]: teams, countries) come first: World 2026-27's country 41 is Serbia's league, 1984-85's Yugoslavia is SFR Yugoslavia's. mods[an enabled mod's slug] (teams, countries) is asked first: the moon mod's planets' clubs (England's, Italy's and Scotland's files) take MOON's, MERCURY's and VENUS's flags; the planets' national teams find Moon/Mercury/Venus.bmp by their names.",
  "names": {
   "ANTIGUA-BARBUDA": "Antigua-and-Barbuda",
   "BOSNIA": "Bosnia-and-Herzegovina",
@@ -294,6 +294,15 @@
    },
    "countries": {
     "41": "Yugoslavia-SFR"
+   }
+  }
+ },
+ "mods": {
+  "moon": {
+   "countries": {
+    "8": "Moon",
+    "20": "Mercury",
+    "33": "Venus"
    }
   }
  }

@@ -54,8 +54,10 @@ uint32_t g_stoppageL[3];
 static const uint8_t kEraToday[5] = { 3, 5, 1, 1, 233 };
 static const uint8_t kEra1996[5]  = { 2, 3, 1, 1, 0 };
 
-#ifdef SWOS_SDL_BUILD
+#if defined(SWOS_SDL_BUILD) || defined(SWOS_AMIGA_NETPLAY)
 #include "netplay_match.h"
+#endif
+#ifdef SWOS_SDL_BUILD
 extern int _gArcadeMode;
 #endif
 
@@ -66,6 +68,8 @@ int32_t Stoppage_Wanted(void)
 #ifdef SWOS_SDL_BUILD
     if (_gArcadeMode)
         return 0;
+#endif
+#if defined(SWOS_SDL_BUILD) || defined(SWOS_AMIGA_NETPLAY)
     if (NetplayMatch_IsLive()) {            /* online: the host's, both games alike */
         const int32_t sw = NetplayMatch_HostSwitches();
         return sw >= 0 && (sw & NETPLAY_SW_STOPPAGE) != 0;

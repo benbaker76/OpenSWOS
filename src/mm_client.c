@@ -119,7 +119,9 @@ uint16_t MmClient_DefaultPort(void)
 
 /* Not in a browser: its socket layer has no interfaces to list, and a browser's
  * local addresses are no use to a peer -- it only ever talks to the server. */
-#if (defined(__unix__) || defined(__APPLE__) || defined(__CYGWIN__)) && !defined(__EMSCRIPTEN__)
+/* AmigaOS 4 does not define __unix__ but clib4 has getifaddrs: without the LAN address in INFO a
+ * player on the same network cannot be reached, and its host drops the punch. */
+#if (defined(__unix__) || defined(__APPLE__) || defined(__CYGWIN__) || defined(__amigaos4__)) && !defined(__EMSCRIPTEN__)
 #  include <sys/types.h>
 #  include <ifaddrs.h>
 #  include <netinet/in.h>
@@ -468,6 +470,12 @@ static int32_t addr_wire_to_text(const char *p, const char *end, char *out, int3
         return 1;
 
     hostBE = (uint32_t)hostVal;
+#ifdef __amigaos4__
+    /* The number on the wire is the four octets read as a little-endian word (the server and the
+     * other clients are x86/ARM): on this big-endian machine the octets in memory order are
+     * its byte-swapped value. */
+    hostBE = __builtin_bswap32(hostBE);
+#endif
     addr_u32_to_dotted(hostBE, dotted, (int32_t)sizeof dotted);
     snprintf(out, (size_t)cap, "%s:%d", dotted, port);
     return 0;
@@ -606,6 +614,9 @@ static void send_local_addresses(void)
                  * ToString prints. Send that number, NOT a dotted quad: the
                  * server atoi's this field (see addr_wire_to_text). */
                 memcpy(&hostBE, &in->sin_addr, sizeof hostBE);
+#ifdef __amigaos4__
+                hostBE = __builtin_bswap32(hostBE);     /* the wire number is little-endian (see addr_wire_to_text) */
+#endif
                 n = snprintf(text, sizeof text, "%lu:%u",
                              (unsigned long)hostBE, (unsigned)port);
                 if (n < 0 || n >= (int)sizeof text)
@@ -628,6 +639,9 @@ static void send_local_addresses(void)
         uint32_t loopback;
         uint8_t o[4] = { 127, 0, 0, 1 };
         memcpy(&loopback, o, sizeof loopback);
+#ifdef __amigaos4__
+        loopback = __builtin_bswap32(loopback);
+#endif
         snprintf(msg, sizeof msg, "%lu:%u", (unsigned long)loopback, (unsigned)port);
     }
 

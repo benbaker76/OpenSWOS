@@ -62,6 +62,10 @@ bin/data_json/menus/swos2020/*
 !bin/data_json/menus/p2p
 bin/data_json/menus/p2p/*
 !bin/data_json/menus/p2p/*.json
+# ... and the Amiga's lobby, baked into its program (src/amiga_net_lobby.c).
+!bin/data_json/menus/amiga
+bin/data_json/menus/amiga/*
+!bin/data_json/menus/amiga/*.json
 !bin/data_json/menus/openswos
 bin/data_json/menus/openswos/*
 !bin/data_json/menus/openswos/*.json
@@ -90,6 +94,15 @@ bin/SWOS2
 bin/SWOS2.elf
 bin/SWOS2.map
 bin/OpenSWOS.slave
+bin/SWOS2_OCS
+bin/SWOS2_OCS.elf
+bin/SWOS2_OCS.map
+bin/OpenSWOS_OCS.slave
+bin/SWOS2_NET
+bin/SWOS2_NET.elf
+bin/SWOS2_NET.map
+bin/OpenSWOS_NET.slave
+bin/os4/
 
 # FS-UAE directory-filesystem metadata sidecars + emulator state.
 *.uaem
@@ -116,6 +129,12 @@ bin/SWOS.macos
 bin/SWOS.log
 # The game's log, wherever it was run from (it writes beside itself).
 /SWOS.log*
+
+# Extra binaries for AmigaOS 4
+bin/swosdata
+bin/SWOS_Setup
+/release/
+*.lha
 
 # Recorded-game test corpus (docs/TESTS.md). 66 MB of binary imported from
 # swos-port/tests/data. UNTRACKED until the replay rig has proven it decodes and

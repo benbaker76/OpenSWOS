@@ -185,8 +185,16 @@ uint8_t *Platform_HudLayerBuffer(void)
  * dirtied last frame. */
 void Platform_HudLayerReset(void)
 {
+    static int width;                  /* the picture's width the layer was last drawn at */
     if (!s_hud_layer) return;
-    if (s_hud_x1 > s_hud_x0 && s_hud_y1 > s_hud_y0) {
+    if (width != _screen_width) {
+        /* A picture of another width: the rows of the last one lie elsewhere in the buffer, so
+         * clearing its dirty rect by this width left pieces of its HUD behind (WIDESCREEN changed
+         * in VIDEO OPTIONS, or the window gone to a display of another shape). The whole layer,
+         * once. */
+        SDL_memset(s_hud_layer, 0, (size_t)PITCH_VIEW_MAX_WIDTH * PLATFORM_SCREEN_H);
+        width = _screen_width;
+    } else if (s_hud_x1 > s_hud_x0 && s_hud_y1 > s_hud_y0) {
         for (int y = s_hud_y0; y < s_hud_y1; y++)
             SDL_memset(s_hud_layer + (size_t)y * _screen_width + s_hud_x0, 0,
                        (size_t)(s_hud_x1 - s_hud_x0));
@@ -238,10 +246,16 @@ void Platform_KeepFrameFresh(void)
 /* Is there a HUD layer worth presenting this frame? Same 100 ms freshness rule
  * as the scroll residual: menus never draw these sprites, so they decay out
  * instead of leaving a stale clock floating over the frontend. */
+/* The match's last frame, held while an online session closes and while it fades out, is not
+ * drawn again either, and it stands for seconds: its HUD stays on it. The statistics' text is
+ * in this layer when a mod draws their band (statistics.c), and the band is drawn for as long as
+ * that frame is shown (mod_display2020.c) -- with the text gone after 100 ms the band was left
+ * with the letters cut out of it, the pitch showing through them (issue #40). */
 static int hud_layer_pending(void)
 {
+    extern int32_t GameLoop_LastFrameHeld(void);
     return s_hud_layer && s_subpixel_scroll && s_hud_stamp && !s_cut_on &&
-           (Platform_NowMs() - s_hud_stamp) <= 100 &&
+           ((Platform_NowMs() - s_hud_stamp) <= 100 || GameLoop_LastFrameHeld()) &&
            s_hud_x1 > s_hud_x0 && s_hud_y1 > s_hud_y0;
 }
 
@@ -534,6 +548,16 @@ void Platform_QuiesceTimerThread(void)
     }
     SDL_Delay(100);
 }
+
+#ifdef __amigaos4__
+/* atexit: the timer callback first (it calls AudioSDL_Tick), then the audio pump thread and device.
+ * Both are safe to run again from Platform_Shutdown. */
+static void os4_stop_threads(void)
+{
+    Platform_QuiesceTimerThread();
+    AudioSDL_Shutdown();
+}
+#endif
 
 /* A live netplay match hands the machine back to the menus when it ends
  * (src/netplay_match.c, liveEnd): the ISR, the audio tick and the fallback render go
@@ -1208,6 +1232,12 @@ int Platform_Init(const PlatformInitOptions *opts)
      * wasm need SharedArrayBuffer/COOP+COEP — avoided entirely). */
     SDL_InitSubSystem(SDL_INIT_TIMER);
     s_tick_timer = SDL_AddTimer((Uint32)(1000 / Platform_ActivePacingFps()), tick_timer_cb, NULL);
+#ifdef __amigaos4__
+    /* Many paths leave through exit() without Platform_Shutdown (the "No game data" box, errors).
+     * On OS4 SDL's threads are tasks of their own and outlive the program -- the audio pump kept
+     * running on a closed device. Stop them on every exit. */
+    { static int s_atexitDone; if (!s_atexitDone) { s_atexitDone = 1; atexit(os4_stop_threads); } }
+#endif
 #endif
 
     return 0;
@@ -1215,6 +1245,13 @@ int Platform_Init(const PlatformInitOptions *opts)
 
 void Platform_Shutdown(void)
 {
+#ifdef __amigaos4__
+    /* SDL_RemoveTimer does not wait for a callback already running: the 50 Hz one could be inside
+     * AudioSDL_Tick (SDL_GetQueuedAudioSize) as AudioSDL_Shutdown closed the device -- a DSI in the
+     * SDLTimer thread on OS4. Quiesce first: it flags the callback to return at once and waits out
+     * the one in flight. */
+    Platform_QuiesceTimerThread();
+#endif
     if (s_tick_timer) { SDL_RemoveTimer(s_tick_timer); s_tick_timer = 0; }
     if (s_render_mtx) { SDL_DestroyMutex(s_render_mtx); s_render_mtx = NULL; }
     if (s_isr_mtx)    { SDL_DestroyMutex(s_isr_mtx);    s_isr_mtx    = NULL; }
@@ -1463,6 +1500,16 @@ PlatformFullscreenMode Platform_GetFullscreenMode(void)
         }
     }
     return PLATFORM_FULLSCREEN_NONE;
+}
+
+/* STRETCH on or off while the game runs (VIDEO OPTIONS' WIDESCREEN): only the scaling and the
+ * window's shape change -- the window kept the old one until the next start. */
+void Platform_SetStretch(int on)
+{
+    if (s_stretch == (on != 0))
+        return;
+    s_stretch = on != 0;
+    Platform_ViewChanged();
 }
 
 void Platform_ViewChanged(void)
@@ -2113,6 +2160,23 @@ void Platform_DrawVolumes(void)
     DrawMenuText(4, 52, 2, (uint8_t *)buf, (uint8_t *)_charTables[0]);
 }
 
+/* A highlights scene was taken in a match that cannot show the black frame (an online one:
+ * netplay_match.c): said for two seconds instead, under the volumes' lines. On this machine
+ * alone, and drawn only -- never the match. */
+static Uint32 s_highlight_noted;
+void Platform_NoteHighlight(void) { s_highlight_noted = SDL_GetTicks() | 1u; }
+void Platform_DrawHighlightNote(void)
+{
+    extern void *_charTables[];
+    if (!s_highlight_noted)
+        return;
+    if (SDL_GetTicks() - s_highlight_noted > 2000) {
+        s_highlight_noted = 0;
+        return;
+    }
+    DrawMenuText(4, s_volume_shown ? 63 : 30, 2, (uint8_t *)"HIGHLIGHT SAVED", (uint8_t *)_charTables[0]);
+}
+
 /* Capture what is actually PRESENTED — not what was drawn into the framebuffer.
  *
  * write_screenshot() reads `fb`, which is UPSTREAM of present_frame_copy, so it
@@ -2299,6 +2363,11 @@ static void pump_events_any_thread(void)
                  * loading and exit) there (the5ar, af534dca). */
                 if (_currentMenuPtr == (uintptr_t)_swosMainMenu &&
                     !_playGame && !_playHighlightFlag && !GameLoop_Active()) {
+#ifdef SWOS_WASM_BUILD
+                    /* In a browser ESC is pressed for the browser too (out of fullscreen), and
+                     * the game was gone with it: there the main menu's QUIT is the way out. */
+                    continue;
+#endif
                     Platform_RequestQuit();
                     if (s_window) SDL_HideWindow(s_window);
                     AudioSDL_PauseAndClear();

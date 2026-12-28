@@ -31,7 +31,8 @@
     X(TEAMS,       "teams",       1)  /* data_json/teams/ (and data/ teams) */          \
     X(JAGUAR,      "jaguar",      1)  /* grafs_jag/ */                                  \
     X(SWOS2020,    "swos2020",    1)  /* grafs_2020/, grafs_aga/P2020_n.MAP */          \
-    X(WORLD,       "world",       1)  /* data_json/worlds/<tag>/: a world's package */
+    X(WORLD,       "world",       1)  /* data_json/worlds/<tag>/: a world's package */   \
+    X(MOON,        "moon",        2)  /* mods/moon: the Moon demo's disk (docs/MOON.md) */
 
 /* The [sources] keys. */
 #define ASSETS_SRC_AMIGA_DISK1 "amiga_disk1"
@@ -45,6 +46,7 @@
 #define ASSETS_SRC_JAGUAR      "jaguar"
 #define ASSETS_SRC_SWOS2020    "swos2020"
 #define ASSETS_SRC_WORLD       "world"          /* a world's package (OpenSWOS-World-<tag>.zip) */
+#define ASSETS_SRC_MOON_DEMO   "moon_demo"      /* the Moon demo's disk (Amiga Action 65), its .adf */
 /* Set when the PC part (dos_files, aga_pc, teams) was made from SWOS 2020's install, there being
  * no PC game and no Amiga version: SWOS 2020's game folder. Its art and pitches, no commentary, no
  * menu.xmi (src/assets_check.c AssetsCheck_PcFromSwos2020). Not written otherwise. */

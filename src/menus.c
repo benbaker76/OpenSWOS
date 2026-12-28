@@ -547,37 +547,46 @@ void InitMainMenuStuff(void)
 }
 
 /* ================================================================
- * SaveOptions  (SWOS2.s line 69187)
+ * SaveOptions / RestoreOptions  (SWOS2.s line 69187 / 69198)
  *
- * Copies 6 consecutive uint16_t values starting at gameLength
- * into a save area (saveGameLength) for later restore.
+ * Saves and restores the 6 option words (gameLength, autoReplays,
+ * menuMusic, autoSaveHighlights, allPlayerTeamsEqual, pitchType)
+ * in saveGameLength. Copy each symbol explicitly rather than walking
+ * &gameLength + 0..5: the linker is free to reorder separate BSS/common
+ * globals (e.g. Mach-O ld64 sorts __common alphabetically, placing
+ * _gameType right after _gameLength inside the 12-byte range).
  * ================================================================ */
-__attribute__((used, externally_visible, optimize("no-tree-loop-distribute-patterns")))
-void SaveOptions(void)
+static void save_opt_u16(uint8_t *dst, uint16_t v)
 {
-    uint16_t *src = &_gameLength;
-    uint16_t *dst = (uint16_t *)_saveGameLength;
-    int16_t i;
-    for (i = 5; i >= 0; i--) {
-        *dst++ = *src++;
-    }
+    dst[0] = (uint8_t)(v & 0xFFu);
+    dst[1] = (uint8_t)(v >> 8);
 }
 
-/* ================================================================
- * RestoreOptions  (SWOS2.s line 69198)
- *
- * Restores 6 consecutive uint16_t values from saveGameLength
- * back into gameLength area.
- * ================================================================ */
-__attribute__((used, externally_visible, optimize("no-tree-loop-distribute-patterns")))
+static uint16_t load_opt_u16(const uint8_t *src)
+{
+    return (uint16_t)((uint16_t)src[0] | ((uint16_t)src[1] << 8));
+}
+
+__attribute__((used, externally_visible))
+void SaveOptions(void)
+{
+    save_opt_u16(&_saveGameLength[0],  _gameLength);
+    save_opt_u16(&_saveGameLength[2],  _autoReplays);
+    save_opt_u16(&_saveGameLength[4],  _menuMusic);
+    save_opt_u16(&_saveGameLength[6],  _autoSaveHighlights);
+    save_opt_u16(&_saveGameLength[8],  _allPlayerTeamsEqual);
+    save_opt_u16(&_saveGameLength[10], _pitchType);
+}
+
+__attribute__((used, externally_visible))
 void RestoreOptions(void)
 {
-    uint16_t *src = (uint16_t *)_saveGameLength;
-    uint16_t *dst = &_gameLength;
-    int16_t i;
-    for (i = 5; i >= 0; i--) {
-        *dst++ = *src++;
-    }
+    _gameLength          = load_opt_u16(&_saveGameLength[0]);
+    _autoReplays         = load_opt_u16(&_saveGameLength[2]);
+    _menuMusic           = load_opt_u16(&_saveGameLength[4]);
+    _autoSaveHighlights  = load_opt_u16(&_saveGameLength[6]);
+    _allPlayerTeamsEqual = load_opt_u16(&_saveGameLength[8]);
+    _pitchType           = load_opt_u16(&_saveGameLength[10]);
 }
 
 /* ================================================================
@@ -787,7 +796,7 @@ void Stadium_LongBenchPages(int32_t waitFrames)
     extern void Platform_RequestScreenshot(void);
     extern uint8_t _stadiumMenu[];
     const uint16_t places = LongBench_Places();
-#ifdef SWOS_SDL_BUILD
+#if defined(SWOS_SDL_BUILD) || defined(SWOS_AMIGA_NETPLAY)
     extern int32_t NetplayMatch_Enabled(void);
     if (NetplayMatch_Enabled())
         waitFrames = -1;                /* (online: the screens before a match are the game's own) */
@@ -2842,6 +2851,9 @@ __attribute__((used, externally_visible))
 void MultiplayerMenuSelected(void)
 {
 #ifdef SWOS_NETPLAY
+#ifdef SWOS_AMIGA_NETPLAY
+    { extern void AmigaNet_Multiplayer(void); AmigaNet_Multiplayer(); }     /* (amiga_net_lobby.c) */
+#else
     {   /* Mods that change the game play online against a player with the same ones: the
          * handshake compares their signature (Mods_OnlineSignature, src/p2p_link.c). */
         char mods[160];
@@ -2867,6 +2879,7 @@ void MultiplayerMenuSelected(void)
     /* (online is SWOS 96/97 whatever world this game plays offline, the world back after it:
      *  OnlineMenus_Show, src/world_online.c) */
     OnlineMenus_Show("swos2020/logInMenu");
+#endif
     /* Coming back re-unpacks the main menu from its packed bytes, where the CONTINUE and
      * SAVE rows (entries 11/12) are visible and LOAD OLD COMPETITION sits below them --
      * what SWOSMainMenuInit did to them is gone. Every main-menu handler that opens a
@@ -3124,7 +3137,7 @@ void CommonMenuExit(void)
 #ifndef SWOS_NETPLAY
     /* OpenSWOS's MULTIPLAYER button (entry 14) plays over the network, so it is only
      * in a build that has the netplay library (make NETPLAY=1, docs/NETPLAY.md): never
-     * on the Amiga, and never on the web, where a browser has no UDP to play over. */
+     * on the web, where a browser has no UDP to play over. */
     _menuEntries[14].isInvisible = 1;
 #endif
     if (_gameType == GAME_TYPE_DIY_COMPETITION) {

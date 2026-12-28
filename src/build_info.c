@@ -26,15 +26,17 @@
  * so it is recognised by the absence of SWOS_SDL_BUILD rather than by a macro
  * of its own. */
 #if !defined(SWOS_SDL_BUILD)
-#  if defined(AGA)
-#    define SWOS_PLATFORM "amiga 68k aga"
+#  if defined(SWOS_OCS)     /* (Makefile.amiga OCS=1; AGA itself is display.h's, not seen here) */
+#    define SWOS_PLATFORM "amiga 68k ecs"
 #  else
-#    define SWOS_PLATFORM "amiga 68k"
+#    define SWOS_PLATFORM "amiga 68k aga"
 #  endif
 #elif defined(SWOS_SWITCH_BUILD)
 #  define SWOS_PLATFORM "switch"
 #elif defined(SWOS_WASM_BUILD) || defined(__EMSCRIPTEN__)
 #  define SWOS_PLATFORM "web"
+#elif defined(__amigaos4__)
+#  define SWOS_PLATFORM "AmigaOS 4 PowerPC"
 #else
 #  if   defined(__CYGWIN__) || defined(_WIN32)
 #    define SWOS_PLATFORM_OS "windows"

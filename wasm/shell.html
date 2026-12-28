@@ -159,10 +159,26 @@
       border: 1px solid #3a4048; background: #20262c; color: #ddd;
     }
     #settings button.primary { background: #2a6; border-color: #2a6; color: #042; font-weight: bold; }
+    /* --- After QUIT (Module.swosQuit): a page cannot close its own tab, so it says the game is
+       over, the way a PC of the game's time did, and offers it again. --- */
+    #bye {
+      position: fixed; inset: 0; z-index: 50; display: none;
+      flex-direction: column; align-items: center; justify-content: center;
+      background: #000; user-select: none;
+      color: #f0a000; font: bold 24px/1.6 monospace; text-align: center; letter-spacing: 1px;
+    }
+    #bye.show { display: flex; }
+    #bye button {
+      position: absolute; bottom: 48px;
+      color: #666; font: 14px/1 monospace; letter-spacing: 2px; cursor: pointer;
+      padding: 10px 18px; border: 1px solid #333; border-radius: 4px; background: none;
+    }
+    #bye button:hover, #bye button:focus-visible { color: #ccc; border-color: #888; }
   </style>
 </head>
 <body>
   <div id="status">loading…</div>
+  <div id="bye"><div>It's now safe to turn off<br>your computer.</div><button type="button">PLAY AGAIN</button></div>
   <canvas id="canvas" oncontextmenu="event.preventDefault()" tabindex="-1"></canvas>
 
   <div id="gear" title="Settings (SWOS.ini)">&#9881;</div>
@@ -334,6 +350,22 @@
         document.addEventListener(ev, function () {
           console.log('[page] fullscreen ' + ((document.fullscreenElement || document.webkitFullscreenElement) ? 'on' : 'off') + ', canvas ' + size());
         });
+      });
+    })();
+
+    // --- Silent while the page is hidden (another tab -- swos.eu's live matches from the TV --
+    //     or the window minimized): the browser goes on playing the menu's music in a tab
+    //     nobody looks at. The page's audio is held, not the game; it plays on when the page is
+    //     shown again. Only audio this page held is resumed (not before the start click). ---
+    (function () {
+      var held = false;
+      document.addEventListener('visibilitychange', function () {
+        var a = window.Module && Module.SDL2 && Module.SDL2.audioContext;
+        if (!a) return;
+        try {
+          if (document.hidden && a.state === 'running') { held = true; a.suspend(); }
+          else if (!document.hidden && held) { held = false; a.resume(); }
+        } catch (e) { }
       });
     })();
 
@@ -750,6 +782,22 @@
         setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
         document.getElementById('canvas').focus();
       });
+    })();
+
+    // --- The game has quit (QUIT, src/main.c): the end screen; PLAY AGAIN loads the page anew.
+    //     Out of fullscreen first, so the browser is there again. ---
+    (function () {
+      var bye = document.getElementById('bye');
+      Module.swosQuit = function () {
+        try {
+          if (document.fullscreenElement) document.exitFullscreen();
+          else if (document.webkitFullscreenElement) document.webkitExitFullscreen();
+        } catch (e) { }
+        document.getElementById('canvas').style.display = 'none';
+        bye.classList.add('show');
+        bye.querySelector('button').focus();
+      };
+      bye.querySelector('button').addEventListener('click', function () { location.reload(); });
     })();
   </script>
   {{{ SCRIPT }}}

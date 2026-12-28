@@ -29,6 +29,7 @@
 #include "conti_view.h"         /* VIEW WORLD: a world's cup rows */
 #include "conti_season.h"       /* Conti_ReplacesCopa */
 #include "swos_io.h"
+#include "mod_hooks.h"         /* ModHooks_TeamListOpens: a mod's closed countries (the moon mod) */
 #include <stdlib.h>            /* getenv — SWOS_DATA_JSON team-load wire-in; malloc (TeamFile_PutAside) */
 #include <string.h>            /* (TeamFile_PutAside) */
 
@@ -2341,11 +2342,60 @@ extern void SetExitMenuFlag(void);
  * s_friendlyList names the list (team file, league) so another one starts at its top. */
 static uint16_t s_friendlyTop;
 static uint32_t s_friendlyList = 0xFFFFFFFFu;
-enum { kFriendlyCells = 48, kFriendlyArrowUp = 59, kFriendlyArrowDown = 60 };
+enum { kFriendlyCells = 48, kFriendlyArrowUp = 59, kFriendlyArrowDown = 60,
+       kFriendlyFirstCell = 7, kFriendlyLastCell = 7 + 47,
+       kCtrlUp = 0x100, kCtrlDown = 0x200 };   /* MenuProc's direction bits (_controlMask): direction 0
+                                                * (up) is bit 8, 4 (down) bit 9 -- menu_mouse.c's wheel */
+
+/* The cursor scrolls it too: UP on the first cell (top of the left column) moves the list up a
+ * team, DOWN on the last cell (bottom of the right column) down a team, the cursor staying on its
+ * cell. Those two cells take UP/DOWN in their controlMask while the list is longer than its cells;
+ * the last cell's DOWN link (to the buttons below) is cut while there is more to scroll to, so the
+ * cursor leaves the list only from the list's end. s_lastCellDown keeps the menu's own link. */
+extern uint16_t _controlMask;               /* (menu_system.c MenuProc: what called onSelect) */
+extern volatile uint16_t _fire;
+extern uint16_t _chooseTeamsFriendly_numTeamsInLeagueList;
+static int8_t s_lastCellDown = -2;          /* -2: not read yet */
+static uint16_t s_cellMask = 0;
+static void friendly_scroll(int32_t by);
+
+static int32_t friendly_more_below(void)
+{
+    return (int32_t)s_friendlyTop + kFriendlyCells < (int32_t)_chooseTeamsFriendly_numTeamsInLeagueList;
+}
+
+/* the two cells' masks and the last cell's DOWN link, for the list as it is now */
+static void friendly_cursor_scroll_links(int32_t more)
+{
+    MenuEntry *first = &_menuEntries[kFriendlyFirstCell], *last = &_menuEntries[kFriendlyLastCell];
+    if (first->ordinal != kFriendlyFirstCell || last->ordinal != kFriendlyLastCell)
+        return;
+    if (s_lastCellDown == -2) {
+        s_lastCellDown = last->downEntry;
+        s_cellMask = last->controlMask;
+    }
+    first->controlMask = (uint16_t)(more ? (s_cellMask | kCtrlUp) : s_cellMask);
+    last->controlMask = (uint16_t)(more ? (s_cellMask | kCtrlDown) : s_cellMask);
+    last->downEntry = more && friendly_more_below() ? (int8_t)-1 : s_lastCellDown;
+}
 
 __attribute__((used, externally_visible))
 void ChooseTeamsFriendlyCommon2(MenuEntry *entry)
 {
+    if ((_controlMask & (kCtrlUp | kCtrlDown)) && !(_controlMask & 0x21)) {   /* a direction, no fire */
+        if (_fire)
+            return;
+        if ((_controlMask & kCtrlUp) && entry->ordinal == kFriendlyFirstCell) {
+            friendly_scroll(-1);                /* (at the top: nothing; its UP link is none) */
+        } else if ((_controlMask & kCtrlDown) && entry->ordinal == kFriendlyLastCell) {
+            const int32_t moved = friendly_more_below();
+            friendly_scroll(1);
+            /* the cursor stays this frame even when that showed the last team: MenuProc follows
+             * the DOWN link right after this returns */
+            entry->downEntry = moved ? (int8_t)-1 : s_lastCellDown;   /* at the end: out of the list */
+        }
+        return;
+    }
     uint16_t d0 = entry->ordinal;
     d0 -= 7;
     /* Convert menu ordinal to linear team index across 3 columns of 16 */
@@ -2835,6 +2885,7 @@ void ChooseTeamsFriendlyInitFinish(void)
             for (int32_t k = 0; k < 16; k++)
                 _menuEntries[7 + 32 + k].rightEntry = (int8_t)(!more ? -1 : k < 8 ? kFriendlyArrowUp
                                                                                  : kFriendlyArrowDown);
+            friendly_cursor_scroll_links(more);     /* the cursor's way: the first and last cells */
         }
     }
 
@@ -3019,6 +3070,31 @@ void SetTeamsCoordinates(void)
 static void style_marker_rows(void);   /* (below, with the world list's markers) */
 
 __attribute__((used, externally_visible))
+/* The countries or continents the list shows now (a5's bytes, in its order), NULL for a list of
+ * anything else: those a mod keeps closed are shown grey (closed_rows). */
+static const uint8_t *s_listCountries;
+
+/* SelectTeamsReinit, after SetCountryNames: a country or continent a mod keeps closed (ModDef
+ * teamListOpens: the moon mod's -- only the MILKY WAY and the three planets open, as in the demo's
+ * lists) grey. The cursor still goes to it and it blinks, but fire on it does nothing (loc_E3DC).
+ * (The entries come fresh from the menu's template every time it is shown.) */
+static void closed_rows(void)
+{
+#ifdef SWOS_SDL_BUILD
+    if (!s_listCountries)
+        return;
+    uint16_t k = _startingTeamIndex;
+    for (uint16_t o = 21; o < 87 && k < _chooseTeamsNumTeams; o++) {
+        MenuEntry *e = &_menuEntries[o];
+        if (e->isInvisible)
+            continue;
+        if (!ModHooks_TeamListOpens(s_listCountries[k]))
+            e->bgColor = (uint16_t)((e->bgColor & 0xFFF0) | PINK_TO_BROWN_7);
+        k++;
+    }
+#endif
+}
+
 void SelectTeamsReinit(void)
 {
     /* Adjust Y of entries 87-90 if too many teams+leagues */
@@ -3105,6 +3181,7 @@ void SelectTeamsReinit(void)
     SetLeagueNames();
     style_marker_rows();
     SetCountryNames();
+    closed_rows();
 
     /* Set cursor to previous selection if valid */
     uint16_t prevEntry = _prevSelectedTeamEntry;
@@ -3164,6 +3241,15 @@ void ChooseTeamsInit(void)
         _menuEntries[1].y += d7;
         _menuEntries[1].y += d7; /* same: y += 2*d7 total */
     }
+
+#ifdef SWOS_SDL_BUILD
+    /* A mod's closed NATIONAL TEAMS (ModDef teamListOpens -1: the moon mod's -- the demo had none to
+     * choose): grey and passed over */
+    if (!_menuEntries[1].isInvisible && !ModHooks_TeamListOpens(-1)) {
+        _menuEntries[1].isDisabled = 1;
+        _menuEntries[1].bgColor = (uint16_t)((_menuEntries[1].bgColor & 0xFFF0) | PINK_TO_BROWN_7);
+    }
+#endif
 
     if (d6 == 1) {
         if (_showClubTeams != 0) {
@@ -3679,6 +3765,7 @@ loc_E2D0:
     /* Build country names list */
     countryNamesPtr = _countryNames;
     cnCount = 0;
+    s_listCountries = NULL;
 
     if (d7 == 254 || (d7 >= CN_EUROPE && d7 <= CN_OCEANIA)) {
         /* loc_13E2F4: enumerate countries from the QualifyingGroup's countries[]
@@ -3712,6 +3799,7 @@ loc_E2D0:
             a5 = (void **)s_regions;
         }
         cPtr = (uint8_t *)a5;
+        s_listCountries = cPtr;
         for (;;) {
             cByte = *cPtr++;
             if (cByte == 255)
@@ -3809,6 +3897,16 @@ loc_E2D0:
     goto loc_E50A;
 
 loc_E3DC:
+#ifdef SWOS_SDL_BUILD
+    /* A country or continent a mod keeps closed (ModDef teamListOpens: the moon mod's): a press on
+     * it does nothing -- the list stays, the cursor where it was (the list shown again puts it on
+     * the stack's row: this one). */
+    if (!ModHooks_TeamListOpens(((uint8_t *)a5)[d7])) {
+        PushLastSelectedTeam();
+        d7 = d6;
+        goto loc_E012;
+    }
+#endif
     PushLastSelectedTeam();
 
     if (_showCupsAndOther != 0 || _playSeason != 0 || _teamsType != 0) {

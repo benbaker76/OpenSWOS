@@ -1,10 +1,12 @@
 # FORKING.md — forking OpenSWOS, and taking its changes if you want them
 
-A fork of OpenSWOS -- SWOS United (github.com/SWOS-United/SWOS-United) is one -- is its own
+A fork of OpenSWOS is its own
 project: it owes OpenSWOS nothing but the licence (GPL-3.0-or-later, the copyright notices
 kept), and it decides for itself whether, when and how much of OpenSWOS it takes. This file is
 for a fork that DOES want OpenSWOS's later changes: how to take them with the fewest conflicts,
-and what OpenSWOS does to keep that cheap. A fork that diverges for good needs none of it.
+and what OpenSWOS does to keep that cheap. A fork that diverges for good needs none of it. (SWOS United began as a fork and left OpenSWOS's
+fork network on 2026-12-14: it is a separate project now, and code moves between the two only
+when either side chooses to port it.)
 
 ## Taking OpenSWOS's changes: by merge, when you choose
 
@@ -52,8 +54,8 @@ edit its values, so the file never conflicts:
 | `PROJECT_USER_DIR`, `PROJECT_USER_DOT_DIR` | SWOS, .swos | the player's folder: saves, SWOS.ini, the assets (game and setup agree) |
 | `PROJECT_HIDE_SWOS2020_EXTRAS` | 1 | hides SWOS 2020's online-menu entries for features OpenSWOS will not have (NEWS, the chat and commentary rows, JOIN DISCORD, ...); 0 keeps them for a fork that builds them |
 | `PROJECT_STATIC_MODS` | "" (none) | canonical mods that are part of the fork's game: always on, never listed in OPTIONS -> MODS or the setup's Mods screen (docs/MODS.md §14). Slugs, comma- or space-separated |
-| `PROJECT_DEFAULT_MODS` | "" (none) | canonical mods a fork turns ON by default whatever their manifest says -- still listed, a player may turn them off (SWOS United: dosmenus) |
-| `PROJECT_OFF_MODS` | "" (none) | canonical mods a fork turns OFF by default whatever their manifest says -- still listed, a player may turn them on (SWOS United: the challenge packs that are not SWOS 2020's); the game and OpenSWOS Setup both read it |
+| `PROJECT_DEFAULT_MODS` | "" (none) | canonical mods a fork turns ON by default whatever their manifest says -- still listed, a player may turn them off (e.g. dosmenus, for a look built on the PC menus) |
+| `PROJECT_OFF_MODS` | "" (none) | canonical mods a fork turns OFF by default whatever their manifest says -- still listed, a player may turn them on (e.g. challenge packs it does not want); the game and OpenSWOS Setup both read it |
 
 **Online.** Two builds meet only when `PROJECT_NETPLAY_TAG`, `PROJECT_GGPO_GAME` and
 `NETPLAY_COMPAT` (include/netplay_compat.h) agree. A fork that keeps OpenSWOS's tags plays
@@ -89,7 +91,7 @@ fork's copy can still conflict when it does, and is resolved by keeping the fork
 ## Keeping the merge quiet
 
 - **Docs.** Leave `.claude/CLAUDE.md` as upstream's; put the fork's own notes in a file of its
-  own (SWOS United: `.claude/UNITED.md`) that CLAUDE.md does not need to mention -- a fork that
+  own (e.g. `.claude/FORK.md`) that CLAUDE.md does not need to mention -- a fork that
   edits CLAUDE.md conflicts on every upstream change to it.
 - **Generated files** -- `src/world_data.c`, `src/menu_data.c`, `src/menu_symbols.c`,
   `include/swos2020_menus.h`, `third_party/matchmaker/Server/include/TeamRegistry.inc`,
@@ -99,5 +101,5 @@ fork's copy can still conflict when it does, and is resolved by keeping the fork
   golden `--update`, check_netplay_compat.sh `--update`) and commit what it writes.
 - **Submodules.** The fork uses OpenSWOS's (swosgfx, GGPO-X's `openswos` branch, AmigaScope).
   A fork that needs its own GGPO-X changes gives it a branch of its own, synced from
-  `openswos` the same merge-only way. Private submodules of the fork's own (SWOS United's API)
+  `openswos` the same merge-only way. Private submodules of the fork's own (an account API, say)
   are added in the fork only.

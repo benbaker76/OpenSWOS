@@ -318,7 +318,7 @@ static int32_t bench_taps_off(const TeamGeneralInfo *team)
     const int32_t n = team->playerNumber ? team->playerNumber : team->playerCoachNumber;
     if (n < 1 || n > 2)
         return 0;
-#ifdef SWOS_SDL_BUILD
+#if defined(SWOS_SDL_BUILD) || defined(SWOS_AMIGA_NETPLAY)
     {
         extern int32_t NetplayMatch_Enabled(void);
         extern int32_t NetplaySetup_BenchTapsOff(int32_t player);
@@ -1009,7 +1009,11 @@ static void benchMenuHandleControls(void)
         } else {
             if (_benchPlayerIndex == 0) goto training_swap;
         }
-        if (_gameState == ST_KEEPER_HOLDS_BALL && _trainingGame == 0)
+        /* With the ball in a keeper's hands the bench comes but its cursor stays where it is: no
+         * change is made then. A world's OPPONENT SQUAD changes nothing, so UP on the coach still
+         * shows it. */
+        if (_gameState == ST_KEEPER_HOLDS_BALL && _trainingGame == 0 &&
+            !(_benchPlayerIndex == 0 && opponentListAllowed()))
             return;
         _subsBlockDirections = 1;
         if (_benchPlayerIndex == 0) {
@@ -2732,7 +2736,7 @@ extern TeamFile *_gameTeam1, *_gameTeam2;
 extern void FormTopSkillsString(uint8_t *dst, PlayerFile *playerFile);
 extern void FormatPlayerValueOrStatusText(uint8_t *base, uint8_t *dst);
 extern uint8_t *GetPlayer(uint16_t teamNumber, uint16_t playerFileIndex);
-#ifdef SWOS_SDL_BUILD
+#if defined(SWOS_SDL_BUILD) || defined(SWOS_AMIGA_NETPLAY)
 extern int32_t NetplayMatch_Enabled(void);
 #endif
 
@@ -2831,7 +2835,7 @@ static void benchInfoStrip(void)
 
 static int32_t opponentListAllowed(void)
 {
-#ifdef SWOS_SDL_BUILD
+#if defined(SWOS_SDL_BUILD) || defined(SWOS_AMIGA_NETPLAY)
     if (NetplayMatch_Enabled())
         return 0;       /* (online: a bench state the other game would not have) */
 #endif

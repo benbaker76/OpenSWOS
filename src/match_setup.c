@@ -869,6 +869,13 @@ void ApplyPitchPaletteAndFactors(void)
         }
 #endif
 
+#ifdef SWOS_SDL_BUILD
+        {   /* A mod's pitch (ModDef pitchPalette: the moon mod's crater pitch, its grass the demo's) */
+            extern void ModHooks_PitchPalette(uint16_t *palette);
+            ModHooks_PitchPalette((uint16_t *)_gamePalette);
+        }
+#endif
+
         /* The Jaguar sprites' shadow is the PITCH in shade, so it is re-made from
          * the grass this match is played on (jag_graphics.c). No-op otherwise. */
         JagGfx_PitchApplied();

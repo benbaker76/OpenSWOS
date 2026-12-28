@@ -48,7 +48,7 @@
 #include "netplay_setup.h"
 #include "pitch.h"            /* the crowd (version 4) */
 
-#ifdef SWOS_SDL_BUILD
+#if defined(SWOS_SDL_BUILD) || defined(SWOS_AMIGA_NETPLAY)
 
 #include <stdio.h>
 #include <stdlib.h>

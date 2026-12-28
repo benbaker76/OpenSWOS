@@ -60,4 +60,7 @@ void InputTextDeleteCharAtCursor(uint8_t *pos);
  */
 uint16_t InputTextFilterKey(void);
 
+/* The last InputText was ended with TAB (committed, as ENTER): a form goes on to its next field. */
+int32_t InputText_EndedByTab(void);
+
 #endif

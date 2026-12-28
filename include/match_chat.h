@@ -19,7 +19,9 @@
 #define SWOS_MATCH_CHAT_H
 
 #include <stdint.h>
+#ifdef SWOS_SDL_BUILD
 #include <SDL.h>
+#endif
 
 #define MATCHCHAT_TEXT_MAX   100        /* a line's bytes of UTF-8 (GGPO-X carries 119) */
 #define MATCHCHAT_QUICK      10         /* quick messages, keys 1..9 then 0 */
@@ -37,12 +39,18 @@ int32_t MatchChat_Typing(void);
  * every key and typed character until ENTER (onSend gets the cleaned UTF-8 line, never empty),
  * ESC or TAB. One line at a time: opening it drops the match's, and the other way round. */
 void        ChatLine_Open(void (*onSend)(const char *utf8));
+/* TAB outside a match, the line closed: `open` is asked (the lobby's: its chat field, when the
+ * lobby is the screen) -- 1 when it opened a line, and the TAB is taken. As in a match, the
+ * next TAB closes the line again. */
+void        ChatLine_SetTabOpener(int32_t (*open)(void));
 void        ChatLine_Close(void);
 int32_t     ChatLine_IsOpen(void);
 const char *ChatLine_Text(void);
 
 /* An SDL event, before the game sees it: 1 when the chat took it. */
+#ifdef SWOS_SDL_BUILD
 int32_t MatchChat_Event(const SDL_Event *e);
+#endif
 /* A datagram from the other player (NETPLAY_EVENT_CHAT). */
 void    MatchChat_Received(const char *message);
 /* Each frame: the repeats of what was sent. */

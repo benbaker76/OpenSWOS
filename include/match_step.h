@@ -9,8 +9,6 @@
 #ifndef MATCH_STEP_H
 #define MATCH_STEP_H
 
-#ifdef SWOS_SDL_BUILD
-
 #include "swos_types.h"
 #include "game_types.h"
 
@@ -43,6 +41,8 @@ typedef struct {
 
 extern MatchInputLatch g_matchInputLatch;
 
+#if defined(SWOS_SDL_BUILD) || defined(SWOS_OS_ALIVE)   /* (the types above: both targets -- the state registry counts the latch) */
+
 void    MatchStep_PackInput(const MatchPlayerInput *in, uint8_t *out);
 void    MatchStep_UnpackInput(MatchPlayerInput *in, const uint8_t *src);
 
@@ -52,6 +52,8 @@ int32_t MatchStep_TeamOwner(const TeamGeneralInfo *team);
 
 /* Kick-off: no button held, no bench call pending. */
 void    MatchStep_Reset(void);
+/* ... and nothing left of what the sticks did before it (the menus read them too). */
+void    MatchStep_ResetControls(void);
 
 /* The DOS second fire button in local play: opens the subs menu of the team this player
  * controls, which is what DOS's secondaryFire does (swos.asm:92110). DOS mode only -- the

@@ -31,7 +31,7 @@ void AdjustFanColor(uint8_t *destPattern, const uint16_t *convTable);
 #define PITCH_CROWD_CELLS        (2 * PITCH_CROWD_ROW_CELLS)
 #define PITCH_CROWD_FILES        6       /* LoadPitchMap's indices */
 #define PITCH_CROWD_KEEP         0xFFFFu
-#ifdef SWOS_SDL_BUILD
+#if defined(SWOS_SDL_BUILD) || defined(SWOS_AMIGA_NETPLAY)
 /* Pitch file `mapIndex`'s crowd as this game would load it, without loading it: 0 if its
  * file cannot be read. */
 int32_t Pitch_CrowdLayout(uint16_t mapIndex, uint16_t out[PITCH_CROWD_CELLS]);

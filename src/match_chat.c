@@ -482,6 +482,9 @@ static int32_t types_text(SDL_Keycode k)
            (k >= SDLK_KP_DIVIDE && k <= SDLK_KP_PERIOD && k != SDLK_KP_ENTER);
 }
 
+static int32_t (*s_tabOpener)(void);    /* ChatLine_SetTabOpener */
+void ChatLine_SetTabOpener(int32_t (*open)(void)) { s_tabOpener = open; }
+
 int32_t MatchChat_Event(const SDL_Event *e)
 {
 #if !SWOS_CHAT_DYNAMIC_FONT
@@ -551,6 +554,10 @@ int32_t MatchChat_Event(const SDL_Event *e)
             return 0;
         }
     }
+    if (!C.active && s_tabOpener && e->type == SDL_KEYDOWN && e->key.repeat == 0 &&
+        e->key.keysym.sym == SDLK_TAB &&
+        !(e->key.keysym.mod & (KMOD_CTRL | KMOD_ALT | KMOD_SHIFT | KMOD_GUI)) && s_tabOpener())
+        return 1;                       /* (the lobby's field opened: ChatLine_SetTabOpener) */
     if (!C.active || !chat_live())
         return 0;
     if (e->type != SDL_KEYDOWN || e->key.repeat != 0)

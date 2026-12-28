@@ -341,6 +341,7 @@ static int32_t amiga_take(SdSources *s, char kind, const char *path)
  * system's temporary folder and added like any other -- the Amiga's .adf, .hdf and .lha files, an
  * installed PC game (archive.org's has one, beside the CD's image), and an image of the PC CD
  * (.iso, .img, .bin: the commentary). */
+#ifndef __amigaos4__
 static const char *temp_root(void)
 {
     const char *t = getenv("TMPDIR");
@@ -349,6 +350,18 @@ static const char *temp_root(void)
     if (!t || !*t) t = getenv("TMP");
 #endif
     return t && *t ? t : "/tmp";
+}
+#endif
+
+/* A folder of our own under the temporary one: `leaf` + `suffix`. On AmigaOS that is T: itself
+ * ("/tmp" would be a folder up from the current one). */
+static void temp_path(char *out, size_t cap, const char *leaf, const char *suffix)
+{
+#ifdef __amigaos4__
+    snprintf(out, cap, "T:%s%s", leaf, suffix);
+#else
+    snprintf(out, cap, "%s/" PROJECT_SETUP_PROGRAM "/%s%s", temp_root(), leaf, suffix);
+#endif
 }
 
 static int32_t starts_with_nocase(const char *s, const char *prefix)
@@ -421,7 +434,7 @@ static int32_t add_zip(SdSources *s, const char *path)
     while (base > path && base[-1] != '/' && base[-1] != '\\')
         base--;
     char dir[1100];
-    snprintf(dir, sizeof dir, "%s/" PROJECT_SETUP_PROGRAM "/%s", temp_root(), base);
+    temp_path(dir, sizeof dir, base, "");
     char dosPrefix[512];
     const int32_t haveDos = zip_dos_prefix(&z, dosPrefix, sizeof dosPrefix) == 0;
     const size_t dosLen = haveDos ? strlen(dosPrefix) : 0;
@@ -629,7 +642,7 @@ int32_t SdSources_OpenWorld(const char *path, SdWorldInfo *info, char *dir, uint
             while (base > path && base[-1] != '/' && base[-1] != '\\')
                 base--;
             char tmp[1400];
-            snprintf(tmp, sizeof tmp, "%s/" PROJECT_SETUP_PROGRAM "/%s", temp_root(), base);
+            temp_path(tmp, sizeof tmp, base, "");
             rc = unpack_zip(&z, tmp) == 0 && world_root(tmp, root, sizeof root) == 0 ? 0 : -1;
         }
         mz_zip_reader_end(&z);
@@ -693,7 +706,7 @@ int32_t SdSources_UnpackAmigaProgram(const char *zip, char *dir, uint32_t cap)
     const char *base = zip + strlen(zip);
     while (base > zip && base[-1] != '/' && base[-1] != '\\')
         base--;
-    snprintf(dir, cap, "%s/" PROJECT_SETUP_PROGRAM "/%s", temp_root(), base);
+    temp_path(dir, cap, base, "");
     char probe[1400];
     snprintf(probe, sizeof probe, "%s/SWOS/SWOS2", dir);
     return SdSources_Unzip(zip, dir) == 0 && Sg_IsFile(probe) ? 0 : -1;
@@ -751,7 +764,7 @@ static int32_t floppy_game(const char *disk1, const char *disk2, char *out, uint
     const char *base = disk1 + strlen(disk1);
     while (base > disk1 && base[-1] != '/' && base[-1] != '\\')
         base--;
-    snprintf(out, cap, "%s/" PROJECT_SETUP_PROGRAM "/%s.game", temp_root(), base);
+    temp_path(out, cap, base, ".game");
     snprintf(done, sizeof done, "%s/.copied", out);          /* (a copy cut short is made again) */
     if (Sg_IsFile(done))
         return is_dos_dir(out) ? 0 : -1;
@@ -905,6 +918,14 @@ int32_t SdSources_AddFile(SdSources *s, const char *path)
         return add_zip(s, path);
     }
     if (ends_with_nocase(path, ".adf")) {
+        /* The Moon demo's disk (volume SWOS1): its own source -- it has a program called SWOS2
+         * and team files, so it is asked before the game's disks, which it would pass for. */
+        extern int32_t SwosData_IsMoonDemo(const char *adfPath);
+        if (SwosData_IsMoonDemo(path)) {
+            if (!s->moonDemo[0])
+                snprintf(s->moonDemo, sizeof s->moonDemo, "%s", path);
+            return 0;
+        }
         Adf *a = Adf_Open(path, err);
         if (!a)
             return -1;
@@ -1102,9 +1123,14 @@ static void scan_file(SdSources *s, const char *path, const char *name)
             return;
     } else if (ends_with_nocase(name, ".adf")) {
         char vol[32];
-        if (s->adf1[0] && s->adf2[0])
-            return;
         if (Adf_PeekVolumeName(path, vol) != 0)
+            return;
+        if (strcmp(vol, "SWOS1") == 0) {        /* (the Moon demo's disk) */
+            if (!s->moonDemo[0])
+                SdSources_AddFile(s, path);
+            return;
+        }
+        if (s->adf1[0] && s->adf2[0])
             return;
         if (strcmp(vol, "SWOS") != 0 && strcmp(vol, "SWOS2") != 0 &&
             !contains_nocase(name, "swos") && !contains_nocase(name, "sensible"))
@@ -1275,6 +1301,11 @@ int32_t SdSources_HaveAmiga(const SdSources *s)
 int32_t SdSources_HaveDos(const SdSources *s) { return s->dosDir[0] != 0; }
 int32_t SdSources_HaveJaguar(const SdSources *s) { return s->jagRom[0] != 0; }
 int32_t SdSources_HaveSwos2020(const SdSources *s) { return s->s2020Dir[0] != 0; }
+int32_t SdSources_HaveMoon(const SdSources *s)
+{
+    return s->moonDemo[0] != 0;
+}
+
 int32_t SdSources_HaveWorld(const SdSources *s) { return s->world[0] != 0; }
 
 int32_t SdSources_Open(SdSources *s, char *err)
@@ -1435,7 +1466,7 @@ static int32_t cd_image_game(const char *image, char *out, uint32_t cap)
         while (base > image && base[-1] != '/' && base[-1] != '\\')
             base--;
         char done[1200];
-        snprintf(out, cap, "%s/" PROJECT_SETUP_PROGRAM "/%s.game", temp_root(), base);
+        temp_path(out, cap, base, ".game");
         snprintf(done, sizeof done, "%s/.copied", out);         /* (a copy cut short is made again) */
         static const char *const kSkip[] = { "SFX", "ARC", "BOOT", "ENSONIQ", NULL };   /* (ARC: the cutscenes) */
         if (Sg_IsFile(done) || (CdImage_ExtractTree(cd, out, kSkip, err) == 0 &&

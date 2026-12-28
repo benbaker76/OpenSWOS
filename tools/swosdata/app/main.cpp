@@ -875,10 +875,14 @@ struct App {
     bool any = false;
     // (the worlds listed once a package can be downloaded -- or was given, or is installed)
     const bool world = kWorldUrl[0] || info[SD_STEP_WORLD].ready || InstalledState(SD_STEP_WORLD) != 0;
-    const int steps = world ? SD_STEP_COUNT : SD_STEP_COUNT - 1;
-    for (int i = 0; i < SD_STEP_COUNT; i++) {
+    // (Moon Soccer only when the demo's disk is among the sources, or its mod is installed)
+    const bool moon = job.src.moonDemo[0] || InstalledState(SD_STEP_MOON) != 0;
+    const int steps = SD_STEP_COUNT - (world ? 0 : 1) - (moon ? 0 : 1);
+    for (int i = 0, shown = 0; i < SD_STEP_COUNT; i++) {
       if (i == SD_STEP_WORLD && !world) continue;
-      (i < (steps + 1) / 2 ? left : right)
+      if (i == SD_STEP_MOON && !moon) continue;
+      const int at = shown++;
+      (at < (steps + 1) / 2 ? left : right)
           ->push_back({Str(T(info[i].name)), bool(info[i].ready), Str(T(info[i].needs)), InstalledState(i)});
       any = any || info[i].ready;
     }

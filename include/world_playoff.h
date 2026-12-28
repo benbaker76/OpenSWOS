@@ -127,6 +127,10 @@ int32_t WorldPlayoff_CareerLeagueEnded(void);
  * goes through, 2 if team2, 0 if not ours (the game's rule stands). */
 int32_t WorldPlayoff_LevelWinner(uint16_t team1, uint16_t team2);
 
+/* Whether a competition block (a career slot's) is a world's play-off: its single matches have
+ * no replay -- level, its rule decides (LevelWinner) -- so the career's list plans none. */
+int32_t WorldPlayoff_IsContest(const void *competition);
+
 /* A tie of the contest under way was decided. */
 void WorldPlayoff_TieDecided(uint16_t team1, uint16_t team2, int32_t team2Won);
 

@@ -73,6 +73,14 @@
  ("not enough memory available"), whichever world you play. In WinUAE or
  FS-UAE, add 8 MB of fast RAM to the A1200: its standard setup has none.
 
+ No AGA? For an A500, A600, A2000 or A3000 with a 68020 or better, 1 MB
+ of chip RAM and the same 8 MB of fast RAM, press "Choose..." and pick
+ SWOS-Amiga-ECS.zip instead: the same game in 16 colours.
+
+ Online play against a PC (a test version, for a 68060 or faster with an
+ FPU) is SWOS-Amiga-Multiplayer.zip: pick it the same way, for the drawer
+ only, not the WHDLoad package. Its ReadMe says how to connect.
+
  To play World 2026-27 on the Amiga, tick "Play World 2026-27" before
  making the drawer or the package: the Amiga plays the one world it was
  made with. World 2026-27 brings today's clubs, players and all 211

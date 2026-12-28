@@ -16,6 +16,7 @@
  * ResetAnimatedPatterns forces all animated tiles back to static.
  */
 
+#include "sim_only.h"
 #include "swos_types.h"
 #include "animated_patterns.h"
 #include "game_types.h"
@@ -125,6 +126,13 @@ void AnimatedPatterns_SetOwnCell(int32_t slot)
 static int32_t no_crowd_drawn(void)
 {
     extern uint16_t _pitchNumberAndType;
+#ifdef SWOS_SDL_BUILD
+    {
+        extern int32_t ModHooks_PitchBare(void);
+        if (ModHooks_PitchBare())
+            return 1;   /* (a mod's bare pitch: the moon mod's craters -- no stands, no crowd) */
+    }
+#endif
     return (_pitchNumberAndType >> 8) == 5;
 }
 
@@ -168,6 +176,11 @@ static void swapTwoRandomIndicesFromAnimPatternsTable(void)
  * ================================================================ */
 static void drawPatternFromIndex(uint16_t patternIndex)
 {
+#ifdef SWOS_AMIGA_NETPLAY
+    SimOnly_NoteFan(patternIndex);
+    if (SIM_ONLY())
+        return;
+#endif
     int16_t pixelX, pixelY;
     int16_t screenX, screenY;
 
@@ -314,6 +327,20 @@ static void drawPatternFromIndex(uint16_t patternIndex)
  * subtracts TILE_SIZE to reset them to their static counterpart.
  * Then clears the 8-entry animatedPatterns array to 0xFFFF.
  * ================================================================ */
+#ifdef SWOS_AMIGA_NETPLAY
+uint8_t g_crowdCell[CROWD_CELLS];       /* (animated_patterns.h) */
+
+/* A slot's byte; NULL outside the crowd's rows (1-3 and 51-53). */
+static uint8_t *crowd_cell(int32_t slot)
+{
+    if (slot >= 42 && slot < 168)
+        return &g_crowdCell[slot - 42];
+    if (slot >= 2142 && slot < 2268)
+        return &g_crowdCell[slot - 2142 + 126];
+    return (uint8_t *)0;
+}
+#endif
+
 static void resetAnimatedPatterns(uint32_t *a0, int16_t count)
 {
     int16_t i;
@@ -326,6 +353,11 @@ static void resetAnimatedPatterns(uint32_t *a0, int16_t count)
 
     for (i = count; i >= 0; i--) {
         uint32_t d0 = *a0 - baseAddr;
+#ifdef SWOS_AMIGA_NETPLAY
+        uint8_t *theirs = crowd_cell((int32_t)(a0 - (uint32_t *)(void *)_pitchDatBuffer));
+        if (theirs)
+            *theirs &= (uint8_t)~CROWD_WAVING;
+#endif
         if (d0 != 0 && d0 <= ANIM_MAX_TILE_OFFSET && !(d0 & ANIM_TILE_SIZE)) {
             /* animated variant (even tile index) → subtract one tile → static */
             *a0 -= ANIM_TILE_SIZE;
@@ -481,6 +513,13 @@ static void drawFanMirror(int16_t baseIdx, int do_toggle, uint16_t d4)
 void __attribute__((used, externally_visible))
 DrawAnimatedPatterns(void)
 {
+#ifdef SWOS_AMIGA_NETPLAY
+    if (!SIM_ONLY()) {          /* the fans a rollback left wrong in this buffer (sim_only.h) */
+        int32_t fan;
+        while ((fan = SimOnly_NextFan()) >= 0)
+            drawPatternFromIndex((uint16_t)fan);
+    }
+#endif
     int16_t d6;       /* max patterns to update */
     uint16_t d0;      /* animate flag (0 = de-animate, non-zero = animate) */
     int16_t d7;       /* loop counter */
@@ -742,6 +781,20 @@ pattern_loop:
             tileOffset = (int32_t)(tileVal - ANIM_TILE_BASE);
             tileIndex = (int32_t)((uint32_t)tileOffset >> ANIM_TILE_SIZE_SHIFT);
 
+#ifdef SWOS_AMIGA_NETPLAY
+            {
+                uint8_t *theirs = crowd_cell(pitchIdx);
+                if (theirs && (*theirs & CROWD_STILL))
+                    continue;           /* no fan in the host's game: none for the match */
+                if (theirs && (*theirs & CROWD_HIDDEN)) {
+                    if ((d4 != 0) == ((*theirs & CROWD_WAVING) != 0))
+                        continue;       /* as wanted already (the two tests below) */
+                    *theirs ^= CROWD_WAVING;
+                    _animatedPatterns[7 - d7] = d3;
+                    continue;           /* flipped for the match; this pitch draws no fan there */
+                }
+            }
+#endif
             if (tileIndex == 0 || tileIndex > MAX_FAN_TILE_INDEX)
                 continue;
 

@@ -1418,3 +1418,11 @@ msgstr ""
 #: include/game_options.h:69
 msgid "Nederlands"
 msgstr ""
+
+#: lib/swosdata.c
+msgid "Moon Soccer (the 1994 demo)"
+msgstr ""
+
+#: lib/swosdata.c
+msgid "the Moon demo's disk (Amiga Action 65) and the teams"
+msgstr ""

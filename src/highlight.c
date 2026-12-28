@@ -636,9 +636,20 @@ void RestoreHighlightPointers(void)
 __attribute__((used, externally_visible))
 void FadeAndSaveHighlightScene(void)
 {
+#ifdef SWOS_SDL_BUILD
+    /* The black frame is what tells the player the scene was taken. On the Amiga the palette's
+     * fade shows by itself on the picture that stands; here a picture is only seen when it is
+     * presented, and the fades' wait presented none -- the match stood still for a moment and
+     * nothing else. The standing frame is shown at each of the fade's levels instead (fade.c). */
+    extern int g_fadeShowsFrames;
+    g_fadeShowsFrames = 1;
+#endif
     FadeOutToBlack();
     SaveHighlightScene();
     FadeIn();
+#ifdef SWOS_SDL_BUILD
+    g_fadeShowsFrames = 0;
+#endif
 }
 
 /* `p` moved `bytes` back in the ring (_goalBasePtr .. _nextGoalPtr). */
@@ -706,6 +717,59 @@ void SaveHighlightScene(void)
     }
     _numScenesInHilFile++;
 }
+
+#ifdef SWOS_SDL_BUILD
+#include <string.h>
+/* The newest scene of the ring, as SaveHighlightScene finds it, copied to `out`
+ * (GOAL_SCENE_BYTES) instead of into the list: 1, or 0 when the ring holds no frame's start.
+ * With Highlight_AddScene, for a match that rolls back (netplay_match.c): the list's count is
+ * part of what a rollback restores, so a scene taken on one machine alone is kept beside the
+ * list and put back when a rollback took it out. */
+int32_t Highlight_CaptureScene(uint8_t *out)
+{
+    uint32_t count = 0, i;
+    uint8_t *p = ring_back(_currentHilPtr, HIL_SCENE_BYTES);
+
+    for (;;) {
+        if (count == HIL_SCENE_BYTES)
+            return 0;
+        count += 4;
+        p += 4;
+        if (p == _nextGoalPtr)
+            p = _goalBasePtr;
+        if (*p & 0x80)
+            break;
+    }
+    for (i = 0; i < HIL_SCENE_BYTES; i += 4) {
+        memcpy(out + i, p, 4);
+        p += 4;
+        if (p == _nextGoalPtr)
+            p = _goalBasePtr;
+    }
+    return 1;
+}
+
+/* Is `scene` in the list? */
+int32_t Highlight_HasScene(const uint8_t *scene)
+{
+    uint32_t n;
+    for (n = 0; n < _numScenesInHilFile; n++)
+        if (memcmp(_hilStartOfGoalsBuffer + n * HIL_SCENE_BYTES, scene, HIL_SCENE_BYTES) == 0)
+            return 1;
+    return 0;
+}
+
+/* `scene` at the list's end; the oldest goes when the list is full, as in SaveHighlightScene. */
+void Highlight_AddScene(const uint8_t *scene)
+{
+    if (_numScenesInHilFile >= HIL_MAX_SCENES) {
+        memmove(_hilStartOfGoalsBuffer, _inGameHilBuffer, (HIL_MAX_SCENES - 1) * HIL_SCENE_BYTES);
+        _numScenesInHilFile = HIL_MAX_SCENES - 1;
+    }
+    memcpy(_hilStartOfGoalsBuffer + (uint32_t)_numScenesInHilFile * HIL_SCENE_BYTES, scene, HIL_SCENE_BYTES);
+    _numScenesInHilFile++;
+}
+#endif
 
 /* ============================================================
  * ThrowInDeadProc

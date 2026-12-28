@@ -19,7 +19,7 @@
 #include "world.h"            /* World_OnlineEnter / _Leave: online is 96/97 */
 #include "p2p_menu.h"
 
-#ifdef SWOS_SDL_BUILD
+#if defined(SWOS_SDL_BUILD) || defined(SWOS_AMIGA_NETPLAY)
 
 #include "p2p_link.h"
 #include "online_menus.h"     /* OnlineMenus_EnterLobby: where a connected pair sets the match up */
@@ -30,6 +30,7 @@
 #include "match_record.h"   /* a direct match is not the matchmaker's: "server" does not record it */
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 /* The menu's entries, in the order p2pMenu.json lists them. */
@@ -195,12 +196,33 @@ static int32_t link_is_open(P2PLinkState state)
     return state == P2P_HOSTING || state == P2P_JOINING || state == P2P_CONNECTED;
 }
 
+static void p2pMenu_start_OnSelect(void);
+
+/* For a test, HOST or JOIN pressed as the menu opens: SWOS_P2P_TEST=host | join:<address>; on the
+ * Amiga, which has no environment, AMIGA_NET_TEST at compile time (scripts/amiga/net_test.sh). */
+static void test_start(void)
+{
+#ifdef AMIGA_NET_TEST
+    const char *v = AMIGA_NET_TEST;
+#else
+    const char *v = getenv("SWOS_P2P_TEST");
+#endif
+    static int32_t done;
+    if (!v || !v[0] || done++)
+        return;
+    s_hosting = strncmp(v, "join:", 5) != 0;
+    if (!s_hosting)
+        snprintf(s_address, sizeof s_address, "%s", v + 5);
+    p2pMenu_start_OnSelect();
+}
+
 static void p2pMenu_OnInit(void)
 {
     /* A link left open by the last visit -- the menu was left while hosting, say. */
     P2PLink_Close();
     notice(NULL, NULL);
     set_status("", "");
+    test_start();
 }
 
 /* Every frame (the menu is flagged dos_redraw), so the panel follows the link without

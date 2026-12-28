@@ -37,7 +37,7 @@ speedup) pending** — see [AMIGA_SPRITES.md](AMIGA_SPRITES.md).
 >   Alt-S screenshots). That is the emulator; launched from the desktop it does not. Test
 >   display work from the desktop.
 >
-> Not verified: real hardware, the OCS build after these changes, a replay that scrolls down.
+> Not verified: real hardware, a replay that scrolls down. (The OCS build: 2026-12-27, MODS.md §7.)
 
 > **Status (2026-10-13): SWOS 2020's pitches play on AGA** (owner's FS-UAE test, from
 > Workbench), chosen on OPTIONS -> PITCHES (DOS / 2020; Amiga AGA only, for the session).
@@ -118,7 +118,8 @@ AGA mode gives the game a 256-colour display (8 bitplanes) for backgrounds and
 the pitch, while keeping sprite/menu/charset banks at **4 bitplanes (16 colours)**.
 The depth is **mixed per bank** and auto-detected at load, so the same decode path
 handles both. The switch is `#define AGA` in `include/display.h` (now the default);
-comment it out for the legacy OCS build (4 planes / 16 colours, folder `grafs/`).
+`make -f Makefile.amiga OCS=1` (`SWOS_OCS`) leaves it out for the OCS/ECS build (4 planes / 16
+colours, folder `grafs/`; docs/MODS.md §7).
 
 This document covers the *asset + palette + decode* side. The in-match
 **hardware-sprite vs bob** rendering that the 4bpp sprites feed into is documented

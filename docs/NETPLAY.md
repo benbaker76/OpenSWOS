@@ -27,6 +27,7 @@ matchmaking are SWOS 2020 menus, imported separately (docs/MENUS.md §10).
 | `scripts/netplay_test.sh` | recorded matches through the step, GGPO's synctest and two peers over loopback, compared frame by frame with plain runs |
 | `include/p2p_link.h`, `src/p2p_link.c` | the UDP handshake two players make before a match (§6) |
 | `include/p2p_menu.h`, `src/p2p_menu.c` | the direct-IP menu over it, JSON-only (§6, docs/MENUS.md §10); MULTIPLAYER itself opens the matchmaking flow (§7) |
+| `src/amiga_net_match.c`, `src/amiga_net_lobby.c` | the 68k Amiga's match driver and lobby, `NETPLAY=1` on `Makefile.amiga` only (docs/AMIGA_NETPLAY.md) |
 | `include/netplay_lobby.h`, `src/netplay_lobby.c` | the lobby's protocol: each side, the rules, START and its answer, rematch (§6) |
 | `src/online_menus.c` | the imported online menus' handlers (docs/MENUS.md §10) |
 | `include/audio_sfx_filter.h` | the gate every sound effect passes, so a rollback does not repeat them (§5) |
@@ -513,7 +514,7 @@ should ever be survivable rather than fatal.
 A frame GGPO plays again has already been played once, and the sound effects it started were
 heard then. Replaying them would repeat every kick, whistle and crowd chant of the rolled-back
 frames, up to eight frames late, once per rollback. Effects are now gated
-(`include/audio_sfx_filter.h`, installed by `netplay_match.c`):
+(`include/audio_sfx_filter.h`, installed by `netplay_match.c`; the filter itself is `src/sfx_again.c`, the Amiga's too):
 
 - Every effect a frame starts -- a preset (`AudioApplyPresetToChannels`) or a wave
   (`AudioChannelQueueNextWaveIfEnabled`), the only two ways the match starts one on SDL -- is
@@ -838,7 +839,7 @@ the host and the top team.
 | CUP | host | how a draw is settled, SWOS 2020's row: **OFF** (a friendly: a draw stands), **1 LEG** or **2 LEGS**, then **ET + PEN** or **PEN ONLY**. Details below |
 | GAME LENGTH, PITCH TYPE, SUBSTITUTES | host | the friendly menu's own cycles; the joiner sees them change |
 | START | host | lit when both are ready on the current rules |
-| FRAME DELAY | each player | **never below AUTO** -- the delay the link agreed from the ping (Playa's table, `propose_delay`) -- but **-** and **+** add a player's own extra frames (up to 4), against a stutter. Both play the same delay: AUTO plus the larger of the two extras, put in the START by the host (`NetplayLobby_SetExtraDelay`). Shown `AUTO (n)`, or `n+x` with frames added; a change takes both GOs down |
+| FRAME DELAY | each player | **never below AUTO** -- the delay the link agreed from the ping (Playa's table, `propose_delay`) -- but **-** and **+** add a player's own extra frames (up to 4), against a stutter. Each plays AUTO plus their **own** extra only: the other player's is not forced on them (GGPO delays only the local player's input, so the two may differ). The host's START still carries AUTO plus the larger extra, as builds before 2026-12-16 play it for both; a build since takes that off and adds its own (`own_delay`, `NetplayLobby_SetExtraDelay`), and takes the START's AUTO only up to the one it agreed itself (the larger of the two proposals, which both sides have): a host's game cannot put a higher delay on the other player than it plays itself (`SWOS_LOBBY_TEST_START_DELAY=<n>` makes a test host's START say n more). Shown `AUTO (n)`, or `n+x` with this player's frames added; a change takes both GOs down |
 | CHAT | everyone | the left half under the players: **the chat** (below). Its title runs across where SWOS 2020 has LIVE CAST URL |
 
 **The host's switches** (`NETPLAY_SW_*`, `include/netplay_match.h`). Report 0042 said online

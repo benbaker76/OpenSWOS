@@ -17,10 +17,12 @@ typedef int int32_t;
  *
  * Default: AGA (8 bitplanes, 256 colors) with mixed per-bank source
  * depth — 4bpp sprite/menu/charset banks + 8bpp backgrounds/pitches,
- * auto-detected per bank at load (DetectBankPlanes). Comment out for
- * OCS (4 bitplanes, 16 colors) loading from grafs/.
+ * auto-detected per bank at load (DetectBankPlanes). Makefile.amiga
+ * OCS=1 (SWOS_OCS) builds OCS/ECS: 4 bitplanes, 16 colors, grafs/.
  * ================================================================== */
+#ifndef SWOS_OCS
 #define AGA
+#endif
 
 /* ---- Graphics folder path ---- */
 #ifdef AGA
@@ -775,7 +777,11 @@ int16_t AGA_Fm3Active(void);
 #define BLTSIZE_COL_16LINES_ALLPLANES  BLTSIZE_TILE_COL
 
 /* ---- Panel overlay ---- */
-#define PANEL_HEIGHT_LINES          30
+/* The OCS/ECS whole-buffer copy is two blits, one of 1024 plane rows (the trailing BLTSIZE 0x0016)
+ * and this one, the rest of the buffer. It was 30 lines, the original's: 14 lines too many, which
+ * land past the buffer's end -- the original had room there, our second buffer has the first one
+ * (its top 13 lines came out wrong) and the first has the hardware sprites. */
+#define PANEL_HEIGHT_LINES          (SCREEN_HEIGHT - 1024 / NUM_PLANES)
 #define BLTSIZE_OVERLAY_PANEL       (((PANEL_HEIGHT_LINES * NUM_PLANES) << 6) | PLANE_STRIDE_DIV2)
 #define BLTSIZE_OVERLAY_TO_SCREEN   ((SCREEN_HEIGHT << 6) | PLANE_STRIDE_DIV2)
 

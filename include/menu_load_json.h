@@ -24,6 +24,11 @@ void     MenuJson_RegisterSymbols(const MenuSymbol *syms, int count);
  * ".json" (e.g. "swos2020/logInMenu"). Built once and cached; NULL if it cannot be. */
 uint8_t *MenuJson_Load(const char *name);
 
+/* A compiled menu (`compiled`, named as its JSON) that a mod adds entries to (<name>.add.json,
+ * docs/MODS.md): built from its JSON with them, as a menu of its own -- the compiled one has no room
+ * for more. Without additions, or if that fails: `compiled`, as installed. (SDL only.) */
+uint8_t *MenuJson_WithAdditions(const char *name, uint8_t *compiled);
+
 /* Unpack such a menu into scratch memory and check the result against its JSON.
  * Mismatch count, or -1 if it would not load. */
 int      MenuJson_VerifyDynamic(const char *name, int expectedEntries);

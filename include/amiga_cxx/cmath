@@ -1,0 +1,2 @@
+#pragma once
+namespace std { inline double round(double v) { return (double)(int)(v < 0 ? v - 0.5 : v + 0.5); } }

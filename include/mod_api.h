@@ -107,6 +107,25 @@ typedef struct ModDef {
     void (*pitchDropped)(void);
     ModPitchTileFn (*pitchTiles)(void);
     int32_t (*pitchCondition)(int32_t pitchType, uint8_t *entry, uint8_t (*rgb)[3], int32_t max);
+    /* The Amiga drawing's pitch (not MATCH GRAPHICS' PC tiers): pitchMapFile, the map to load in
+     * place of the game's SWCPICHn.MAP -- a data path read through the mods (the moon mod's crater
+     * pitch, "moon/SWCPITCH.MAP"), a whole Amiga map, whatever the pitch's number -- or NULL;
+     * pitchPalette, the match's palette (12-bit, 0x0RGB, the game's 256) once the pitch's colours
+     * are in it: change what the pitch needs (its grass). Drawing only. */
+    const char *(*pitchMapFile)(void);
+    void (*pitchPalette)(uint16_t *palette);
+    /* The menus' music (SDL): a ProTracker module ("M.K.", RNC-packed or not), a data path read
+     * through the mods, played in place of what MENU MUSIC would play -- or NULL. */
+    const char *(*menuMusic)(void);
+    /* The team lists (SDL): whether an entry opens -- a country or continent (its number), or -1
+     * the NATIONAL TEAMS row. 0 shows it grey, and fire on it does nothing (the moon mod: only the
+     * planets and the MILKY WAY open, as in the demo). Any mod's 0 wins. National teams closed
+     * (-1) also means no national job offers in a career. */
+    int32_t (*teamListOpens)(int32_t entry);
+    /* A bare pitch (SDL): 1 -- no advertising boards and no crowd animation drawn (the moon mod's
+     * craters). Drawing only: the boards and the crowd run as ever (their Rand() calls, match
+     * state, recordings), they are only not drawn. */
+    int32_t (*pitchBare)(void);
     /* Where a bench is drawn (the pitchmaps mod: a map's "bench-top" / "bench-bottom" point): `top`
      * 1 the top bench (a training game's: the top half), *x, *y the engine's base point -- the
      * coach 15 above it, the seats below -- and *steps its layout, all the engine's on the way in.
@@ -615,7 +634,7 @@ typedef struct {
     uint8_t  penalties;     /* ... and/or penalties */
     uint8_t  shootoutOnly;  /* straight to a penalty shoot-out */
     uint8_t  subsMin, subsMax;
-    uint8_t  autoReplays;   /* the goals' instant replays */
+    uint8_t  autoReplays;   /* the goals' instant replays (default: the player's AUTO REPLAYS) */
     uint8_t  stadium;       /* show the stadium screen before (0: straight to the pitch) */
     uint8_t  replayMenu;    /* show REPLAY / EXIT after (0: straight back to the mod) */
     int8_t   score[2];      /* the score at kick-off */

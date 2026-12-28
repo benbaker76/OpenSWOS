@@ -1,0 +1,28 @@
+#pragma once
+#include <vector>
+namespace std {
+/* A few dozen entries at most, added in order: a sorted array. */
+template <class K, class V> class map {
+    typedef pair<K, V> P;
+    vector<P> v;
+    unsigned at_(const K &k) const { unsigned i = v.size(); while (i && !(v[i - 1].first < k)) i--; return i; }
+    bool has_(unsigned i, const K &k) const { return i < v.size() && v[i].first == k; }
+public:
+    typedef P *iterator;
+    unsigned size() const { return v.size(); }
+    void clear() { v.clear(); }
+    unsigned count(const K &k) const { return has_(at_(k), k); }
+    V &operator[](const K &k)
+    { unsigned i = at_(k); if (!has_(i, k)) v.insert_at(i, P{ k, V() }); return v[i].second; }
+    /* (std's throws for a key that is not there; GGPO asks only for one that is) */
+    V &at(const K &k) { return (*this)[k]; }
+    void emplace(const P &p) { unsigned i = at_(p.first); if (!has_(i, p.first)) v.insert_at(i, p); }
+    void erase(const K &k) { unsigned i = at_(k); if (has_(i, k)) v.erase_at(i); }
+    iterator erase(iterator it) { unsigned i = (unsigned)(it - v.begin()); v.erase_at(i); return v.begin() + i; }
+    iterator begin() { return v.begin(); }
+    iterator end() { return v.end(); }
+    iterator cbegin() { return v.begin(); }
+    iterator cend() { return v.end(); }
+    iterator rbegin() { return v.end() - 1; }   /* (dereferenced only) */
+};
+}

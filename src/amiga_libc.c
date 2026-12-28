@@ -10,7 +10,7 @@
  * fprintf/printf/puts go to a ring buffer in memory, _gAmigaLog (the newest text before
  * _gAmigaLogPos), so the Amiga's log lines are a memory read in the harness rather than lost.
  */
-#if defined(__m68k__) || defined(__amigaos__) || defined(__amigaos4__)
+#if (defined(__m68k__) || defined(__amigaos__)) && !defined(__amigaos4__)
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -326,6 +326,12 @@ char *strstr(const char *h, const char *n)
     for (; *h; h++)
         if (*h == *n && strncmp(h, n, nl) == 0) return (char *)h;
     return NULL;
+}
+size_t strnlen(const char *s, size_t n)
+{
+    size_t i = 0;
+    while (i < n && s[i]) i++;
+    return i;
 }
 size_t strcspn(const char *s, const char *reject)
 {

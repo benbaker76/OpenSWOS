@@ -3,6 +3,7 @@
  * SWOS Amiga C/68000 Reversed by Ben Baker (https://github.com/benbaker76)
  * SWOS DOS Reversed by Zlatko Karakaš (https://github.com/zlatkok)
  */
+#include "sim_only.h"
 #include "player_looks.h"
 #include "sprites.h"
 #include "math68k.h"
@@ -22,7 +23,7 @@
  * macros wrap each write in inline `move.w` / `move.l` asm so the
  * single-instruction store is guaranteed on m68k. Defined in blitter.c
  * too — kept local here to avoid an extra header just for these.  */
-#if defined(__m68k__) || defined(__amigaos__) || defined(__amigaos4__)
+#if (defined(__m68k__) || defined(__amigaos__)) && !defined(__amigaos4__)
 #define BLT_W(reg, val)                                                     \
     do {                                                                    \
         uint16_t _v = (uint16_t)(val);                                      \
@@ -440,6 +441,15 @@ void InitDisplaySprites(void)
             break;
         if (spr->visible == 0)
             continue;
+#ifdef SWOS_SDL_BUILD
+        {   /* A mod's bare pitch (ModDef pitchBare: the moon mod's): no boards -- the adverts run as
+             * ever (ManageAdvertisements: its Rand() calls, its state), only not drawn */
+            extern Sprite _advertInGameSprites[8];
+            extern int32_t ModHooks_PitchBare(void);
+            if (spr >= _advertInGameSprites && spr < _advertInGameSprites + 8 && ModHooks_PitchBare())
+                continue;
+        }
+#endif
         *dst++ = spr;
         count++;
     }
@@ -500,6 +510,8 @@ void InitDisplaySprites(void)
 __attribute__((used, externally_visible))
 void QueueMaskedSpriteBlitClipped(SpriteGraphics *a0, int16_t d1, int16_t d2)
 {
+    if (SIM_ONLY())
+        return;
 #ifdef SWOS_SDL_BUILD
     /* SDL: Amiga's queued/masked player-sprite blit uses a blitter
      * queue with linked-plane cookie-cut masking. On our 8bpp chunky
@@ -684,6 +696,8 @@ fallback:
 __attribute__((used, externally_visible))
 void QueueMaskedSpriteBlitClipped(SpriteGraphics *a0, int16_t d1, int16_t d2)
 {
+    if (SIM_ONLY())
+        return;
 #ifdef SWOS_SDL_BUILD
     /* SDL: Amiga's queued/masked player-sprite blit uses a blitter
      * queue with linked-plane cookie-cut masking. On our 8bpp chunky
@@ -955,6 +969,8 @@ static void blitChunkySprite(SpriteGraphics *a0, int16_t dstX, int16_t dstY)
 __attribute__((used, externally_visible))
 void DrawSpriteClipped(SpriteGraphics *a0, int16_t d1, int16_t d2)
 {
+    if (SIM_ONLY())
+        return;
 #ifdef SWOS_SDL_BUILD
     blitChunkySprite(a0, d1, d2);
     return;
@@ -1396,6 +1412,8 @@ void DrawSpriteClipped(SpriteGraphics *a0, int16_t d1, int16_t d2)
 __attribute__((used, externally_visible))
 void DrawSpriteClipped(SpriteGraphics *a0, int16_t d1, int16_t d2)
 {
+    if (SIM_ONLY())
+        return;
 #ifdef SWOS_SDL_BUILD
     blitChunkySprite(a0, d1, d2);
     return;
@@ -1948,6 +1966,8 @@ void DrawSpriteClipped(SpriteGraphics *a0, int16_t d1, int16_t d2)
 __attribute__((used, externally_visible))
 void DrawSprite_entry2(SpriteGraphics *a0, int16_t d1, int16_t d2)
 {
+    if (SIM_ONLY())
+        return;
     uintptr_t savedQueue = _spriteBlitQueue;
     DrawSpriteClipped(a0, d1, d2);
     _spriteBlitQueue = savedQueue;
@@ -2092,6 +2112,8 @@ __attribute__((used, externally_visible))
 
 void DrawQueuedSprites(void)
 {
+    if (SIM_ONLY())
+        return;
     uint8_t *a2 = (uint8_t *)_renderStackPtr;
 #ifdef SWOS_SDL_BUILD
     { extern void ModHooks_SpritesBegin(void); ModHooks_SpritesBegin(); }   /* (a mod's: mod_hooks.h) */
@@ -2296,6 +2318,8 @@ static void renderSpriteBandPlanePair(SpriteGraphics *sprGfx, int16_t x, int16_t
 __attribute__((used, externally_visible))
 void RenderSpriteBandsToCopperLists(void)
 {
+    if (SIM_ONLY())
+        return;
 #ifdef SWOS_SDL_BUILD
     /* SDL has no Amiga copper-list / bitplane infrastructure — every
      * write below targets bitPlane{0..3}BasePtr (Amiga chip memory)

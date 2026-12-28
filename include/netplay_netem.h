@@ -77,6 +77,7 @@
 extern "C" {
 #endif
 
+#ifndef SWOS_AMIGA_NETPLAY
 #include <stddef.h>
 
 struct sockaddr;
@@ -113,6 +114,14 @@ const char *Netem_Describe(void);
 /* What it actually did: "1204 packets: 23 dropped, ..." -- the counterpart to
  * Describe(), and the only proof a condition ever fired. "" when off. */
 const char *Netem_Summary(void);
+
+#else   /* the Amiga has no emulated network (scripts/amiga/lag_proxy.py stands outside it) */
+#define Netem_Init()        ((void)0)
+#define Netem_Enabled()     0
+#define Netem_LinkPump(s)   ((void)0)
+#define Netem_LinkSend(s, b, l, f, d, dl)   1       /* "send it yourself" */
+#define Netem_Describe()    ""
+#endif
 
 #ifdef __cplusplus
 }

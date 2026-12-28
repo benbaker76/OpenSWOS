@@ -41,12 +41,14 @@
  * Chunk 89: LoadTactics
  */
 
+#include "long_bench.h"
 #include "kit_variants.h"
 #include "player_face3.h"
 #include "shirt_numbers.h"
 #include "player_looks.h"
 #include "shirt_edit.h"
 #include "edit_tactics.h"
+#include "menu_load_json.h"
 #include "endian_helpers.h"
 #include "menu_system.h"
 #include "string_utils.h"
@@ -732,7 +734,11 @@ void ImportTactics(void)
 {
     EditTacticsMenuSavePlayerPositions();
 
+#ifdef SWOS_SDL_BUILD
+    ShowMenu(MenuJson_WithAdditions("importTacticsMenu", _importTacticsMenu));   /* (a mod's entries) */
+#else
     ShowMenu(_importTacticsMenu);
+#endif
 
     int16_t selected = (int16_t)_importMenuSelectedTactics;
     if (selected < 0)
@@ -1356,6 +1362,18 @@ void DrawPlayerDirections(void)
  * ================================================================ */
 #define SHIRT_ORDINARY_VAL          0
 
+/* The record of the player a place of the editor's list names: one of the team's 16, or a
+ * friendly's long bench's player 17.. (his own record, long_bench.c). */
+static const PlayerFile *listed_player(const TeamFileEx *teamEx, int8_t fileIdx)
+{
+    if (fileIdx >= LB_GAME_PLACES && teamEx != &_careerTeam) {
+        const uint8_t *base = LongBench_Record(teamEx, fileIdx);
+        if (base)
+            return (const PlayerFile *)(base + sizeof(TeamFile));
+    }
+    return &teamEx->players[fileIdx];
+}
+
 __attribute__((used, externally_visible))
 void InitLittlePlayerSprites(void)
 {
@@ -1374,6 +1392,14 @@ void InitLittlePlayerSprites(void)
     uint8_t *playerNums = teamEx->team.playerNumbers;
     if (teamEx == &_careerTeam) {
         playerNums = _currentMatchPlayers;
+    } else {
+        /* (a friendly's long bench: its own order of the players, as the team screen's rows -- the
+         *  record's list holds only the players among its 16, closed up, so with a player 17.. in
+         *  the eleven the pitch showed the next players' numbers; long_bench.c) */
+        uint16_t n = 0;
+        const uint8_t *order = LongBench_FrOrder(PACK_BE_U16(teamEx->team.countryNumber, teamEx->team.teamOrdinal), &n);
+        if (order && n >= 16)
+            playerNums = (uint8_t *)(uintptr_t)order;
     }
     _editTacticsPlayerNumbers = (uintptr_t)playerNums;
 
@@ -1496,7 +1522,7 @@ void DrawLittlePlayersAndBall(void)
         GetPlayerXYPositionFromQuadrant((uint16_t)idx, ballLoc, &px, &py);
 
         /* Determine skin color sprite */
-        uint8_t posAndFace = teamEx->players[playerNum].positionAndFace;
+        uint8_t posAndFace = listed_player(teamEx, playerNum)->positionAndFace;
         uint16_t skinIdx = (posAndFace & PF_FACE_MASK) >> 3;   /* 0..3 */
         if (skinIdx > 2) skinIdx = 2;   /* (face 3's little player: the black one) */
         uint16_t playerSprite = SPR_SMALL_PL_WHITE + skinIdx;
@@ -1509,7 +1535,7 @@ void DrawLittlePlayersAndBall(void)
         }
 
         /* Draw shirt number above player */
-        int8_t shirtNum = teamEx->players[playerNum].shirtNumber;
+        int8_t shirtNum = listed_player(teamEx, playerNum)->shirtNumber;
         int16_t numSprite = ShirtNumber_MenuSprite(shirtNum);  /* (1..99: shirt_numbers.c) */
         if (numSprite >= 0)
             DrawSpriteCentered((uint16_t)numSprite, px, py - 9);
@@ -1520,7 +1546,7 @@ nextIter:
 
     /* Draw goalkeeper sprite at fixed position (bottom of pitch) */
     int8_t gkNum = (int8_t)playerNums[0];
-    uint8_t gkPosAndFace = teamEx->players[gkNum].positionAndFace;
+    uint8_t gkPosAndFace = listed_player(teamEx, gkNum)->positionAndFace;
     uint16_t gkSkinIdx = (gkPosAndFace & PF_FACE_MASK) >> 3;
     if (gkSkinIdx > 2) gkSkinIdx = 2;
     uint16_t gkSprite = SPR_SMALL_GK_WHITE + gkSkinIdx;
@@ -1554,13 +1580,13 @@ void DrawEditTacticsHighlightedPlayerRoute(void)
     int8_t markedNum = (int8_t)playerNums[markedIdx];
 
     /* Determine skin color sprite for the player */
-    uint8_t posAndFace = teamEx->players[markedNum].positionAndFace;
+    uint8_t posAndFace = listed_player(teamEx, markedNum)->positionAndFace;
     uint16_t skinIdx = (posAndFace & PF_FACE_MASK) >> 3;
     if (skinIdx > 2) skinIdx = 2;
     uint16_t playerSprite = SPR_SMALL_PL_WHITE + skinIdx;
 
     /* Determine shirt number sprite */
-    int8_t shirtNum = teamEx->players[markedNum].shirtNumber;
+    int8_t shirtNum = listed_player(teamEx, markedNum)->shirtNumber;
     int16_t numSprite = ShirtNumber_MenuSprite(shirtNum);  /* (1..99: shirt_numbers.c) */
 
     /* Loop over all 35 ball areas */
@@ -2187,7 +2213,11 @@ void EditTactics_SwapPlayersInSlots(uint16_t slot1, uint16_t slot2)
         uint8_t tmp = _currentMatchPlayers[slot2];
         _currentMatchPlayers[slot2] = _currentMatchPlayers[slot1];
         _currentMatchPlayers[slot1] = tmp;
-    } else {
+    } else if (!LongBench_FrSwap(PACK_BE_U16(teamEx->team.countryNumber, teamEx->team.teamOrdinal),
+                                 (int16_t)slot1, (int16_t)slot2)) {
+        /* (a friendly's long bench swaps in its own order, as the team screen does, and writes the
+         *  record's list from it: swapped here alone, the order was taken from the record again and
+         *  a player 17.. in the eleven was out of it) */
         uint8_t *numbers = teamEx->team.playerNumbers;
         uint8_t tmp = numbers[slot2];
         numbers[slot2] = numbers[slot1];

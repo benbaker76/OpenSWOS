@@ -26,7 +26,7 @@
 #endif
 #endif
 
-#if defined(SWOS_SWITCH_BUILD)
+#if defined(SWOS_SWITCH_BUILD) || defined(__amigaos4__)  /* OS4: software renderer only (SDL2 surface) */
 #define SWOS_GPU 0
 #elif defined(SWOS_IOS_BUILD)
 #define SWOS_GPU 1

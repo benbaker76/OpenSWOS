@@ -14,7 +14,8 @@
  * it an empty translation unit — the SDL_BUILD-only defines below
  * must NOT be visible on Amiga. The SDL build still injects this
  * header via -include in CFLAGS as before. */
-#if defined(__m68k__) || defined(__amigaos__) || defined(__amigaos4__)
+/* __amigaos4__ (PPC, SDL2) is hosted: it takes the SDL branch below, not this one. */
+#if (defined(__m68k__) || defined(__amigaos__)) && !defined(__amigaos4__)
 /* Amiga build: no platform shim needed. The Amiga m68k-elf toolchain
  * doesn't prefix symbols (ELF on m68k uses bare names), so _ASM_PFX
  * expands to an empty string. The synced data files (swos_globals.c
@@ -120,7 +121,8 @@ int SwosSwitchLog(const char *fmt, ...);
  * the platform's correct typedef — `unsigned int` on 32-bit ILP32,
  * `unsigned long` on 64-bit LP64, `unsigned long long` on Win64
  * LLP64 — which is exactly what we want. */
-#ifndef _UINTPTR_T_DEFINED
+/* __amigaos4__: clib4 stdint.h owns uintptr_t (ppc gcc __UINTPTR_TYPE__ is 32-bit, clashes). */
+#if !defined(_UINTPTR_T_DEFINED) && !defined(__amigaos4__)
 typedef __UINTPTR_TYPE__ uintptr_t;
 #define _UINTPTR_T_DEFINED 1
 #endif
@@ -141,7 +143,9 @@ typedef __UINTPTR_TYPE__ uintptr_t;
 /* The Amiga code's FixedPoint union is { int16_t i; uint16_t frac } which
  * works on big-endian. On little-endian we need to swap the order so that
  * a raw int32_t value of 0x00010000 still maps to i=1, frac=0. */
+#if !defined(__amigaos4__)   /* OS4 is big-endian: the Amiga layout, { i, frac } */
 #define AMIGA_FIXEDPOINT_LE 1
+#endif
 
 /* ---- Chip-register base redirect -----------------------------------
  * The Amiga code pokes `*(volatile uint16_t *)(CUSTOM_BASE + OFFSET) = x;`

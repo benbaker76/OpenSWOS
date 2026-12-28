@@ -1,0 +1,53 @@
+#pragma once
+#include <new>
+#include <utility>
+namespace std {
+template <class T> class vector {
+    T *b = nullptr;
+    unsigned n = 0, cap = 0;
+    void reserve_(unsigned want)
+    {
+        if (want <= cap) return;
+        unsigned c = cap ? cap * 2 : 4;
+        if (c < want) c = want;
+        T *to = (T *)::operator new(c * sizeof(T));
+        for (unsigned i = 0; i < n; i++) { new (to + i) T(std::move(b[i])); b[i].~T(); }
+        ::operator delete(b);
+        b = to; cap = c;
+    }
+public:
+    typedef T *iterator;
+    typedef const T *const_iterator;
+    vector() {}
+    explicit vector(unsigned count) { resize(count); }
+    vector(vector &&o) noexcept : b(o.b), n(o.n), cap(o.cap) { o.b = nullptr; o.n = o.cap = 0; }
+    vector &operator=(vector &&o) noexcept
+    {
+        if (this != &o) { clear(); ::operator delete(b); b = o.b; n = o.n; cap = o.cap; o.b = nullptr; o.n = o.cap = 0; }
+        return *this;
+    }
+    vector(const vector &) = delete;
+    ~vector() { clear(); ::operator delete(b); }
+    void resize(unsigned count)
+    {
+        while (n > count) b[--n].~T();
+        reserve_(count);
+        while (n < count) new (b + n++) T();
+    }
+    void clear() { while (n) b[--n].~T(); }
+    template <class... A> T &emplace_back(A &&...a)
+    { reserve_(n + 1); new (b + n) T(std::forward<A>(a)...); return b[n++]; }
+    void push_back(const T &t) { T c(t); reserve_(n + 1); new (b + n++) T(std::move(c)); }
+    void insert_at(unsigned i, const T &t)      /* (not std's: <map>'s) */
+    { push_back(t); T c(t); for (unsigned k = n - 1; k > i; k--) b[k] = b[k - 1]; b[i] = c; }
+    void erase_at(unsigned i) { for (; i + 1 < n; i++) b[i] = b[i + 1]; b[--n].~T(); }
+    unsigned size() const { return n; }
+    T *data() { return b; }
+    T &operator[](unsigned i) { return b[i]; }
+    const T &operator[](unsigned i) const { return b[i]; }
+    iterator begin() { return b; }
+    iterator end() { return b + n; }
+    const_iterator begin() const { return b; }
+    const_iterator end() const { return b + n; }
+};
+}

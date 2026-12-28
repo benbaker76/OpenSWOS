@@ -40,7 +40,7 @@
 #ifndef NETPLAY_MATCH_H
 #define NETPLAY_MATCH_H
 
-#ifdef SWOS_SDL_BUILD
+#if defined(SWOS_SDL_BUILD) || defined(SWOS_AMIGA_NETPLAY)
 
 #include "swos_types.h"
 

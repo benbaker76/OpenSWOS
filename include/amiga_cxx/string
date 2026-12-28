@@ -1,0 +1,12 @@
+#pragma once
+#include <string.h>
+#include <vector>
+namespace std {
+class string {
+    vector<char> v;
+public:
+    string(const char *s, size_t n) : v(n + 1) { memcpy(v.data(), s, n); }
+    string(string &&) = default;
+    const char *c_str() const { return v.begin(); }
+};
+}

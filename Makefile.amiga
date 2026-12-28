@@ -50,6 +50,7 @@ SDL_ONLY_SRCS := \
     gfx.c                 \
     chat_font.c           \
     chat_font_data.c      \
+    mod_player.c          \
     match_chat.c          \
     gpu_present.c         \
     sokol_impl.c          \
@@ -80,7 +81,6 @@ SDL_ONLY_SRCS := \
     match_prediction.c    \
     match_record.c        \
     match_report.c        \
-    match_step.c          \
     menu_symbols.c        \
     miniz_impl.c          \
     mod_pitchmaps.c       \
@@ -119,7 +119,7 @@ SDL_ONLY_SRCS := \
     rjp1.c                \
     rollback_rig.c        \
     sfx_debug.c           \
-    sim_state.c           \
+    \
     srp_resim.c           \
     srp_writer.c          \
     state_wire.c          \
@@ -127,10 +127,30 @@ SDL_ONLY_SRCS := \
     swos_settings.c       \
     tactics_load_json.c
 
+# NETPLAY=1: the PC's own link, lobby, match setup and state packets, compiled as they are
+# (docs/AMIGA_NETPLAY.md); the match driver and the lobby's screen are the Amiga's (amiga_net_*.c).
+NETPLAY ?= 0
+NETPLAY_SHARED_SRCS := p2p_link.c p2p_menu.c netplay_lobby.c netplay_setup.c netplay.c state_wire.c miniz_impl.c
+ifeq ($(NETPLAY),1)
+SDL_ONLY_SRCS := $(filter-out $(NETPLAY_SHARED_SRCS),$(SDL_ONLY_SRCS))
+endif
+
 # Switch-only C++ is filtered the same way SDL_ONLY_SRCS filters C:
 # platform_switch.cpp is the NN_LOG sink and includes <nn/nn_Log.h>, which the
 # m68k toolchain has no idea about.
 SWITCH_ONLY_SRCS := platform_switch.cpp
+
+# NETPLAY=1: GGPO-X (third_party/ggpo-x), a match against the PC (docs/AMIGA_NETPLAY.md). Its C++
+# needs a library this toolchain lacks: include/amiga_cxx stands in. It and the C that shares its
+# structs are built for a 68060 with its FPU, whatever the rest is built for; a 68040 runs that too.
+ifeq ($(NETPLAY),1)
+GGPO_DIR   := third_party/ggpo-x/src
+GGPO_CPU   := -m68060
+GGPO_SRCS  := $(filter-out %/platform_windows.cpp,$(wildcard $(addprefix $(GGPO_DIR)/lib/ggpo/,*.cpp network/*.cpp backends/*.cpp)))
+GGPO_OBJS  := $(addprefix obj/ggpo_,$(patsubst %.cpp,%.o,$(notdir $(GGPO_SRCS))))
+NETPLAY_FPU_OBJS := obj/amiga_bsd.o obj/det_probe.o obj/amiga_net_match.o obj/netplay.o
+NETPLAY_POSIX_OBJS := $(NETPLAY_FPU_OBJS) obj/p2p_link.o obj/netplay_lobby.o
+endif
 
 cpp_sources := $(filter-out $(addprefix src/,$(SWITCH_ONLY_SRCS)),$(wildcard $(addsuffix /*.cpp,$(SRC_DIRS))))
 cpp_objects := $(addprefix obj/,$(patsubst %.cpp,%.o,$(notdir $(cpp_sources))))
@@ -149,13 +169,16 @@ vasm_objects := $(addprefix obj/, $(patsubst %.asm,%.o,$(notdir $(vasm_sources))
 # data_json/menus/ without .json -- what MenuJson_Load is asked for.
 HOSTCC ?= cc
 BAKED_MENU_MODS := $(patsubst %/mod.json,%,$(shell grep -l '"amiga"' bin/mods/*/mod.json 2>/dev/null))
+ifneq ($(NETPLAY),0)
+NETPLAY_MENUS := bin/data_json/menus/p2p/p2pMenu.json bin/data_json/menus/amiga/amigaLobby.json
+endif
 BAKED_MENU_JSON := bin/data_json/menus/openswos/modEntriesMenu.json \
-    $(foreach m,$(BAKED_MENU_MODS),$(wildcard $(m)/data_json/menus/*/*.json))
+    $(NETPLAY_MENUS) $(foreach m,$(BAKED_MENU_MODS),$(wildcard $(m)/data_json/menus/*/*.json))
 MENU_BAKE_TOOL := obj/menu_bake_host
 MENU_BAKE_SRCS := tools/menu_bake/menu_bake.c src/menu_load_json.c src/mjson.c include/menu_baked.h \
     include/menu_load_json.h include/mjson.h
 
-objects := $(cpp_objects) $(c_objects) $(s_objects) $(swos_asm_objects) $(vasm_objects) obj/menus_baked.o
+objects := $(GGPO_OBJS) $(cpp_objects) $(c_objects) $(s_objects) $(swos_asm_objects) $(vasm_objects) obj/menus_baked.o
 
 # Fail loudly if an SDL-only name no longer exists — otherwise the entry rots
 # silently and stops excluding anything the day the file is renamed.
@@ -171,7 +194,20 @@ $(foreach f,$(SWITCH_ONLY_SRCS),$(if $(wildcard src/$(f)),,$(error SWITCH_ONLY_S
 # game's relative loads (data/ grafs/ grafs_aga/ sound/ save/) resolve inside
 # bin/ exactly as they do for the SDL build. That is why bin/ no longer has a
 # duplicate under uae/ — see CLAUDE.md "Data".
+#
+# OCS=1: the build for OCS and ECS machines (4 bitplanes, 16 colours, grafs/), beside the AGA one.
+ifeq ($(OCS),1)
+program ?= bin/SWOS2_OCS
+SLAVE_NAME = OpenSWOS_OCS.slave
+SLAVE_FLAGS = -DSWOS_OCS=1
+else ifeq ($(NETPLAY),1)
+# (the online build: a program of its own; its Slave is made and never packed -- WHDLoad has no network)
+program ?= bin/SWOS2_NET
+SLAVE_NAME = OpenSWOS_NET.slave
+else
 program ?= bin/SWOS2
+SLAVE_NAME = OpenSWOS.slave
+endif
 OUT = $(program)
 LDSCRIPT = SWOS2.ld
 CC = m68k-amiga-elf-gcc
@@ -197,7 +233,9 @@ FP  = -fomit-frame-pointer
 ifdef DBG
 OPT = -O0
 endif
-CCFLAGS   = -g -MP -MMD -m68020 $(OPT) -nostdlib -Wextra -Wno-unused-function -Wno-volatile-register-var -Wno-stringop-overflow $(FP) -fno-tree-loop-distribution -fno-strict-aliasing -fno-exceptions -fno-optimize-sibling-calls -ffunction-sections -fdata-sections -Iinclude -isystem include/amiga_libc $(DATA_FLAGS)
+# AMIGA_CPU=-m68020-60: no instruction a 68060 has to emulate (64-bit multiply and divide).
+AMIGA_CPU ?= -m68020
+CCFLAGS   = -g -MP -MMD $(AMIGA_CPU) $(OPT) -nostdlib -Wextra -Wno-unused-function -Wno-volatile-register-var -Wno-stringop-overflow $(FP) -fno-tree-loop-distribution -fno-strict-aliasing -fno-exceptions -fno-optimize-sibling-calls -ffunction-sections -fdata-sections -Iinclude -isystem include/amiga_libc $(DATA_FLAGS)
 
 # DUMP_ASM=1 → save preprocessed .i and assembly .s next to each .o.
 # Slight build slowdown; output lands in obj/ alongside .o files.
@@ -213,6 +251,15 @@ CCFLAGS   += -DSWOS_WORLDS=$(SWOS_WORLDS)
 ifdef SWOS_TWEAKS
 CCFLAGS   += -DSWOS_TWEAKS=$(SWOS_TWEAKS)
 endif
+ifeq ($(OCS),1)
+CCFLAGS   += -DSWOS_OCS
+endif
+ifneq ($(AMIGA_CPU),-m68020)
+CCFLAGS   += -DSWOS_AMIGA_060
+endif
+ifeq ($(NETPLAY),1)
+CCFLAGS   += -DSWOS_OS_ALIVE -DSWOS_AMIGA_NETPLAY -DSWOS_NETPLAY
+endif
 # Escape hatch for one-off defines, e.g. make EXTRA_CFLAGS=-DPITCH_SCROLL_TEST
 CCFLAGS   += $(EXTRA_CFLAGS)
 CPPFLAGS  = $(CCFLAGS) -fno-rtti -fcoroutines -fno-use-cxa-atexit
@@ -222,7 +269,7 @@ VASMFLAGS = -m68020 -Felf -opt-fconst -nowarn=62 -dwarf=3 -quiet -x -I. -I$(SDKD
 
 # OpenSWOS's own WHDLoad Slave (asm/whdload/): it asks WHDLoad for the memory THIS
 # SWOS2 needs, read from its hunk header, so it is rebuilt with it.
-SLAVE = $(dir $(OUT))OpenSWOS.slave
+SLAVE = $(dir $(OUT))$(SLAVE_NAME)
 ifdef WINDOWS
 	PYTHON ?= python
 else
@@ -234,7 +281,7 @@ all: $(OUT) $(SLAVE)
 $(SLAVE): asm/whdload/OpenSWOS.slave.s asm/whdload/whdload_api.i scripts/amiga/whdload_sizes.py $(OUT)
 	$(info Assembling $(notdir $@))
 	@$(PYTHON) scripts/amiga/whdload_sizes.py $(OUT) obj/whdload_sizes.i
-	@$(VASM) -m68020 -Fhunkexe -kick1hunks -nosym -quiet -Iasm/whdload -Iobj -o $@ $<
+	@$(VASM) -m68020 -Fhunkexe -kick1hunks -nosym -quiet $(SLAVE_FLAGS) -Iasm/whdload -Iobj -o $@ $<
 
 $(OUT): $(OUT).elf
 	$(info Elf2Hunk $(program))
@@ -339,6 +386,24 @@ endif
 $(c_objects) : obj/%.o : %.c
 	$(info Compiling $<)
 	@$(CC) $(if $(filter obj/diy_competition.o,$@),$(CCFLAGS_O2),$(if $(filter obj/game_timers.o obj/update_players.o obj/sprite_data.o obj/menu_data.o obj/competition_data.o obj/tactics_data.o obj/fixture_data.o obj/simulation_data.o obj/player_data.o obj/render_data.o obj/palette_data.o obj/strings_data.o obj/general_data.o,$@),$(CCFLAGS_NOLTO),$(CCFLAGS))) -c -o $@ $(CURDIR)/$<
+
+ifeq ($(NETPLAY),1)
+GGPO_CXXFLAGS := -g -MP -MMD $(GGPO_CPU) -O2 -std=gnu++17 -w -nostdlib -nostdinc++ -fomit-frame-pointer \
+    -fno-strict-aliasing -fno-exceptions -fno-rtti -fno-threadsafe-statics -fno-use-cxa-atexit \
+    -ffunction-sections -fdata-sections -DGGPO_NO_LOG=1 -DGGPO_MAX_SPECTATORS=1 -DGGPO_SEND_FRAME_ADVANTAGE=0 \
+    -Iinclude/amiga_cxx -Iinclude/amiga_posix -I$(GGPO_DIR)/include -I$(GGPO_DIR)/lib/ggpo -I$(GGPO_DIR)/lib/ggpo/network \
+    -Iinclude -isystem include/amiga_libc
+$(NETPLAY_FPU_OBJS): override AMIGA_CPU =
+$(NETPLAY_FPU_OBJS): CCFLAGS += $(GGPO_CPU) -I$(GGPO_DIR)/include
+$(NETPLAY_POSIX_OBJS): CCFLAGS += -Iinclude/amiga_posix
+$(GGPO_OBJS): $(wildcard include/amiga_cxx/* include/amiga_posix/* include/amiga_posix/*/*.h)
+define GGPO_RULE
+obj/ggpo_$(notdir $(1:.cpp=.o)): $(1)
+	$$(info Compiling $(1))
+	@$$(CC) $$(GGPO_CXXFLAGS) -c -o $$@ $$(CURDIR)/$(1)
+endef
+$(foreach s,$(GGPO_SRCS),$(eval $(call GGPO_RULE,$(s))))
+endif
 
 $(MENU_BAKE_TOOL): $(MENU_BAKE_SRCS)
 	$(info Building the menu baker (host))

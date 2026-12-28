@@ -35,7 +35,7 @@
 
 /* The Amiga m68k <string.h> is partial (memcpy, not strlen / strcmp): their prototypes, as
  * mjson.c and save_format_json.c give them; the symbols are src/swos_io.c's. */
-#if defined(__m68k__) || defined(__amigaos__) || defined(__amigaos4__)
+#if (defined(__m68k__) || defined(__amigaos__)) && !defined(__amigaos4__)
 extern size_t strlen(const char *s);
 extern int    strcmp(const char *a, const char *b);
 #endif

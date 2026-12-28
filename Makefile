@@ -425,6 +425,11 @@ endif
 ifdef SWOS_TWEAKS
 DEBUG_FLAGS += -DSWOS_TWEAKS=$(SWOS_TWEAKS)
 endif
+# `make SWOS_DET_PROBE=1`: the determinism probe (src/det_probe.c) -- plays one fixed match and
+# writes its per-frame checksums, to compare with the Amiga's (scripts/amiga/det_probe.sh).
+ifeq ($(SWOS_DET_PROBE),1)
+DEBUG_FLAGS += -DSWOS_DET_PROBE
+endif
 
 # The online client (`make ONLINE_CLIENT=1`, SDL with netplay): the game starts at the
 # multiplayer log-in, and leaving it quits -- a build for playing online and nothing else
@@ -580,6 +585,12 @@ endif
 
 ifeq ($(UNAME_S),Darwin)
 LDFLAGS += -Wl,-ld_classic
+endif
+
+# Windows: a windowed program, so that no console window opens beside the game. Started from a
+# command prompt it still writes there (std_streams, src/main.c).
+ifneq (,$(findstring cygwin,$(GCC_MACHINE)))
+LDFLAGS += -Wl,--subsystem,windows
 endif
 
 # The original game's data is not in this repo: the data setup (tools/swosdata)

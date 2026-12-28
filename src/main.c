@@ -22,6 +22,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef SWOS_WASM_BUILD
+#include <emscripten.h>   /* (EM_ASM: the page's end screen after QUIT) */
+#endif
 #include <signal.h>          /* SIGHUP — see main() (Cygwin-under-gdb startup) */
 
 #ifdef _WIN32
@@ -32,6 +35,22 @@
 #include <unistd.h>          /* readlink, chdir */
 #include <sys/stat.h>        /* stat: the Mac bundle's Resources */
 #endif
+
+#ifdef __amigaos4__
+/* AmigaOS version string and stack cookie (visible with Version and the Shell). The stack is
+ * 1 MB: the mod loader recurses through a mod's folders, and the default task stack is small.
+ * RELEASE_DATE (dd.mm.yyyy) is passed by Makefile.ppc-amigaos: the day the binary was compiled. */
+#ifndef RELEASE_DATE
+#define RELEASE_DATE "unknown"
+#endif
+#ifndef AMIGA_VERSION
+#define AMIGA_VERSION "1.0"
+#endif
+#define VSTRING "OpenSWOS " AMIGA_VERSION " (" RELEASE_DATE ")"
+#define VERSTAG "\0$VER: " VSTRING
+static const char stack[] __attribute__((used)) = "$STACK:1000000";
+static const char version[] __attribute__((used)) = VERSTAG;
+#endif // __amigaos4__
 
 #include "test_rules.h"
 #include "platform_sdl.h"
@@ -100,6 +119,12 @@ static void chdir_to_binary(const char *argv0)
      * (the JSON menus: CREDITS, MULTIPLAYER) was looked for there and not found, while what
      * SWOS_ASSETS points at still loaded (2026-11-03). The loader passes the game's path on
      * as argv[0], so that is the one to use. */
+#if defined(__amigaos4__)
+    /* OS4: argv[0] is often a bare name; the program's own folder is PROGDIR:. */
+    if (swos_progdir(path, sizeof path) == 0 && chdir(path) != 0)
+        fprintf(stderr, "warning: chdir(%s) failed\n", path);
+    return;
+#endif
     ssize_t n = readlink("/proc/self/exe", path, sizeof(path) - 1);
     if (n > 0) {
         const char *base;
@@ -416,6 +441,7 @@ int Video_WideWidth(int dw, int dh, int *aspect)
  * (Video_ApplyDisplayChange): a match or replay on screen keeps the width it started with. */
 static int s_videoFollows;              /* widescreen + resolution=auto */
 static int s_videoPending;
+static int s_videoNarrow;               /* the picture is the view's own, not widened (Video_WidescreenChanged) */
 
 void Video_DisplayChanged(int dw, int dh)
 {
@@ -466,8 +492,10 @@ int Video_ApplyDisplayChange(void)
     if (_sim_draw_width == _screen_width)   /* (offline: this display's; online the agreed one stays) */
         _sim_draw_width = w;
     _screen_width = w;
-    _dos_view_width = w;                    /* (widescreen: the DOS view is the same picture) */
-    _dos_view_height = SCREEN_HEIGHT;
+    if (!s_videoNarrow) {
+        _dos_view_width = w;                /* (widescreen: the DOS view is the same picture) */
+        _dos_view_height = SCREEN_HEIGHT;
+    }
     _menu_draw_x_offset = WIDE_MARGIN;
     Platform_ViewChanged();
     return 1;
@@ -486,6 +514,25 @@ int Video_ResolutionChanged(const PlatformInitOptions *o, int dw, int dh)
     if (s_videoPending == _screen_width)
         s_videoPending = 0;
     return 1;
+}
+
+/* VIDEO OPTIONS' WIDESCREEN changed while the game runs (after SWOS United e9035844): OFF, ON or
+ * STRETCH was set up at the start only, the window keeping its shape until then. What the start
+ * sets -- the picture's width, the DOS view's picture -- is set again; the next menu frame takes
+ * the width (Video_ApplyDisplayChange), the window with it. `dw` x `dh`: the display's shape. */
+void Video_WidescreenChanged(const PlatformInitOptions *o, int dw, int dh)
+{
+    extern int _dos_view_width, _dos_view_height;
+    extern void Platform_SetStretch(int on);
+    const int wide = o->widescreen == 1;
+    const int w = wide && dw > 0 && dh > 0 ? Video_WideWidth(dw, dh, 0) : SCREEN_WIDTH;
+    s_videoFollows = wide && !(o->res_w > 0 && o->res_h > 0);
+    s_videoNarrow = !wide;
+    _dos_view_width  = wide ? w : DOS_VIEW_WIDTH;
+    _dos_view_height = wide ? SCREEN_HEIGHT : DOS_VIEW_HEIGHT;
+    s_videoPending = w == _screen_width ? 0 : w;
+    Platform_SetStretch(o->widescreen == 2);
+    fprintf(stderr, "[video] widescreen now %d: render %d wide\n", o->widescreen, w);
 }
 
 /* --mods=a,b: the mods for this run, over SWOS.ini (include/mods.h); never saved. */
@@ -618,8 +665,81 @@ int32_t Main_CanRelaunch(void) { return 0; }
 int32_t Main_Relaunch(void) { return 0; }
 #endif
 
+#if defined(__CYGWIN__)
+#include <fcntl.h>           /* fcntl, open, pipe2: the standard streams of a windowed program */
+/* SWOS.exe is a windowed program: started from Explorer it has no console, and no stdin, stdout or
+ * stderr -- the first files the game opened would get their numbers, and every fprintf would write
+ * into them. So each missing one is made here: the console of the command prompt the game was started
+ * from; without one, /dev/null, and for stderr a pipe, whose lines go into SWOS.log once it is open
+ * (std_early_lines: which SWOS.ini, which gameplay). A run with its output redirected keeps it. */
+__declspec(dllimport) int __stdcall AttachConsole(unsigned int pid);     /* (windows.h is not for this file) */
+static int s_earlyRead = -1;
+
+static void std_streams(void)
+{
+    const int missing = (fcntl(0, F_GETFD) < 0) | (fcntl(1, F_GETFD) < 0) << 1 | (fcntl(2, F_GETFD) < 0) << 2;
+    int fd, console = -1, ends[2];
+    if (!missing)
+        return;
+    do                                  /* (0, 1 and 2 taken, whatever comes after) */
+        fd = open("/dev/null", O_RDWR);
+    while (fd >= 0 && fd < 2);
+    if (fd > 2)
+        close(fd);
+    if (missing & 6) {
+        if (AttachConsole((unsigned int)-1))    /* (ATTACH_PARENT_PROCESS) */
+            console = open("/dev/conout", O_WRONLY);
+        if (console >= 0) {
+            if (missing & 2)
+                dup2(console, 1);
+            if (missing & 4)
+                dup2(console, 2);
+            close(console);
+        } else if ((missing & 4) && pipe2(ends, O_CLOEXEC | O_NONBLOCK) == 0) {
+            dup2(ends[1], 2);
+            close(ends[1]);
+            s_earlyRead = ends[0];
+        }
+    }
+}
+
+/* stderr is SWOS.log now: what was said before it was open. */
+static void std_early_lines(void)
+{
+    char buf[512];
+    ssize_t n;
+    if (s_earlyRead < 0)
+        return;
+    while ((n = read(s_earlyRead, buf, sizeof buf)) > 0)
+        fwrite(buf, 1, (size_t)n, stderr);
+    close(s_earlyRead);
+    s_earlyRead = -1;
+}
+#else
+static void std_streams(void) {}
+static void std_early_lines(void) {}
+#endif
+
 int main(int argc, char **argv)
 {
+#ifdef __amigaos4__
+    /* Everything the start-up says before SWOS.log is opened below (the player's folder, SWOS.ini's
+     * path ...) would land on the Shell. On OS4 the log's place is known at once -- PROGDIR:userdata
+     * -- so open it now; it is opened again, the same file, where the code has always done it.
+     * SWOS_NO_LOG=1 keeps the console. */
+    if (getenv("SWOS_NO_LOG") == NULL) {
+        char dir[1024], path[1100];
+        if (swos_progdir(dir, sizeof dir - 32) == 0) {
+            FILE *early;
+            snprintf(path, sizeof path, "%s/userdata", dir);
+            mkdir(path, 0777);
+            snprintf(path, sizeof path, "%s/userdata/SWOS.log", dir);
+            if ((early = freopen(path, "w", stderr)) != NULL)
+                setvbuf(early, NULL, _IONBF, 0);
+        }
+    }
+#endif
+    std_streams();
     note_self(argv);                    /* (Main_Relaunch: the mods screen's restart) */
     /* Line-buffer stdout. Every self-test and harness in here reports progress
      * as it goes, and stdout to a FILE or a PIPE is block buffered -- so a run
@@ -1650,16 +1770,6 @@ int main(int argc, char **argv)
      * are derived from the monitor's aspect ratio just after SDL_Init — see below. */
     if (opts.dos_dir[0])
         snprintf(_gDosGraphicsDir, sizeof _gDosGraphicsDir, "%s", opts.dos_dir);
-    /* SWOS 2020's pitches come from the player's own SWOS 2020 install (the data
-     * setup copies them); without them, draw the PC game's. SWOS.ini keeps "2020". */
-    if (_gDosGraphics && strcmp(_gDosGraphicsDir, "grafs_2020") == 0) {
-        extern int swos_data_exists(const char *rel);
-        if (!swos_data_exists("grafs_2020/pitch1.dat")) {
-            snprintf(_gDosGraphicsDir, sizeof _gDosGraphicsDir, "%s", "grafs_dos");
-            fprintf(stderr, "[assets] no SWOS 2020 pitches (grafs_2020/): drawing the PC game's\n");
-        }
-    }
-
     /* Redirect stderr to SWOS.log in the per-user game folder (beside SWOS.ini
      * and save/ — swos_user_dir(), resolved above). Saves the tester from having
      * to remember `2> SWOS.log`, and keeps the log out of a possibly read-only
@@ -1687,10 +1797,23 @@ int main(int argc, char **argv)
      * does not have, and the log they actually send us is the thing that has to
      * answer "which build is this?" on its own. */
     fprintf(stderr, "[build] %s\n", Build_Version());
+    std_early_lines();
 
     /* The mods (include/mods.h): --mods, else SWOS_MODS_ENABLED, else SWOS.ini's [mods] enabled.
      * Before anything reads the game's data -- translations included, which a mod may carry. */
     mods_start(&opts);
+    /* SWOS 2020's pitches come from the player's own SWOS 2020 install (the data setup copies
+     * them) or from a pitch DLC, a mod with its own grafs_2020/ (the DLC Manager turns on
+     * [graphics] style 2020 with it); without either, draw the PC game's. SWOS.ini keeps
+     * "2020". Asked once the mods are on: before them a pitch DLC was not seen, and its
+     * pitches were shown only to a player who had SWOS 2020 installed as well. */
+    if (_gDosGraphics && strcmp(_gDosGraphicsDir, "grafs_2020") == 0) {
+        extern int swos_data_exists(const char *rel);
+        if (!swos_data_exists("grafs_2020/pitch1.dat")) {
+            snprintf(_gDosGraphicsDir, sizeof _gDosGraphicsDir, "%s", "grafs_dos");
+            fprintf(stderr, "[assets] no SWOS 2020 pitches (grafs_2020/, nor a pitch DLC): drawing the PC game's\n");
+        }
+    }
     /* The built-in mods that are on, set up (include/mod_api.h ModDef.init): their entries and
      * their menus' handlers -- before the menus are built from JSON, which name them. */
     { extern void ModHooks_Init(void); ModHooks_Init(); }
@@ -2057,6 +2180,11 @@ int main(int argc, char **argv)
     MatchReport_Flush(5000);        /* a match report still on its way to the server */
     Platform_Shutdown();
     SDL_Quit();
+#ifdef SWOS_WASM_BUILD
+    /* QUIT: a page cannot close its own tab, so the page says the game is over and offers it
+     * again (wasm/shell.html, Module.swosQuit) instead of a black picture. */
+    EM_ASM({ if (Module.swosQuit) Module.swosQuit(); });
+#endif
     return 0;
 }
 

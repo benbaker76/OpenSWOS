@@ -146,6 +146,13 @@ int      SimState_LoadPortable(const uint8_t *src, uint32_t tiers);
  * same match state. */
 uint64_t SimState_Hash(uint32_t tiers);
 
+/* What two peers compare while they play, made for a 68k: 32 bits over the same portable values
+ * a longword at a time, without what only a display decides (so an Amiga and a PC agree). Equal
+ * on every platform for the same match; not SimState_Hash's number, nor kept in a recording.
+ * Taken on one frame in SIM_CHECKSUM_EVERY, played again or not; the others send 0. */
+#define SIM_CHECKSUM_EVERY 8
+uint32_t SimState_Checksum(uint32_t tiers);
+
 /* Pointers the last SimState_Hash found no identity for. Anything but 0 means the
  * checksum cannot be trusted between builds. */
 uint32_t SimState_HashUnidentified(void);

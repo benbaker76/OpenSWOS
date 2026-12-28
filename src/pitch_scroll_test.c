@@ -561,10 +561,14 @@ void PitchScrollTest(void)
         else
         {
             /* the match loop's queued twin column (scroll_blit.c) rides on its undraw */
+#ifdef AGA
             extern uint16_t g_scrollTwinQueue;
             g_scrollTwinQueue = (uint16_t)(g_pstAsyncUndraw != 0);
             ScrollToCurrent();
             g_scrollTwinQueue = 0;
+#else
+            ScrollToCurrent();
+#endif
         }
 
         /* --- repaint the pitch under the overlay strip so last frame's text

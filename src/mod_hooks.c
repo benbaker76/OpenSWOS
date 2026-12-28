@@ -229,6 +229,7 @@ void ModHooks_MenuDrawn(void)
 {
 #ifdef SWOS_SDL_BUILD
     { extern void SelectFiles_TestFrame(void); SelectFiles_TestFrame(); }   /* (SWOS_FILES_TEST: file_io.c) */
+    { extern void SettingsMenus_VideoTestFrame(void); SettingsMenus_VideoTestFrame(); }   /* (SWOS_VIDEO_TEST) */
 #endif
     EACH(menuDrawn) (*m_)->menuDrawn();
 }
@@ -318,6 +319,50 @@ int32_t ModHooks_PitchCondition(int32_t pitchType, uint8_t *entry, uint8_t (*rgb
             return n;
     }
     return 0;
+}
+
+const char *ModHooks_PitchMapFile(void)
+{
+    EACH(pitchMapFile) {
+        const char *f = (*m_)->pitchMapFile();
+        if (f)
+            return f;
+    }
+    return NULL;
+}
+
+const char *ModHooks_MenuMusic(void)
+{
+    EACH(menuMusic) {
+        const char *f = (*m_)->menuMusic();
+        if (f)
+            return f;
+    }
+    return NULL;
+}
+
+int32_t ModHooks_TeamListOpens(int32_t entry)
+{
+    EACH(teamListOpens) {
+        if (!(*m_)->teamListOpens(entry))
+            return 0;
+    }
+    return 1;
+}
+
+int32_t ModHooks_PitchBare(void)
+{
+    EACH(pitchBare) {
+        if ((*m_)->pitchBare())
+            return 1;
+    }
+    return 0;
+}
+
+void ModHooks_PitchPalette(uint16_t *palette)
+{
+    EACH(pitchPalette)
+        (*m_)->pitchPalette(palette);
 }
 
 int32_t ModHooks_MenuBackdrop(const uint8_t **rgba, int32_t *w, int32_t *h)

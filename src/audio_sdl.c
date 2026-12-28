@@ -24,6 +24,7 @@
 #include "sfx_debug.h"
 #include "dos_music.h"
 #include "music_stream.h"
+#include "mod_player.h"
 #include "audio_sfx_filter.h"     /* AUDIO_SFX_PRESET, AUDIO_SFX_WAVE */
 
 #include <SDL.h>
@@ -439,6 +440,9 @@ void AudioSDL_Tick(void)
     /* A streamed track (the PC CD's title song), under the master volume too. */
     if (MusicStream_Playing())
         MusicStream_Render(s_out_buf, samples_per_tick / 2, freq, 256 * s_master_volume / 64 * s_vol_music / 256);
+    /* A module (a mod's menu music: ModDef menuMusic, src/mod_player.c), the same way. */
+    if (ModPlayer_Playing())
+        ModPlayer_Render(s_out_buf, samples_per_tick / 2, freq, 256 * s_master_volume / 64 * s_vol_music / 256);
 
     /* Mix the one-shot WAV overlay (coin-insert jingle etc.) on top at full level,
      * independent of the music's master volume. */
@@ -538,6 +542,7 @@ int AudioSDL_StartSong(const uint8_t *song_data, int song_size,
     fade_finish_locked();
     DosMusic_Stop();
     MusicStream_Stop();
+    ModPlayer_Stop();
 
     int ok = RJP1_Load(&s_player, song_data, song_size, ins_data, ins_size);
     if (!ok) {
@@ -576,6 +581,7 @@ static void stop_song_locked(void)
 {
     DosMusic_Stop();
     MusicStream_Stop();
+    ModPlayer_Stop();
     if (s_player_active)
         RJP1_StopAll(&s_player);
     s_player_active = 0;
@@ -644,6 +650,34 @@ int AudioSDL_StreamStart(const char *name, int loop)
     return ok ? 0 : -1;
 }
 
+/* Start a ProTracker module (a data file, repeating) in place of an Amiga song: a mod's menu music
+ * (ModDef menuMusic: the moon mod's). 0 when it plays, -1 when it cannot (the caller plays what it
+ * would). */
+int AudioSDL_ModStart(const char *rel)
+{
+#if SWOS_AUDIO_DISABLED
+    (void)rel;
+    return -1;
+#endif
+    int ok;
+    if (!s_audio_dev || !s_mtx)
+        return -1;
+    SDL_LockMutex(s_mtx);
+    fade_finish_locked();
+    DosMusic_Stop();
+    MusicStream_Stop();
+    ok = ModPlayer_Start(rel);
+    if (ok) {
+        if (s_player_active)
+            RJP1_StopAll(&s_player);
+        s_player_active = 0;
+        s_loop_song = 0;
+        SDL_ClearQueuedAudio(s_audio_dev);
+    }
+    SDL_UnlockMutex(s_mtx);
+    return ok ? 0 : -1;
+}
+
 /* Start the PC game's menu music in place of the Amiga's menu song. Returns 0 when it
  * is playing, -1 when its files are missing (the caller starts the Amiga's). */
 int AudioSDL_PcSongStart(const char *stem, int loop);
@@ -668,6 +702,7 @@ int AudioSDL_PcSongStart(const char *stem, int loop)
     s_player_active = 0;
     s_loop_song = 0;
     MusicStream_Stop();
+    ModPlayer_Stop();
     DosMusic_StartSong(stem, loop);
     SDL_ClearQueuedAudio(s_audio_dev);
     SDL_UnlockMutex(s_mtx);
@@ -911,8 +946,10 @@ int AudioSDL_LoadSfxBank(const uint8_t *song_data, int song_size,
     SDL_LockMutex(s_mtx);
     fade_finish_locked();
 
-    if (!s_sfx_use_second)
+    if (!s_sfx_use_second) {
         MusicStream_Stop();
+        ModPlayer_Stop();
+    }
     if (!s_sfx_use_second)
         DosMusic_Stop();        /* a match's sounds take the menus' music away, as on the Amiga */
     int ok = RJP1_Load(sfx_tgt(), song_data, song_size, ins_data, ins_size);
