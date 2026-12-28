@@ -310,6 +310,7 @@ beside it.
 | `dist/SWOS-portable.zip` | 45 MB | every PC binary + the project's own data + the data setup (`openswos-setup.exe`, `swosdata`) + the Cygwin runtime for `SWOS.exe`; NO original game data (was `SWOS-full.zip`) |
 | `dist/SWOS-Amiga.zip` | 2 MB | a SWOS drawer + icon: `SWOS2`, its Workbench script and icon, only the trees the m68k binary opens, `c`/`s`, an empty `save/` |
 | `dist/SWOS-Amiga-ECS.zip` | 2 MB | the same drawer for OCS/ECS (`bin/SWOS2_OCS`, in it as `SWOS2`; no `grafs_aga`) |
+| `dist/SWOS-Amiga-Multiplayer.zip` | 2 MB | the online build (`make -f Makefile.amiga NETPLAY=1 AMIGA_CPU=-m68020-60` -> `bin/SWOS2_NET`, in it as `SWOS2`; no Slave): a 68060 or faster with an FPU, direct IP against a PC (docs/AMIGA_NETPLAY.md) |
 | `dist/SWOS-Setup.exe` | 14 MB | Inno Setup installer — the Windows half of the full zip, for a tester who'd rather double-click |
 | `dist/SWOS.nsp` | 84 MB | the Switch package (`scripts/build_switch.sh`) |
 | `dist/portmaster/swos.zip` | 5 MB | the PortMaster port (its own folder: on a Windows drive `dist/swos.zip` is `dist/SWOS.zip`, which overwrote it until 2026-11-04 -- every packer now checks it holds the launcher) (target `portmaster`: `scripts/build_portmaster.sh --no-build` on the drop's `bin/SWOS.aarch64`); also `portmaster/swos.zip` in SWOS-portable.zip, OpenSWOS-Setup.zip, SWOS-Setup.exe and SWOS-macOS-app.zip (sent to the Mac by `build_macos.sh`, so build the port first), where the setup's Handheld screen finds it to put on the card; itch.io channel `portmaster` |

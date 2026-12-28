@@ -200,6 +200,10 @@ ifeq ($(OCS),1)
 program ?= bin/SWOS2_OCS
 SLAVE_NAME = OpenSWOS_OCS.slave
 SLAVE_FLAGS = -DSWOS_OCS=1
+else ifeq ($(NETPLAY),1)
+# (the online build: a program of its own; its Slave is made and never packed -- WHDLoad has no network)
+program ?= bin/SWOS2_NET
+SLAVE_NAME = OpenSWOS_NET.slave
 else
 program ?= bin/SWOS2
 SLAVE_NAME = OpenSWOS.slave

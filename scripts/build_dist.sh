@@ -24,6 +24,7 @@
 #                       here); brings an empty userdata/, which makes the copy
 #                       keep the player's files in it, not in Documents.
 #   dist/SWOS-Amiga-ECS.zip the same for OCS/ECS machines (16 colours, no grafs_aga)
+#   dist/SWOS-Amiga-Multiplayer.zip the online build (68060 or faster, FPU; docs/AMIGA_NETPLAY.md)
 #   dist/SWOS-Amiga.zip the m68k binary + ONLY the trees it actually opens
 #                       (data grafs grafs_aga sound), as a SWOS drawer with its
 #                       icon: drop it onto a hard drive and double-click SWOS.
@@ -320,6 +321,7 @@ ZIP_PATH="dist/SWOS.zip"
 FULL_ZIP_PATH="dist/SWOS-portable.zip"
 AMIGA_ZIP_PATH="dist/SWOS-Amiga.zip"
 AMIGA_ECS_ZIP_PATH="dist/SWOS-Amiga-ECS.zip"     # the OCS/ECS build (Makefile.amiga OCS=1)
+AMIGA_NET_ZIP_PATH="dist/SWOS-Amiga-Multiplayer.zip"     # the online build (Makefile.amiga NETPLAY=1)
 INSTALLER_PATH="dist/SWOS-Setup.exe"
 DO_FULL=1
 DO_INSTALLER=1
@@ -554,6 +556,14 @@ if wanted amiga; then
                 record amiga-ecs "OK"; echo "-- OK: amiga-ecs"
             else
                 record amiga-ecs "FAIL"; echo "-- FAIL: amiga-ecs"
+            fi
+            # The online build (docs/AMIGA_NETPLAY.md): AGA, a 68060 or faster with an FPU.
+            banner "amiga m68k, online play -> bin/SWOS2_NET"
+            if PATH="$AMIGA_TOOLCHAIN/opt/bin:$AMIGA_TOOLCHAIN:$PATH" \
+                   make -f Makefile.amiga NETPLAY=1 AMIGA_CPU=-m68020-60 EXTRA_CFLAGS="$EXTRA_DEFS" -j"$JOBS"; then
+                record amiga-net "OK"; echo "-- OK: amiga-net"
+            else
+                record amiga-net "FAIL"; echo "-- FAIL: amiga-net"
             fi
         else
             record amiga "FAIL"; echo "-- FAIL: amiga"
@@ -846,7 +856,7 @@ pack_amiga() {
     AMIGA_TMP="$(mktemp -d)"
     if cp -R "$AMIGA_PKG_DIR/." "$AMIGA_TMP/" &&
        cp "$program" "$AMIGA_TMP/SWOS/SWOS2" &&
-       cp "$slave" "$AMIGA_TMP/SWOS/OpenSWOS.slave" &&
+       { [ -z "$slave" ] || cp "$slave" "$AMIGA_TMP/SWOS/OpenSWOS.slave"; } &&
        AMIGA_DIRS="$(scripts/stage_runtime.sh "$AMIGA_TMP/SWOS" $trees $AMIGA_BOOT_DIRS)" &&
        mkdir -p "$AMIGA_TMP/SWOS/save" &&
        ( cd "$AMIGA_TMP" && zip -r -q "$ROOT/$zip" . -x '*/.DS_Store' ); then
@@ -861,6 +871,8 @@ pack_amiga() {
 if [ "$DO_FULL" = 1 ] && command -v zip >/dev/null 2>&1; then
     [ -f bin/SWOS2 ] && pack_amiga "$AMIGA_ZIP_PATH" bin/SWOS2 bin/OpenSWOS.slave "$AMIGA_DATA_DIRS" "Amiga AGA"
     [ -f bin/SWOS2_OCS ] && pack_amiga "$AMIGA_ECS_ZIP_PATH" bin/SWOS2_OCS bin/OpenSWOS_OCS.slave "data grafs sound" "Amiga OCS/ECS"
+    # (no Slave: under WHDLoad there is no AmigaDOS, so no network)
+    [ -f bin/SWOS2_NET ] && pack_amiga "$AMIGA_NET_ZIP_PATH" bin/SWOS2_NET "" "$AMIGA_DATA_DIRS" "Amiga, online play"
 fi
 
 # ---- package: Windows installer (Inno Setup) --------------------------------
@@ -899,7 +911,7 @@ printf '  injuries + cards   : %s\n' \
     "$( [ "$NOINJ" = 1 ] && echo 'on; testers can switch them off OFFLINE in SWOS.ini (tester build — SWOS_TEST_RULES=1)' || echo 'on  (release build: the setting is compiled out)' )"
 echo ""
 RC=0
-for t in $ALL_TARGETS amiga-ecs; do
+for t in $ALL_TARGETS amiga-ecs amiga-net; do
     s="${STATUS[$t]:-}"
     [ -z "$s" ] && s="not requested"
     printf '  %-14s %s\n' "$t" "$s"

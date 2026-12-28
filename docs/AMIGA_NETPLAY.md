@@ -1,6 +1,6 @@
 # Online play on the 68k Amiga
 
-Status (2026-12-26, branch `amiga-netplay`): **a PC and an emulated Amiga meet by address, share a lobby
+Status (2026-12-27, on main; released as `SWOS-Amiga-Multiplayer.zip`): **a PC and an emulated Amiga meet by address, share a lobby
 and play match after match, all through their own menus**, and both games' states are the same at the end
 of each. Only in a `NETPLAY=1` build; the ordinary Amiga build has none of it. Aim: a 68060 minimum. Not
 yet played by a person, on a real Amiga, or over a real network driver.
@@ -85,7 +85,7 @@ Missing next to the PC: the matchmaking server, chat from the Amiga's side, kits
 its own, worlds, replays, match reports.
 
 ## The rollback
-- **GGPO-X itself**, not a second peer in C: `make -f Makefile.amiga NETPLAY=1` compiles the library the
+- **GGPO-X itself**, not a second peer in C: `make -f Makefile.amiga NETPLAY=1` (`bin/SWOS2_NET`) compiles the library the
   PC uses against small stand-ins for the C++ library (`include/amiga_cxx/README.md`, `include/amiga_posix/README.md`) and
   `bsdsocket.library` (`src/amiga_bsd.c`). The wire is the PC's byte order (`GGPO_PORTABLE_WIRE`).
 - **A replayed frame is not drawn** (`include/sim_only.h`): every decision the drawing makes is still

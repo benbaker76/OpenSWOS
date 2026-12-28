@@ -21,15 +21,17 @@
  WHAT YOU NEED
  -------------
 
- OpenSWOS for the Amiga comes in two versions. Both play the same game:
+ OpenSWOS for the Amiga comes in three versions. All play the same game:
 
  - SWOS-Amiga.zip, 256 colours: an AGA Amiga with a 68020 or better (an
    A1200 or A4000), or an emulator set up as one (FS-UAE, WinUAE).
  - SWOS-Amiga-ECS.zip, 16 colours: an Amiga without AGA (A500, A600,
    A2000, A3000) with a 68020 or better and at least 1 MB of CHIP RAM.
    A plain 68000 cannot run it: it needs an accelerator.
+ - SWOS-Amiga-Multiplayer.zip, 256 colours, with online play against a PC:
+   a TEST version for fast AGA Amigas (see ONLINE PLAY below).
 
- Either one needs:
+ Each one needs:
 
  - At least 8 MB of FAST RAM. With less, the game does not start at all
    ("not enough memory available"), whichever world you play. In WinUAE
@@ -69,6 +71,31 @@
  the setup before you make the drawer: the Amiga plays the one world the
  drawer was made with. World 2026-27 brings today's clubs, players and
  all 211 national teams.
+
+
+ ONLINE PLAY (SWOS-Amiga-Multiplayer.zip only)
+ ---------------------------------------------
+
+ New, and not yet played on a real Amiga: please tell us how it goes.
+
+ You need an AGA Amiga with a 68060 or faster (a PiStorm, for example),
+ an FPU, 2 MB of chip RAM, 8 MB of fast RAM or more, and a running TCP/IP
+ stack with bsdsocket.library (Roadshow, for example). It does not work
+ under WHDLoad.
+
+ One player is on the Amiga, the other on a PC with OpenSWOS of the same
+ release. You connect by IP address: there is no log-in and no list of
+ games yet.
+
+ 1. On the PC, set the gameplay to AMIGA, then start the game with
+    SWOS.exe --menu=p2p/p2pMenu     (Linux: ./SWOS.x86_64 --menu=...)
+ 2. On the Amiga, start your TCP/IP stack, then SWOS, and choose
+    MULTIPLAYER on the main menu.
+ 3. One player chooses HOST, the other JOIN and types the host's address.
+    Over the internet, the host's router must pass UDP port 27885 on to
+    the host's computer.
+
+ Online matches use the 96/97 teams.
 
 
  BOOTING AN EMULATOR STRAIGHT INTO THE GAME

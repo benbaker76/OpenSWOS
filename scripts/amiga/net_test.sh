@@ -32,12 +32,12 @@ W=$WORK/$AMIGA; T=$W/tree D=$W/drawer; mkdir -p "$T" "$D/save" "$W/home"
 rsync -a --delete --exclude=.git --exclude=/obj --exclude=/build --exclude=/dist --exclude=/tests \
       --exclude='/bin/SWOS*' --exclude=/scripts/gen_build_info.sh "$ROOT/" "$T/"
 printf '#!/bin/sh\nexit 0\n' > "$T/scripts/gen_build_info.sh"; chmod +x "$T/scripts/gen_build_info.sh"  # (the copy has no git: keep the stamp)
-( cd "$T" && PATH="$TOOLS/opt/bin:$TOOLS:$PATH" make -f Makefile.amiga NETPLAY=1 -j8 \
+( cd "$T" && PATH="$TOOLS/opt/bin:$TOOLS:$PATH" make -f Makefile.amiga NETPLAY=1 AMIGA_CPU=-m68020-60 -j8 \
     EXTRA_CFLAGS="-DAMIGA_NET_TEST='\"$role\"' -DAMIGA_NET_TEST_FRAMES=$FRAMES -DAMIGA_NET_TEST_MATCHES=$MATCHES" ) \
     > "$W/build.log" 2>&1 || { grep -E ' error|undefined' "$W/build.log" | head; echo "the Amiga build failed ($W/build.log)"; exit 1; }
 for d in data grafs grafs_aga sound; do mkdir -p "$D/$d"; rsync -aL "$ROOT/bin/$d/" "$D/$d/" 2>/dev/null; rsync -aL "$ASSETS/$d/" "$D/$d/" || exit 2; done
 [ -d "$ASSETS/amiga" ] && rsync -aL "$ASSETS/amiga/" "$D/"
-rsync -a "$ROOT/bin/c" "$ROOT/bin/s" "$D/"; cp "$T/bin/SWOS2" "$D/"; rm -f "$D"/NETTEST* "$D"/LOBBY* "$W/amiga.log" "$W/pc.log"
+rsync -a "$ROOT/bin/c" "$ROOT/bin/s" "$D/"; cp "$T/bin/SWOS2_NET" "$D/SWOS2"; rm -f "$D"/NETTEST* "$D"/LOBBY* "$W/amiga.log" "$W/pc.log"
 
 python3 - "$W/amiga.log" "$SECS" <<'P' &
 import socket, sys, time

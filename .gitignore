@@ -98,6 +98,10 @@ bin/SWOS2_OCS
 bin/SWOS2_OCS.elf
 bin/SWOS2_OCS.map
 bin/OpenSWOS_OCS.slave
+bin/SWOS2_NET
+bin/SWOS2_NET.elf
+bin/SWOS2_NET.map
+bin/OpenSWOS_NET.slave
 bin/os4/
 
 # FS-UAE directory-filesystem metadata sidecars + emulator state.
