@@ -664,7 +664,11 @@ static int32_t parse(LhaArchive *a, char *err)
             snprintf(err, 256, "LhA header level %d is not supported", level);
             return -1;
         }
-        if (next > a->len) goto bad;
+        /* offset + packed must fit in the file. Tested as `packed <= len - offset` rather
+           than `offset + packed > len`, so a crafted 32-bit `packed` cannot wrap past the
+           check. e.offset <= a->len on every path above (level 0/1: the `base > left` test
+           and the extension-block bounds; level 2: `total > left`), so this can't underflow. */
+        if (e.packed > a->len - e.offset) goto bad;
         e.isDir = memcmp(e.method, "-lhd-", 5) == 0 || (level < 2 && (h[19] & 0x10) && e.size == 0);
         path_from(e.path, sizeof e.path, dirb, dlen, nameb, nlen, e.isDir);
         if (a->n == (int32_t)cap) {
