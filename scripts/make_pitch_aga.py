@@ -28,7 +28,7 @@ from swos_team_file import rnc_unpack  # noqa: E402  (to read the shipped maps f
 
 CELLS = 42 * 55
 TILE = 256
-BUFFER = 544 * 1024             # PITCHFILE_MAX_SIZE on the AGA Amiga (include/display.h)
+BUFFER = 544 * 1024             # PITCHFILE_MAX_SIZE on the AGA Amiga (include/display.h); the online build has none of these
 
 
 def pc_files(tier, n):

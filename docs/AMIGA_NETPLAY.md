@@ -100,6 +100,22 @@ Those bytes are match state, saved with every rollback state (`amiga_net_match.c
 handshake compares the registry's layout, and a PC has no such region.
 Test a change here with the PC on SWOS 2020's artwork (`[graphics] style = 2020`), as host and as joiner.
 
+## Chip RAM
+
+AmigaDOS loads the game's chip RAM as ONE block, and online play cannot use WHDLoad (it would switch the
+TCP/IP stack off). A real A1200 with Workbench and Roadshow running had 1,561,872 bytes free in one piece
+(Playaveli, 2026-12-27); the build needed 1,585,680. Now (SWOS United's 2e4845b1, adapted):
+
+| build | before | now |
+|---|---|---|
+| online (`NETPLAY=1`) | 1,585,680 | 1,139,216 |
+| AGA | 1,585,680 | 1,548,816 |
+| OCS/ECS | 866,024 | 829,160 |
+
+- The online build's pitch buffer is 80 KB, the original pitches only (`AGA_PITCHES_2020` is not defined,
+  include/display.h): no OPTIONS -> PITCHES there. The AGA build keeps SWOS 2020's pitches.
+- The sound effects' bank is 156 KB in every build (it was 192; SFX.IN1 + SFX.IN2 are 152,568 bytes).
+
 ## Leaving a match
 `live_end` clears `_playGame`, as ESC does offline. A match that ended before its final whistle left it set, and
 while it is set everything is drawn a scroll margin (32 pixels) to the right: the lobby came back with its last

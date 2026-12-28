@@ -410,7 +410,9 @@ $(MENU_BAKE_TOOL): $(MENU_BAKE_SRCS)
 	@mkdir -p obj
 	@$(HOSTCC) -O1 -DMENU_BAKE -Iinclude -o $@ tools/menu_bake/menu_bake.c src/menu_load_json.c src/mjson.c
 
-obj/menus_baked.c: $(MENU_BAKE_TOOL) $(BAKED_MENU_JSON) Makefile.amiga
+# (The stamp: NETPLAY=1 adds menus. Without it a NETPLAY=1 build over a plain one kept the plain
+# menus, and MULTIPLAYER did nothing -- drops ba2156d2 and 8ed0cf95.)
+obj/menus_baked.c: $(MENU_BAKE_TOOL) $(BAKED_MENU_JSON) Makefile.amiga $(BUILD_FLAGS_STAMP)
 	@$(MENU_BAKE_TOOL) $@ $(foreach f,$(BAKED_MENU_JSON),$(patsubst %.json,%,$(lastword $(subst data_json/menus/, ,$(f))))=$(f))
 	@touch $@
 

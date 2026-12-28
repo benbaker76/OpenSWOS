@@ -377,7 +377,7 @@ static void copyPitchTilesToFast(void)
 }
 #endif
 
-#if defined(AGA) && !defined(SWOS_SDL_BUILD)
+#ifdef AGA_PITCHES_2020
 /* ================================================================
  * loadPitchMap2020 -- OPTIONS -> PITCHES = 2020
  *
@@ -446,7 +446,7 @@ void LoadPitchMap(uint16_t mapIndex)
 #ifdef SWOS_AMIGA_NETPLAY
     memset(g_crowdCell, 0, sizeof g_crowdCell);     /* (Pitch_ApplyCrowdLayout marks them again) */
 #endif
-#if defined(AGA) && !defined(SWOS_SDL_BUILD)
+#ifdef AGA_PITCHES_2020
     if (_pitchStyleOption && loadPitchMap2020(mapIndex))
         return;
 #endif
@@ -1152,7 +1152,7 @@ int32_t Pitch_CrowdLayout(uint16_t mapIndex, uint16_t out[PITCH_CROWD_CELLS])
 
     if (mapIndex >= PITCH_CROWD_FILES)
         return 0;
-#ifdef AGA
+#ifdef AGA_PITCHES_2020
     style = (uint8_t)(_pitchStyleOption + 1);
 #endif
     if (have[mapIndex] != style) {

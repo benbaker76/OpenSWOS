@@ -2218,7 +2218,7 @@ void OptionsMenuBeforeDraw(void)
     /* One row, two meanings: CONTROLS (entries 15/16) opens a JSON menu about the
      * keyboard's keys, which only SDL runs; PITCHES (17/18) picks the AGA Amiga's
      * pitch set. Each target shows its own and steps GAMEPLAY (14) and EXIT (19) to
-     * it; the OCS Amiga has neither, and steps over the row. */
+     * it; the OCS Amiga and the online build (display.h AGA_PITCHES_2020) have neither, and steps over the row. */
 #ifdef SWOS_SDL_BUILD
     _menuEntries[17].isInvisible = 1;
     _menuEntries[18].isInvisible = 1;
@@ -2271,7 +2271,7 @@ void OptionsMenuBeforeDraw(void)
     _menuEntries[15].isInvisible = 1;
     _menuEntries[16].isInvisible = 1;
     /* ... then P1 and P2 CALL BENCH (29..32, in WORLD's and MODS' places) above EXIT. */
-#ifdef AGA
+#ifdef AGA_PITCHES_2020
     _menuEntries[14].downEntry = 18;
     _menuEntries[18].downEntry = 30;
     _menuEntries[30].upEntry = 18;

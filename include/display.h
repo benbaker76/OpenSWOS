@@ -798,8 +798,17 @@ int16_t AGA_Fm3Active(void);
  * PITCHES) are 197-542 KB, the largest pitch 6 at 554,776 bytes. The room came from
  * the title tune sharing its chip RAM with the sprite pool (include/intro_chip_ram.h).
  * Both the load-size check (pitch.c) and _pitchDatBuffer allocation use this;
- * scripts/make_pitch_aga.py checks the maps against it. */
+ * scripts/make_pitch_aga.py checks the maps against it.
+ * The online build (NETPLAY=1) runs with Workbench and a TCP/IP stack in memory, and AmigaDOS
+ * wants the game's chip RAM in ONE piece: a real A1200 with Roadshow had 1,561,872 bytes
+ * (Playaveli, 2026-12-27), so it has room for the original pitches only (<=78,104 bytes)
+ * and no OPTIONS -> PITCHES. */
+#ifdef SWOS_AMIGA_NETPLAY
+#define PITCHFILE_MAX_SIZE          (80u * 1024u)
+#else
 #define PITCHFILE_MAX_SIZE          (544u * 1024u)
+#define AGA_PITCHES_2020            1       /* SWOS 2020's pitches fit */
+#endif
 #else
 #define PITCHFILE_MAX_SIZE          FRONTBUFFER_SIZE_TOTAL_BYTES
 #endif

@@ -54,6 +54,8 @@ speedup) pending** — see [AMIGA_SPRITES.md](AMIGA_SPRITES.md).
 >   copper's SPRITE pointers) are 2 KB each, not 12 KB; SWOS2.s gave them 900 bytes. Sprites 4-7
 >   are never drawn and all point at one empty sprite, `_emptySpriteDma`.
 > - **The pitch buffer is 544 KB** (`PITCHFILE_MAX_SIZE`): 2020 pitch 6 is 554,776 bytes.
+>   The online build (`NETPLAY=1`) has 80 KB, the original pitches only, and no PITCHES row
+>   (docs/AMIGA_NETPLAY.md, "Chip RAM").
 > - **The maps**: `scripts/make_pitch_aga.py` turns a PC pitch (`PITCHn.DAT` + `.BLK`) into an AGA
 >   map; `--check` proves it by reproducing the six shipped `SWCPICHn.MAP` byte for byte. The
 >   2020 ones are `grafs_aga/P2020_n.MAP`, UNPACKED: `LoadFileEx` stages a file in the 104,832-byte

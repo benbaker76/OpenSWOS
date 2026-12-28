@@ -127,6 +127,8 @@ extern uint8_t _keycodeLut[128];
 static volatile uint8_t s_keyHeld, s_keyTapped;     /* raw code + 1; 0 none */
 static volatile uint8_t s_ring[16], s_ringIn, s_ringOut;    /* keys for the menus (repeats too) */
 extern volatile uint8_t _gAmigaShiftHeld;
+extern uint8_t  _keyexit;               /* DEL (resload.c, KBHook) */
+extern uint16_t _quitToDos;
 static ExecInterrupt    s_inputHandler;
 static uint32_t         s_inputIo;
 
@@ -141,6 +143,8 @@ __attribute__((used)) static InputEvent *input_events(InputEvent *list)
         if (e->cls == 1) {
             const uint8_t key = (uint8_t)((e->code & 0x7F) + 1);
             if (key - 1 == 0x60 || key - 1 == 0x61) _gAmigaShiftHeld = !(e->code & 0x80);
+            /* DEL quits, as KBHook has it (Playaveli, SWOS United 2e4845b1); not in a live match. */
+            if (key - 1 == _keyexit && !(e->code & 0x80) && !g_stepInput) _quitToDos = 1;
             if (!(e->code & 0x80) && (uint8_t)(s_ringIn - s_ringOut) < sizeof s_ring)
                 s_ring[s_ringIn++ % sizeof s_ring] = (uint8_t)(key - 1);
             if (!(e->code & 0x80)) s_keyHeld = s_keyTapped = key;

@@ -591,7 +591,9 @@ if wanted amiga; then
             # The online build (docs/AMIGA_NETPLAY.md): AGA, a 68060 or faster with an FPU.
             banner "amiga m68k, online play -> bin/SWOS2_NET"
             if PATH="$AMIGA_TOOLCHAIN/opt/bin:$AMIGA_TOOLCHAIN:$PATH" \
-                   make -f Makefile.amiga NETPLAY=1 AMIGA_CPU=-m68020-60 EXTRA_CFLAGS="$EXTRA_DEFS" -j"$JOBS"; then
+                   make -f Makefile.amiga NETPLAY=1 AMIGA_CPU=-m68020-60 EXTRA_CFLAGS="$EXTRA_DEFS" -j"$JOBS" &&
+               grep -q 'p2p/p2pMenu' obj/menus_baked.c && grep -q 'amiga/amigaLobby' obj/menus_baked.c; then
+                # (the menus are checked: two drops had the plain build's, and MULTIPLAYER did nothing)
                 record amiga-net "OK"; echo "-- OK: amiga-net"
             else
                 record amiga-net "FAIL"; echo "-- FAIL: amiga-net"
