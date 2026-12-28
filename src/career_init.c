@@ -545,6 +545,7 @@ void Career_ContinueToNextSeasonInitTeamAndFunds(uint16_t teamNumber, uint32_t b
 extern uint16_t _worldCupHostTeam;
 extern uint8_t  _diyLeagueSeasonStateTable[];
 extern uint8_t  _diyLeagueScratchBuffer[];
+extern uint8_t  _tmdFileBuffer[];
 extern uint16_t _sameNationalCallFlag;
 extern uint16_t _boardConfidenceHistory[4];
 extern uint16_t _boardConfidenceScore;
@@ -1206,6 +1207,18 @@ void InitializeNewSeason(void)
      * become one-level moves (src/league_groups.c). None in 96/97. */
     LeagueGroups_Apply((const int8_t *)_diyLeagueSeasonStateTable,
                        (int8_t *)_diyLeagueScratchBuffer);
+    /* The team pool's clubs move with the table. The season's end put them there with the ended
+     * season's divisions (LoadTeamFile adds the table's moves), and this season's teams come from
+     * the pool first: a club gone up or down played on under its old division, and a job offer
+     * from it halted, looking for it in that division's league (FindTeamInDIY, 0x6006). The
+     * original sets only the career club's right (below). */
+    {
+        TeamFileEx *pool = (TeamFileEx *)_tmdFileBuffer;
+        for (uint16_t i = 0; i < _careerFileBuffer; i++) {
+            uint16_t globalNo = pool[i].team.globalTeamNumber;
+            pool[i].team.league += (uint8_t)(_diyLeagueScratchBuffer[globalNo] - _diyLeagueSeasonStateTable[globalNo]);
+        }
+    }
     DIY_SaveLeagueScratchToTable();
 
     _boardConfidenceMod0 = 0;

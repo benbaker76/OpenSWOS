@@ -21,7 +21,7 @@ int32_t States_StageDays(uint8_t compId, uint16_t groups, uint16_t perGroup);
 void States_StageStart(void);
 int32_t States_Pair(uint8_t **team1, uint8_t **team2);
 void States_GroupsEnd(uint8_t *diy, int32_t after);
-void States_KnockoutStart(void);
+int32_t States_KnockoutStart(void);     /* the ties played when clubs wait, 0: all the stage's */
 void States_KnockoutEnd(void);
 
 #endif

@@ -251,14 +251,40 @@ static int32_t rank0(const WorldStates *ws, uint8_t row)      /* a row's place i
     return 0xFF;
 }
 
+/* The draw's clubs first in the tournament's order too: the stage's end writes its N clubs over
+ * the first N there (DIY_CopyTeamGridFromCompToDIY). A fixed draw can take a club from past them,
+ * and it was then in the order twice, the club it was written over (still in) not at all. */
+static void order_drawn_first(const uint8_t *drawn, int32_t N)
+{
+    extern DIYTournamentState _diyFileBufferCopy;
+    uint8_t *order = (uint8_t *)_diyFileBufferCopy.teamIndexOrder;
+    const int32_t clubs = _diyFileBufferCopy.header.numTeams;
+    uint8_t in[64] = { 0 };
+    for (int32_t i = 0; i < N; i++)
+        in[drawn[i] & 63] = 1;
+    int32_t from = N;
+    for (int32_t i = 0; i < N; i++) {
+        if (in[order[i] & 63])
+            continue;
+        while (from < clubs && !in[order[from] & 63])
+            from++;
+        if (from >= clubs)
+            return;
+        const uint8_t out = order[i];
+        order[i] = order[from];
+        order[from++] = out;
+    }
+}
+
 /* A knockout stage's start, after the game's round (the Mod's st_ko after call 0x16711): the
- * stage's fixed draw into the round's list (the live grid), its byes waiting. */
-void States_KnockoutStart(void)
+ * stage's fixed draw into the round's list (the live grid), its byes waiting: then the ties
+ * played, for the caller to set once the bracket is (DIY_InitCupBracketState counts N / 2). */
+int32_t States_KnockoutStart(void)
 {
     const WorldStates *ws;
     const WorldStateContest *ct = playing(&ws);
     if (!ct)
-        return;
+        return 0;
     DIYCompetitionEx *c = &_diyCompetitionStart;
     const uint8_t *e = ct->draw;
     for (int32_t k = 0; k < ct->draws; k++, e += 4 + e[0]) {
@@ -271,7 +297,7 @@ void States_KnockoutStart(void)
                 const int32_t code = e[4 + i];
                 const uint8_t v = code < b ? s_sb[16 + code] : s_sb[code + b];
                 if (v == 0xFF)
-                    return;                     /* (not known: the game's order) */
+                    return 0;                   /* (not known: the game's order) */
                 t[i] = v;
             }
         } else if (g == 255) {                  /* merit positions */
@@ -289,7 +315,7 @@ void States_KnockoutStart(void)
                         break;
                     }
                 if (found < 0)
-                    return;
+                    return 0;
                 t[i] = (uint8_t)found;
             }
         }
@@ -308,13 +334,11 @@ void States_KnockoutStart(void)
             c->teamGridPairings[i] = s_sb[i] = t[i];
         for (int32_t i = 0; i < 16; i++)
             s_sb[16 + i] = 0xFF;
-        if (g && g != 255 && b) {               /* the b last wait: only the ties played */
-            c->base.matchPairsPerRound = (int16_t)((N - b) / 2);
-            c->base.totalMatchesInRound = (int16_t)((N - b) / 2);
-        }
+        order_drawn_first(t, N);
         SWOS_DBG("[states] %s: a knockout stage of %d drawn (%d waiting)\n", ct->name, (int)N, (int)b);
-        return;
+        return g && g != 255 && b ? (N - b) / 2 : 0;    /* (the b last wait: only the ties played) */
     }
+    return 0;
 }
 
 /* A knockout stage's end (the Mod's st_kend): each tie's winner, for a stage after one with byes. */
@@ -388,7 +412,7 @@ int32_t States_StageDays(uint8_t compId, uint16_t groups, uint16_t perGroup) { (
 void States_StageStart(void) { }
 int32_t States_Pair(uint8_t **team1, uint8_t **team2) { (void)team1; (void)team2; return 0; }
 void States_GroupsEnd(uint8_t *diy, int32_t after) { (void)diy; (void)after; }
-void States_KnockoutStart(void) { }
+int32_t States_KnockoutStart(void) { return 0; }
 void States_KnockoutEnd(void) { }
 uint8_t g_stateCup = 0xFF;
 uint8_t g_stateRank0[4 + 2 * 16];

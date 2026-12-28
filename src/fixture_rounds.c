@@ -81,5 +81,6 @@ void FixtureRounds_Install(void)
 
 int32_t FixtureRounds_Real(int32_t n)
 {
-    return !(n & 1) || (s_installed && n >= FIRST_ODD && n <= LAST_ODD);
+    return !(n & 1) || n == 3 ||        /* (three clubs: one match a day, the original's table) */
+           (s_installed && n >= FIRST_ODD && n <= LAST_ODD);
 }

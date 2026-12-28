@@ -4592,13 +4592,17 @@ void DIY_LoadCurrentCompetitionSlot(void)
 
         /* Shuffle teams and build comp team list */
         DIY_ShuffleTeamsAndBuildCompTeamList(a2, a3, a4, a5);
-        States_KnockoutStart();         /* (a world's state championship: its fixed draw, states.c) */
+        const int32_t ties = States_KnockoutStart();    /* (a world's state championship: its fixed draw, states.c) */
 
         /* Start month */
         a4s->startMonth = (int8_t)s->progressionTable[0];
 
         /* Init cup bracket state */
         DIY_InitCupBracketState();
+        if (ties) {                     /* (its clubs waiting play no tie: not numTeams / 2) */
+            a4s->matchPairsPerRound = (int16_t)ties;
+            a4s->totalMatchesInRound = (int16_t)ties;
+        }
 
         /* Copy additional config fields */
         a4s->roundIterator = a2s->hasGroups;  /* 0x4C = 0x48 */
