@@ -1,11 +1,13 @@
 # Online play on the 68k Amiga
 
-Status (2026-12-27, on main; released as `SWOS-Amiga-Multiplayer.zip`): **a PC and an emulated Amiga meet by address, share a lobby
+Status (2026-12-28, on main; released as `SWOS-Amiga-Multiplayer.zip`): **a PC and an emulated Amiga meet by address, share a lobby
 and play match after match, all through their own menus**, and both games' states are the same at the end
-of each. Only in a `NETPLAY=1` build; the ordinary Amiga build has none of it. Aim: a 68060 minimum. Not
-yet played by a person, on a real Amiga, or over a real network driver.
+of each. Only in a `NETPLAY=1` build; the ordinary Amiga build has none of it. Aim: a 68060 minimum.
+**Played on a real Amiga** (2026-12-28): an A1200 with a Vampire V2 (a 68080) and Roadshow against a PC, by
+Playaveli. It found the two faults under "The crowd" and "Leaving a match". A real 68060 and a PiStorm are
+still unproven.
 
-## What is proved, all in FS-UAE
+## What is proved in FS-UAE
 | question | result |
 |---|---|
 | the PC's simulation? | one CPU-v-CPU friendly, 3,000 frames, every SIM hash equal (68020 build on a 68040; a `-m68020-60` build on a 68060, 1,300) |
@@ -19,7 +21,7 @@ yet played by a person, on a real Amiga, or over a real network driver.
 | the link and lobby? | `scripts/amiga/net_test.sh`: the Amiga as joiner and as host, two matches in a row each way, also over an emulated wifi line: every checksum equal |
 | fast enough? | not known: see "Cost" |
 
-Not shown: a second button in a hand, bookings, penalties, other teams, real hardware, a real network driver
+Not shown there: a second button in a hand, bookings, penalties, other teams, a real network driver
 (the socket library was FS-UAE's own, `--bsdsocket_library=1`; not Roadshow or AmiTCP_NG).
 
 ## The two rules that had to be alike
@@ -84,6 +86,25 @@ a team, its line-up, CONFIRM, the match, ESC, the lobby again.
 Missing next to the PC: the matchmaking server, chat from the Amiga's side, kits (UNIFORM), custom teams of
 its own, worlds, replays, match reports.
 
+## The crowd
+The host sends which cells of the stands hold a fan the animation flips (`include/pitch.h`): that decides the
+frame's random numbers, so both games must play the host's. Pitch artwork differs in it: SWOS 2020's pitches
+have 74 to 213 of the 252 cells unlike the Amiga's, the PC game's own none -- which is why the tests, on the
+PC game's artwork, never saw what follows.
+**The Amiga draws its own artwork whatever the host sent** (`Pitch_ApplyCrowdLayout`): a fan in both games is
+ours, seated or waving as the host's; where only one has a fan, `g_crowdCell` (`animated_patterns.h`) keeps
+what the match plays beside the slot that is drawn. Until 2026-12-28 the host's cell went into the drawn slot,
+and a cell the host had no fan in became the nearest tile that is not a fan, in a row of nothing but fans the
+centre circle's grass: 36 to 96 squares of the top stand on pitches 1-5.
+Those bytes are match state, saved with every rollback state (`amiga_net_match.c`) but NOT in the registry: the
+handshake compares the registry's layout, and a PC has no such region.
+Test a change here with the PC on SWOS 2020's artwork (`[graphics] style = 2020`), as host and as joiner.
+
+## Leaving a match
+`live_end` clears `_playGame`, as ESC does offline. A match that ended before its final whistle left it set, and
+while it is set everything is drawn a scroll margin (32 pixels) to the right: the lobby came back with its last
+column outside the picture.
+
 ## The rollback
 - **GGPO-X itself**, not a second peer in C: `make -f Makefile.amiga NETPLAY=1` (`bin/SWOS2_NET`) compiles the library the
   PC uses against small stand-ins for the C++ library (`include/amiga_cxx/README.md`, `include/amiga_posix/README.md`) and
@@ -126,9 +147,10 @@ routines GCC then calls. The match is the same (600 of 600). A 68060's FPU is of
 loaded: without it `Bsd_Open` answers 1.
 
 ## Next
-1. The speed test on a real 68060 or a PiStorm: no emulator here can say whether it is fast enough.
+1. Reports, or the speed test, from a real 68060 and a PiStorm: no emulator here can say whether they are
+   fast enough. (A Vampire V2 plays.)
 2. The highlights miss what a replayed frame corrected.
-3. Roadshow and AmiTCP_NG over a real driver (A2065).
+3. AmiTCP_NG (Roadshow works, on a real A1200).
 4. The matchmaking server, once playing by address has been tried by people.
 
 ## Running it

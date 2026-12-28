@@ -327,6 +327,20 @@ static void drawPatternFromIndex(uint16_t patternIndex)
  * subtracts TILE_SIZE to reset them to their static counterpart.
  * Then clears the 8-entry animatedPatterns array to 0xFFFF.
  * ================================================================ */
+#ifdef SWOS_AMIGA_NETPLAY
+uint8_t g_crowdCell[CROWD_CELLS];       /* (animated_patterns.h) */
+
+/* A slot's byte; NULL outside the crowd's rows (1-3 and 51-53). */
+static uint8_t *crowd_cell(int32_t slot)
+{
+    if (slot >= 42 && slot < 168)
+        return &g_crowdCell[slot - 42];
+    if (slot >= 2142 && slot < 2268)
+        return &g_crowdCell[slot - 2142 + 126];
+    return (uint8_t *)0;
+}
+#endif
+
 static void resetAnimatedPatterns(uint32_t *a0, int16_t count)
 {
     int16_t i;
@@ -339,6 +353,11 @@ static void resetAnimatedPatterns(uint32_t *a0, int16_t count)
 
     for (i = count; i >= 0; i--) {
         uint32_t d0 = *a0 - baseAddr;
+#ifdef SWOS_AMIGA_NETPLAY
+        uint8_t *theirs = crowd_cell((int32_t)(a0 - (uint32_t *)(void *)_pitchDatBuffer));
+        if (theirs)
+            *theirs &= (uint8_t)~CROWD_WAVING;
+#endif
         if (d0 != 0 && d0 <= ANIM_MAX_TILE_OFFSET && !(d0 & ANIM_TILE_SIZE)) {
             /* animated variant (even tile index) → subtract one tile → static */
             *a0 -= ANIM_TILE_SIZE;
@@ -762,6 +781,20 @@ pattern_loop:
             tileOffset = (int32_t)(tileVal - ANIM_TILE_BASE);
             tileIndex = (int32_t)((uint32_t)tileOffset >> ANIM_TILE_SIZE_SHIFT);
 
+#ifdef SWOS_AMIGA_NETPLAY
+            {
+                uint8_t *theirs = crowd_cell(pitchIdx);
+                if (theirs && (*theirs & CROWD_STILL))
+                    continue;           /* no fan in the host's game: none for the match */
+                if (theirs && (*theirs & CROWD_HIDDEN)) {
+                    if ((d4 != 0) == ((*theirs & CROWD_WAVING) != 0))
+                        continue;       /* as wanted already (the two tests below) */
+                    *theirs ^= CROWD_WAVING;
+                    _animatedPatterns[7 - d7] = d3;
+                    continue;           /* flipped for the match; this pitch draws no fan there */
+                }
+            }
+#endif
             if (tileIndex == 0 || tileIndex > MAX_FAN_TILE_INDEX)
                 continue;
 

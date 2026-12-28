@@ -38,6 +38,9 @@ extern uint16_t _cameraXMod320;
 extern uint16_t _cameraYMod320;
 extern TeamGame _topTeamInGame;
 extern TeamGame _bottomTeamInGame;
+#ifdef SWOS_AMIGA_NETPLAY
+#include "animated_patterns.h"   /* g_crowdCell */
+#endif
 extern uint16_t _fansSidesSwapped;
 
 /* OPTIONS -> PITCHES: 0 the DOS pitches the AGA build has always drawn (SWCPICHn.MAP),
@@ -439,6 +442,9 @@ void LoadPitchMap(uint16_t mapIndex)
         dos_load_pitch(mapIndex);
         return;
     }
+#endif
+#ifdef SWOS_AMIGA_NETPLAY
+    memset(g_crowdCell, 0, sizeof g_crowdCell);     /* (Pitch_ApplyCrowdLayout marks them again) */
 #endif
 #if defined(AGA) && !defined(SWOS_SDL_BUILD)
     if (_pitchStyleOption && loadPitchMap2020(mapIndex))
@@ -1187,9 +1193,11 @@ void Pitch_CrowdWarm(void)
 static int32_t fan_tile(uint32_t tile) { return tile >= 1 && tile <= MAX_FAN_TILE_INDEX; }
 
 /* All the match reads of a crowd cell is whether its tile is one the animation flips, and which
- * of its pair it is (DrawAnimatedPatterns): a fan of the host's is that fan here, and anything
- * else is this pitch's own tile, or its nearest that is not a fan. (The slots are left out of the
- * checksum the two games compare: SimState_Checksum's display_only.) */
+ * of its pair it is (DrawAnimatedPatterns). The picture stays this pitch's own: a fan in both
+ * games is our fan, seated or waving as the host's; where only one has a fan, g_crowdCell says
+ * what the match plays (animated_patterns.h). Until 2026-12-28 the host's cell went into the slot
+ * that is drawn: against a PC on the SWOS 2020 pitches a third of the top stand was grass. (The
+ * slots are left out of the checksum the two games compare: SimState_Checksum's display_only.) */
 void Pitch_ApplyCrowdLayout(const uint16_t in[PITCH_CROWD_CELLS])
 {
     uint32_t *slots = (uint32_t *)_pitchDatBuffer;
@@ -1199,24 +1207,23 @@ void Pitch_ApplyCrowdLayout(const uint16_t in[PITCH_CROWD_CELLS])
     for (cell = 0; cell < PITCH_CROWD_CELLS; cell++) {
         const int32_t  slot = crowd_slot(cell);
         const uint32_t own = (slots[slot] - base) >> TILE_SIZE_SHIFT, tile = (uint32_t)in[cell] - 1u;
+        const uint32_t seated = ((own - 1u) & ~1u) + 1u;        /* (own's pair: odd seated, even waving) */
+        const int32_t  fan = in[cell] != 0 && fan_tile(tile), waving = fan && !(tile & 1u);
         if (in[cell] == PITCH_CROWD_KEEP || own == tile)
             continue;
-        if (in[cell] && fan_tile(tile)) {
-            slots[slot] = base + (tile << TILE_SIZE_SHIFT);
-            theirs++;
-        } else if (fan_tile(own)) {
-            uint32_t still = slots[PITCH_POINTER_COUNT / 2];        /* (grass, if the row is all fans) */
-            for (int32_t d = 1; d < 42; d++) {
-                const int32_t row = slot / 42 * 42, a = slot - d, b = slot + d;
-                if (a >= row && !fan_tile((slots[a] - base) >> TILE_SIZE_SHIFT)) { still = slots[a]; break; }
-                if (b < row + 42 && !fan_tile((slots[b] - base) >> TILE_SIZE_SHIFT)) { still = slots[b]; break; }
-            }
-            slots[slot] = still;
-            theirs++;
+        if (fan_tile(own)) {
+            slots[slot] = base + ((seated + (uint32_t)waving) << TILE_SIZE_SHIFT);
+            if (!fan)
+                g_crowdCell[cell] = CROWD_STILL;
+        } else if (fan) {
+            g_crowdCell[cell] = (uint8_t)(CROWD_HIDDEN | (waving ? CROWD_WAVING : 0));
+        } else {
+            continue;
         }
+        theirs++;
     }
     if (theirs)
-        fprintf(stderr, "[crowd] %d crowd cells are the host's\n", (int)theirs);
+        fprintf(stderr, "[crowd] %d crowd cells are not the host's: drawn in this pitch's artwork\n", (int)theirs);
 }
 #endif  /* the Amiga's */
 #endif  /* SWOS_SDL_BUILD || SWOS_AMIGA_NETPLAY */

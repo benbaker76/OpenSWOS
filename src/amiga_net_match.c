@@ -16,6 +16,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "animated_patterns.h"
 #include "amiga_bsd.h"
 #include "amiga_os_alive.h"
 #include "game_loop.h"
@@ -40,6 +41,7 @@ enum {
 };
 
 extern volatile uint16_t _playGame[1];
+extern uint16_t _overlayActiveFlag;
 extern volatile uint16_t _currentGameTick, _currentTick;
 extern uint16_t          _lastGameTick, _lastFrameTicks, _quitToDos;
 extern volatile uint16_t _keyCount;
@@ -130,6 +132,7 @@ static int32_t cb_save(void *ctx, uint8_t **state, int32_t *len, int32_t *sum, i
     if (!buf)
         return 0;
     SimState_Save(buf, SIM_TIER_SIM);
+    memcpy(buf + s_net.stateSize - sizeof g_crowdCell, g_crowdCell, sizeof g_crowdCell);
     *state = buf;
     *len = (int32_t)s_net.stateSize;
     *sum = 0;
@@ -147,6 +150,7 @@ static int32_t cb_load(void *ctx, const uint8_t *state, int32_t len, int32_t bac
         return 0;
     SimOnly_BeforeLoad();
     SimState_Load(state, SIM_TIER_SIM);
+    memcpy(g_crowdCell, state + s_net.stateSize - sizeof g_crowdCell, sizeof g_crowdCell);
     SimOnly_AfterLoad();
     s_net.loads++;
     return 1;
@@ -235,7 +239,8 @@ int32_t NetplayMatch_StartLive(int32_t localPlayer, const char *peerIp, uint16_t
     s_net.player = localPlayer;
     s_net.delay = delay < 0 ? 0 : delay > MAX_PREDICTION - 1 ? MAX_PREDICTION - 1 : delay;
     s_net.endFrame = s_net.lastConfirmed = s_net.saved = -1;
-    s_net.stateSize = SimState_Size(SIM_TIER_SIM);
+    /* (the crowd's bytes after the registry's: in it, the two games' layouts would differ) */
+    s_net.stateSize = SimState_Size(SIM_TIER_SIM) + sizeof g_crowdCell;
     for (int32_t i = 0; i < POOL; i++) {        /* all of them now: no allocation in the match */
         uint8_t *b = (uint8_t *)malloc(s_net.stateSize);
         if (!b) {
@@ -303,6 +308,11 @@ static GameFrameResult live_end(int32_t outcome, const char *why)
     _gFrameStepInput = 0;
     g_stepInput = 0;
     _keyCount = 0;
+    /* A match left before its final whistle is over too, as ESC does it offline (MainKeysCheck):
+     * while _playGame is set everything is drawn a scroll margin to the right, and the lobby came
+     * back 32 pixels off, its last column outside the picture (Playa's A1200, 2026-12-28). */
+    _playGame[0] = 0;
+    _overlayActiveFlag = 0;
     return GAME_FRAME_MATCH_OVER;
 }
 
