@@ -387,7 +387,6 @@ const char *P2PLink_GameTag(void)
     return tag;
 }
 
-int32_t P2PLink_TagIsAmiga(const char *tag) { return strncmp(tag, "AMIGA/", 6) == 0; }
 
 int32_t P2PLink_CanJoinTag(const char *tag)
 {

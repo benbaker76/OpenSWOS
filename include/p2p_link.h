@@ -22,6 +22,7 @@
 
 #if defined(SWOS_SDL_BUILD) || defined(SWOS_AMIGA_NETPLAY)
 
+#include <string.h>
 #include "swos_types.h"
 
 typedef enum {
@@ -210,7 +211,8 @@ int32_t        P2PLink_TransferProgress(void);
 /* What the matchmaking server's list says of the game this one hosts, for others to read before
  * they ask to join: "<AMIGA|PC>/<style>/<world>/<mods>", of A-Z 0-9 / only. */
 const char    *P2PLink_GameTag(void);
-int32_t        P2PLink_TagIsAmiga(const char *tag);
+/* (here, not in p2p_link.c: the list is drawn by the builds without netplay too) */
+static inline int32_t P2PLink_TagIsAmiga(const char *tag) { return strncmp(tag, "AMIGA/", 6) == 0; }
 /* 0: the link would refuse this game's host (setup_differs). A tag that says nothing: 1. */
 int32_t        P2PLink_CanJoinTag(const char *tag);
 
