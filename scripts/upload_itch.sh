@@ -112,6 +112,14 @@ done
 # drive, and the binaries went up as the PortMaster download).
 unzip -Z1 dist/portmaster/swos.zip | grep -xc "Sensible World of Soccer.sh" >/dev/null ||
     fail "dist/portmaster/swos.zip is not the PortMaster port (no launcher)"
+# The programs in the archives are the drop's own: each carries its commit (include/swos_build.h).
+# Until 2026-12-28 a target the build skipped left the last drop's program in them.
+says_drop() {   # says_drop ZIP MEMBER (grep -c: -q stops early, and pipefail calls that a failure)
+    unzip -p "dist/$1" "$2" 2>/dev/null | grep -acF "$DROP" >/dev/null || fail "$2 in dist/$1 is not of $DROP -- rebuild it"
+}
+for b in SWOS.exe SWOS SWOS.x86_64 SWOS.aarch64 SWOS.armhf; do says_drop SWOS-portable.zip "$b"; done
+for z in SWOS-Amiga SWOS-Amiga-ECS SWOS-Amiga-Multiplayer; do says_drop "$z.zip" SWOS/SWOS2; done
+grep -aqF "$DROP" dist/windows/SWOS.exe || fail "the installer's SWOS.exe (dist/windows) is not of $DROP -- rebuild it"
 [ "dist/OpenSWOS-Setup.zip" -nt "dist/OpenSWOS-Setup-macOS.zip" ] ||
     fail "dist/OpenSWOS-Setup.zip is older than the macOS part -- rerun scripts/build_setup_zip.sh"
 

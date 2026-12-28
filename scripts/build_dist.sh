@@ -419,6 +419,37 @@ ORDER=""
 
 record() { STATUS["$1"]="$2"; ORDER="$ORDER $1"; }
 
+# wslpath, asked again when it fails: on 2026-12-27 it failed for a moment, windows, setup and
+# switch were SKIPPED, and the archives were packed with the last drop's SWOS.exe.
+win_path() {   # win_path -w|-u PATH -> the other side's path, or nothing
+    local out i
+    command -v wslpath >/dev/null 2>&1 || return 0
+    for i in 1 2 3 4 5; do
+        out="$(wslpath "$1" "$2" 2>/dev/null)" && [ -n "$out" ] && { echo "$out"; return 0; }
+        sleep 2
+    done
+}
+
+# What a target leaves behind. One that was wanted and did not come out OK, with its file still
+# there from an earlier build, puts OLD files in the archives: the drop has failed.
+target_output() {
+    case "$1" in
+        linux-x86)    echo bin/SWOS ;;
+        linux-x86_64) echo bin/SWOS.x86_64 ;;
+        linux-arm64)  echo bin/SWOS.aarch64 ;;
+        linux-armhf)  echo bin/SWOS.armhf ;;
+        portmaster)   echo dist/portmaster/swos.zip ;;
+        amiga)        echo bin/SWOS2 ;;
+        amiga-ecs)    echo bin/SWOS2_OCS ;;
+        amiga-net)    echo bin/SWOS2_NET ;;
+        os4)          echo dist/OpenSWOS_AmigaOS4.lha ;;
+        windows)      echo bin/SWOS.exe ;;
+        setup)        echo "$SETUP_EXE" ;;
+        switch)       echo dist/SWOS.nsp ;;
+        installer)    echo "$INSTALLER_PATH" ;;
+    esac
+}
+
 banner() {
     build_status "running phase=$* elapsed=$(build_elapsed)"
     echo ""
@@ -598,14 +629,14 @@ if wanted windows; then
                 # Translate this WSL path into a Cygwin one. -lc is a LOGIN
                 # shell: the Cygwin profile is sourced, so a stray
                 # SWOS_* export there would override our flags.
-                WINPATH="$(wslpath -w "$ROOT" 2>/dev/null || echo "")"
+                WINPATH="$(win_path -w "$ROOT")"
                 # The stamp from this side's git: Cygwin's cannot read a worktree's .git
                 # (a /mnt/c path), and wrote "unknown" into SWOS.exe (scripts/gen_build_info.sh).
                 sh "$ROOT/scripts/gen_build_info.sh"
                 STAMP_ID=$(sed -n 's/^#define SWOS_BUILD_ID  *"\(.*\)"$/\1/p' "$ROOT/include/swos_build.h")
                 STAMP_DATE=$(sed -n 's/^#define SWOS_BUILD_DATE  *"\(.*\)"$/\1/p' "$ROOT/include/swos_build.h")
                 if [ -z "$WINPATH" ]; then
-                    record windows "SKIP (can't map $ROOT to a Windows path)"
+                    record windows "FAIL"; echo "-- FAIL: windows (wslpath cannot map $ROOT)"
                 elif "$CYGWIN_BASH" -lc \
                         "cd \"\$(cygpath -u '$WINPATH')\" && export SWOS_BUILD_STAMP_ID='$STAMP_ID' SWOS_BUILD_STAMP_DATE='$STAMP_DATE' && make $MAKE_FLAGS -j$JOBS"; then
                     record windows "OK"; echo "-- OK: windows"
@@ -628,7 +659,7 @@ if wanted setup; then
     banner "setup -> $SETUP_CLI + $SETUP_EXE"
     SETUP_RC=0
     make -C tools/swosdata -j"$JOBS" >/dev/null || SETUP_RC=1
-    WINSD="$(wslpath -w "$ROOT/tools/swosdata" 2>/dev/null || echo "")"
+    WINSD="$(win_path -w "$ROOT/tools/swosdata")"
     if [ "$SETUP_RC" = 0 ] && [ -n "$WINSD" ] && command -v cmd.exe >/dev/null 2>&1; then
         ( cd /mnt/c && cmd.exe /c "cd /d $WINSD && build.bat static" ) >/dev/null 2>&1 || SETUP_RC=2
     else
@@ -654,11 +685,11 @@ fi
 if wanted switch; then
     NX_MARK=""
     if command -v wslpath >/dev/null 2>&1; then
-        NX_MARK="$(wslpath -u "$NINTENDO_SDK_ROOT" 2>/dev/null || echo "")"
+        NX_MARK="$(win_path -u "$NINTENDO_SDK_ROOT")"
     fi
     NX_SDL=""
     if command -v wslpath >/dev/null 2>&1; then
-        NX_SDL="$(wslpath -u "$SDL_SWITCH_ROOT" 2>/dev/null || echo "")"
+        NX_SDL="$(win_path -u "$SDL_SWITCH_ROOT")"
     fi
     if [ -z "$NX_MARK" ] || [ ! -f "$NX_MARK/NintendoSdkRootMark" ]; then
         record switch "SKIP (no NintendoSDK at $NINTENDO_SDK_ROOT; set NINTENDO_SDK_ROOT)"
@@ -916,7 +947,15 @@ for t in $ALL_TARGETS amiga-ecs amiga-net; do
     [ -z "$s" ] && s="not requested"
     printf '  %-14s %s\n' "$t" "$s"
     [ "$s" = "FAIL" ] && RC=1
+    case "$s" in
+        SKIP*) old="$(target_output "$t")"
+               if [ -n "$old" ] && [ -e "$old" ]; then
+                   echo "                 !! OLD FILE: $old is from an earlier build -- delete it, or --skip $t"
+                   RC=1
+               fi ;;
+    esac
 done
+[ "$RC" = 0 ] || printf '\n  !! THIS DROP FAILED: do not hand it out (see above)\n'
 echo ""
 echo "  macos          not buildable here — run 'make macos-app' on a Mac"
 echo ""
