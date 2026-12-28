@@ -48,7 +48,7 @@
 #include "netplay_lobby.h"
 #include "world_rules.h"     /* the host's stoppage time */
 
-#ifdef SWOS_SDL_BUILD
+#if defined(SWOS_SDL_BUILD) || defined(SWOS_AMIGA_NETPLAY)
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -68,8 +68,13 @@
 #include "match_chat.h"     /* MatchChat_Clean: what a chat line may hold */
 #include "mod_api.h"        /* ModFriendlyRules: a gameplay mod's rules for a friendly */
 
-#include <SDL.h>                        /* SDL_GetPerformanceCounter: key entropy fallback */
+#include "net_clock.h"                  /* SDL_GetPerformanceCounter: key entropy fallback */
+#ifdef SWOS_SDL_BUILD
 #include <time.h>
+#define NET_TIME_BITS ((uint64_t)time(NULL) << 32)
+#else                                   /* where the beam is, and the clock again */
+#define NET_TIME_BITS ((uint64_t)*(volatile uint32_t *)0xDFF004u << 32 ^ SDL_GetTicks())
+#endif
 
 #ifdef SWOS_NETPLAY
 
@@ -689,13 +694,17 @@ void NetplayLobby_RestoreTactics(void)
  * drop packets anyway, which no checksum prevents. */
 static void make_packet_key(uint8_t *key)
 {
+#ifdef SWOS_SDL_BUILD
     FILE *f = fopen("/dev/urandom", "rb");      /* Linux, macOS, and Cygwin all have it */
     size_t got = f ? fread(key, 1, KEY_BYTES, f) : 0;
     if (f)
         fclose(f);
+#else
+    const size_t got = 0;                       /* (the Amiga: its clocks, below) */
+#endif
     if (got != KEY_BYTES) {
         /* No entropy source: still different on every START, just not secret. */
-        uint64_t x = SDL_GetPerformanceCounter() ^ ((uint64_t)time(NULL) << 32) ^
+        uint64_t x = SDL_GetPerformanceCounter() ^ NET_TIME_BITS ^
                      (uint64_t)(uintptr_t)&x;
         for (int32_t i = 0; i < KEY_BYTES; i++) {
             x += 0x9E3779B97F4A7C15ull;
@@ -1253,10 +1262,12 @@ void NetplayLobby_MatchPlayed(int32_t completed, int32_t goals1, int32_t goals2)
         leg_carry(&s_lobby.players[0], &_topTeamInGame);    /* (player 1 is the top team) */
         leg_carry(&s_lobby.players[1], &_bottomTeamInGame);
         while (test && *test) {
+#ifdef SWOS_SDL_BUILD
             int side, player, status;
             if (sscanf(test, "%d:%d:%i", &side, &player, &status) == 3 && (side == 1 || side == 2) &&
                 player >= 0 && player < kLegPlayers)
                 s_lobby.players[side - 1].team.players[player].cardsInjuries = (uint8_t)status;
+#endif
             test = strchr(test, ',');
             test = test ? test + 1 : NULL;
         }
@@ -1636,8 +1647,10 @@ int32_t NetplayLobby_ApplyMatch(void)
     rc = NetplaySetup_Apply(s_lobby.setup, s_lobby.setupLen);
     /* The recording keeps it: with the kick-off state and every frame's input it plays
      * this match again exactly (replay_v2.h). */
+#ifdef SWOS_SDL_BUILD
     if (rc == 0)
         ReplayRec_SetSetup(s_lobby.setup, s_lobby.setupLen);
+#endif
     free(s_lobby.setup);
     s_lobby.setup = NULL;
     s_lobby.setupLen = 0;

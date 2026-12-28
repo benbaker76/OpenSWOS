@@ -13,7 +13,7 @@
 #define SWOS_GOAL_RING_H
 
 #define GOAL_SCENE_BYTES 19000u            /* a highlights scene; a 4:3 replay's bytes */
-#ifdef SWOS_SDL_BUILD
+#if defined(SWOS_SDL_BUILD) || defined(SWOS_AMIGA_NETPLAY)     /* (one state layout: an online match's two games compare it) */
 #define GOAL_RING_BYTES  (2u * GOAL_SCENE_BYTES)   /* past 4:3's at any width (1.17x measured) */
 #else
 #define GOAL_RING_BYTES  GOAL_SCENE_BYTES

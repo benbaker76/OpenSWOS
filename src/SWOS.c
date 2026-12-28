@@ -275,7 +275,7 @@ void mainC(void)
         }
     }
 #else
-#ifndef PITCH_SCROLL_TEST
+#if !defined(PITCH_SCROLL_TEST) && !defined(SWOS_DET_PROBE) && !defined(AMIGA_NET_TEST)
     ShowLoaderIntroSequence();   /* skipped in the scroll-test rig: boot straight to the pitch */
 #endif
 #endif
@@ -365,6 +365,9 @@ skip_title_screens: ;
 #endif
 
     /* ---- Phase 9: Enter front-end loop (or arcade attract loop) ---- */
+#ifdef SWOS_DET_PROBE
+    { extern void DetProbe_Run(void); DetProbe_Run(); return; }    /* (src/det_probe.c: both targets) */
+#endif
 #ifdef SWOS_SDL_BUILD
     {
         extern int  NetplayLiveTest_Armed(void);

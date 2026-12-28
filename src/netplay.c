@@ -11,7 +11,7 @@
 
 #ifdef SWOS_NETPLAY
 
-#include <SDL.h>        /* SDL_Delay in the self-test */
+#include "net_clock.h"  /* SDL_Delay in the self-test */
 #include "ggponet.h"
 
 #include <unistd.h>         /* close -- the self-test's port probe */

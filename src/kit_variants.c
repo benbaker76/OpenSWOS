@@ -8,7 +8,7 @@
 #include "kit_variants.h"
 #include "game_types.h"
 #include "kit_variants_table.inc"
-#ifdef SWOS_SDL_BUILD
+#if defined(SWOS_SDL_BUILD) || defined(SWOS_AMIGA_NETPLAY)
 #include "netplay_match.h"
 #include "netplay_setup.h"
 #endif
@@ -27,7 +27,7 @@ int32_t KitVariants_Rule(void)
 
 int32_t KitVariants_MatchRule(void)
 {
-#ifdef SWOS_SDL_BUILD
+#if defined(SWOS_SDL_BUILD) || defined(SWOS_AMIGA_NETPLAY)
     if (NetplayMatch_Enabled())
         return NetplaySetup_KitRule();
 #endif

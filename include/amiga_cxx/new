@@ -1,0 +1,2 @@
+#pragma once
+inline void *operator new(__SIZE_TYPE__, void *p) noexcept { return p; }

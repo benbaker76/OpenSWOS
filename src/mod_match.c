@@ -1271,7 +1271,7 @@ int32_t ModMatch_SpriteHidden(const Sprite *spr)
 int32_t ModMatch_HideClock(void) { return s_mm.active && s_mm.setup.hideClock; }
 
 /* A re-simulated frame (netplay): the match hooks are told only frames as first played. */
-#ifdef SWOS_SDL_BUILD
+#if defined(SWOS_SDL_BUILD) || defined(SWOS_AMIGA_NETPLAY)
 int32_t ModMatch_Quiet(void) { return NetplayMatch_Resimulating(); }
 #else
 int32_t ModMatch_Quiet(void) { return 0; }      /* (no netplay on the Amiga: every frame is shown) */

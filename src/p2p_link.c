@@ -24,9 +24,9 @@
  */
 #include "p2p_link.h"
 
-#ifdef SWOS_SDL_BUILD
+#if defined(SWOS_SDL_BUILD) || defined(SWOS_AMIGA_NETPLAY)
 
-#include <SDL.h>            /* SDL_GetTicks, SDL_Delay (the self-test) */
+#include "net_clock.h"      /* SDL_GetTicks, SDL_Delay (the self-test) */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -122,9 +122,14 @@ enum {
 /* What both sides must agree on, or the very first frame of a match diverges. The
  * state hash is SimState_LayoutHash (docs/ROLLBACK.md): the shape of the registry a
  * rollback saves, which differs whenever the build's match state does. */
+/* In the setup's screen width: a machine that plays only the width it says, and only the gameplay
+ * style it says -- the Amiga, whose display is 336 wide at 50 frames a second. The match is
+ * simulated at that width, and it does not join a host of another style. */
+enum { kFixedDisplay = 0x8000 };
+
 typedef struct {
     uint32_t stateHi, stateLo;
-    uint16_t screenWidth;
+    uint16_t screenWidth;       /* | kFixedDisplay */
     uint8_t  gameplay;          /* bit 0 DOS gameplay, 1 arcade, 2 the original fire-hold lockout */
     char     build[9];          /* Build_Id()'s first 8: the commit, for the log */
     uint16_t compat;            /* NETPLAY_COMPAT: what is compared */
@@ -282,7 +287,11 @@ static void setup_local(Setup *s)
     uint64_t hash = SimState_LayoutHash();
     s->stateHi     = (uint32_t)(hash >> 32);
     s->stateLo     = (uint32_t)hash;
+#ifdef SWOS_SDL_BUILD
     s->screenWidth = (uint16_t)_screen_width;
+#else
+    s->screenWidth = SCREEN_WIDTH | kFixedDisplay;
+#endif
     s->gameplay    = P2PLink_GameplayFlags();
     memset(s->build, 0, sizeof s->build);
     strncpy(s->build, Build_Id(), 8);
@@ -293,7 +302,8 @@ static void setup_local(Setup *s)
     s->mods   = Mods_OnlineSignature(NULL, 0);
 }
 
-static P2PLinkFailure setup_mismatch(const Setup *mine, const Setup *theirs)
+/* `host`: whose style the match is played by -- this side's (mine), or the other's. */
+static P2PLinkFailure setup_differs(const Setup *mine, const Setup *theirs, int32_t host)
 {
     /* A COMPATIBLE BUILD, before anything finer (include/netplay_compat.h). The state
      * layout below catches a build whose match state has a different shape, but two
@@ -337,6 +347,9 @@ static P2PLinkFailure setup_mismatch(const Setup *mine, const Setup *theirs)
      * joins takes it when the link connects (link_connected, GameplayStyle_Borrow) --
      * a style mismatch used to send the joiner back to OPTIONS. Everything else in
      * the rules still has to match. */
+    if (setup_style(mine) != setup_style(theirs) &&
+        ((host ? theirs : mine)->screenWidth & kFixedDisplay))
+        return P2P_FAIL_STYLE_FIXED;
     if ((mine->gameplay ^ theirs->gameplay) &
         ~(P2P_RULE_DOS | P2P_RULE_DOS_VIEW | P2P_RULE_VIEW_KNOWN | P2P_RULE_ONE_TICK))
         return P2P_FAIL_GAMEPLAY;
@@ -349,6 +362,17 @@ static P2PLinkFailure setup_mismatch(const Setup *mine, const Setup *theirs)
      * match now reads one width both peers agree instead (display.h, _sim_draw_width).
      * P2P_FAIL_WIDTH stays in the enum for a peer of an older protocol to report. */
     return P2P_FAIL_NONE;
+}
+
+static P2PLinkFailure setup_mismatch(const Setup *mine, const Setup *theirs, int32_t host)
+{
+    const P2PLinkFailure bad = setup_differs(mine, theirs, host);
+    if (bad != P2P_FAIL_NONE)
+        fprintf(stderr, "[p2p] refused (%d): state %08x%08x and %08x%08x, rules %02x and %02x, width %04x and "
+                "%04x, style %u and %u\n", (int)bad, (unsigned)mine->stateHi, (unsigned)mine->stateLo,
+                (unsigned)theirs->stateHi, (unsigned)theirs->stateLo, mine->gameplay, theirs->gameplay,
+                mine->screenWidth, theirs->screenWidth, mine->style, theirs->style);
+    return bad;
 }
 
 /* ---- packets ---- */
@@ -444,8 +468,8 @@ static void wire_send(P2PLink *l, const struct sockaddr_in *to, const uint8_t *b
             if (h == l->sendErrCount &&
                 h < (int32_t)(sizeof l->sendErr / sizeof l->sendErr[0])) {
                 l->sendErr[l->sendErrCount++] = to->sin_addr;
-                fprintf(stderr, "[p2p] send to %s failed: %s\n",
-                        addr_text(to, b, sizeof b), strerror(errno));
+                fprintf(stderr, "[p2p] send to %s failed: error %d\n",
+                        addr_text(to, b, sizeof b), (int)errno);
             }
         }
     }
@@ -613,7 +637,8 @@ static const char *failure_name(P2PLinkFailure f)
         "lost", "peer left", "host busy", "protocol", "state (a different build)",
         "gameplay style", "screen width", "port reserved", "relay refused us",
         "build rules (one is a test build)", "version (another build)",
-        "view (one DOS, one Amiga)",
+        "view (one DOS, one Amiga)", "another world", "other mods",
+        "an Amiga joining a host of another gameplay style",
     };
     return (uint32_t)f < sizeof names / sizeof names[0] ? names[f] : "?";
 }
@@ -973,6 +998,9 @@ static int32_t from_candidate(const P2PLink *l, const struct sockaddr_in *from)
  * from a wrong address. One line per event, never per packet. */
 static int32_t link_log_on(void)
 {
+#ifdef AMIGA_NET_TEST
+    return 1;                   /* (no environment there) */
+#endif
     static int32_t on = -1;
     if (on < 0)
         on = getenv("SWOS_P2P_LOG") != NULL;
@@ -1099,6 +1127,7 @@ static P2PLinkFailure refuse_reason(uint8_t byte)
     case P2P_FAIL_VIEW:
     case P2P_FAIL_WORLD:
     case P2P_FAIL_MODS:
+    case P2P_FAIL_STYLE_FIXED:
         return (P2PLinkFailure)byte;
     default:
         return P2P_FAIL_PROTOCOL;   /* a reason this version does not know */
@@ -1128,7 +1157,7 @@ static void handle_packet(P2PLink *l, const uint8_t *buf, int32_t len,
         if (type == PKT_HELLO && len >= kSetupLen) {
             Setup theirs;
             pkt_read_setup(buf, &theirs);
-            P2PLinkFailure bad = setup_mismatch(&l->local, &theirs);
+            P2PLinkFailure bad = setup_mismatch(&l->local, &theirs, 1);
             if (bad != P2P_FAIL_NONE) {
                 send_refuse(l, from, bad);
                 l->notice = bad;        /* so the host sees why someone bounced off */
@@ -1152,7 +1181,7 @@ static void handle_packet(P2PLink *l, const uint8_t *buf, int32_t len,
             Setup theirs;
             pkt_read_setup(buf, &theirs);
             {
-                P2PLinkFailure bad = setup_mismatch(&l->local, &theirs);
+                P2PLinkFailure bad = setup_mismatch(&l->local, &theirs, l->punchPlayer == 1);
                 if (bad != P2P_FAIL_NONE) {
                     send_refuse(l, from, bad);
                     link_fail(l, bad);
@@ -1166,7 +1195,7 @@ static void handle_packet(P2PLink *l, const uint8_t *buf, int32_t len,
         if (type == PKT_WELCOME && len >= kSetupLen) {
             Setup theirs;
             pkt_read_setup(buf, &theirs);
-            P2PLinkFailure bad = setup_mismatch(&l->local, &theirs);
+            P2PLinkFailure bad = setup_mismatch(&l->local, &theirs, l->punchPlayer == 1);
             if (bad != P2P_FAIL_NONE) {
                 link_fail(l, bad);
                 return;
@@ -1732,13 +1761,17 @@ int32_t P2PLink_AgreedSimWidth(void)
     int32_t w;
     if (l->state != P2P_CONNECTED || l->peerScreenWidth == 0)
         return -1;
+    if ((l->local.screenWidth | l->peerScreenWidth) & kFixedDisplay)
+        return SCREEN_WIDTH;    /* (an Amiga's: it can play no other) */
     /* The wider of the two: then neither player sees a margin that does not animate,
      * and both sides compute it from the same two numbers. */
     w = l->local.screenWidth > l->peerScreenWidth ? l->local.screenWidth : l->peerScreenWidth;
     if (w < SCREEN_WIDTH)
         w = SCREEN_WIDTH;
+#ifdef SWOS_SDL_BUILD
     if (w > PITCH_VIEW_MAX_WIDTH)
         w = PITCH_VIEW_MAX_WIDTH;
+#endif
     return w;
 }
 
@@ -1802,6 +1835,7 @@ int32_t P2PLink_IsAddress(const char *text)
 
 /* ---- self-test ---- */
 
+#ifdef SWOS_SDL_BUILD
 static const char *state_name(P2PLinkState s)
 {
     switch (s) {
@@ -2225,6 +2259,8 @@ int32_t P2PLink_SelfTest(void)
     return s_failures != 0;
 }
 
+#endif /* SWOS_SDL_BUILD: the self-test */
+
 #else /* !SWOS_NETPLAY -- the builds with no GGPO to play through either */
 
 int32_t P2PLink_Host(uint16_t port)                      { (void)port; return 1; }
@@ -2338,6 +2374,8 @@ void P2PLink_FailureText(P2PLinkFailure failure, const char **line1, const char 
         *line1 = "YOU PLAY DIFFERENT WORLDS"; *line2 = "PICK THE SAME WORLD IN SWOS.INI"; break;
     case P2P_FAIL_MODS:
         *line1 = "YOUR MODS ARE DIFFERENT"; *line2 = "BOTH NEED THE SAME MODS: OPTIONS, MODS"; break;
+    case P2P_FAIL_STYLE_FIXED:
+        *line1 = "AN AMIGA PLAYS ONLY THE AMIGA STYLE"; *line2 = "THE HOST NEEDS GAMEPLAY STYLE AMIGA"; break;
     default:
         *line1 = ""; *line2 = ""; break;
     }

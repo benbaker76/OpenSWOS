@@ -20,6 +20,11 @@
 #include <stdio.h>          /* snprintf for the DOS pitch filenames */
 #include <string.h>
 #include <stdlib.h>         /* getenv */
+#elif defined(SWOS_AMIGA_NETPLAY)
+#include <stdio.h>
+#include <string.h>
+#include <stdlib.h>
+#include "amiga_net_files.h"
 #endif
 
 /* ---- External globals (all live in SWOS2.s) ---- */
@@ -1005,7 +1010,7 @@ void DrawChunkyPitch(void)
 }
 #endif
 
-#ifdef SWOS_SDL_BUILD
+#if defined(SWOS_SDL_BUILD) || defined(SWOS_AMIGA_NETPLAY)
 /* ================================================================
  * The crowd as the match plays it (include/pitch.h)
  * ================================================================ */
@@ -1019,6 +1024,7 @@ static int32_t crowd_slot(int32_t cell)
                                         : PITCH_CROWD_BOTTOM_SLOT + cell - PITCH_CROWD_ROW_CELLS;
 }
 
+#ifdef SWOS_SDL_BUILD
 /* A file, unpacked, in a buffer of its own (free it); NULL if it cannot be read. Straight
  * through the asset dispatch, as the DOS pitch's bank is: LoadFileEx stages through the
  * frontbuffer, which is the lobby's screen when the host builds the setup. */
@@ -1128,4 +1134,89 @@ void Pitch_ApplyCrowdLayout(const uint16_t in[PITCH_CROWD_CELLS])
         fprintf(stderr, "[crowd] %d of %d crowd cells are the host's, not this pitch's own: "
                         "drawn still, in this game's artwork\n", (int)theirs, PITCH_CROWD_CELLS);
 }
-#endif /* SWOS_SDL_BUILD */
+#else   /* the Amiga's (docs/AMIGA_NETPLAY.md, "The crowd") */
+
+/* Each file's once: unpacking the six takes seconds. Again when OPTIONS -> PITCHES changes. */
+int32_t Pitch_CrowdLayout(uint16_t mapIndex, uint16_t out[PITCH_CROWD_CELLS])
+{
+    static uint16_t kept[PITCH_CROWD_FILES][PITCH_CROWD_CELLS];
+    static uint8_t  have[PITCH_CROWD_FILES];        /* the style it was read for + 1 */
+    uint8_t style = 1;
+    int32_t cell;
+
+    if (mapIndex >= PITCH_CROWD_FILES)
+        return 0;
+#ifdef AGA
+    style = (uint8_t)(_pitchStyleOption + 1);
+#endif
+    if (have[mapIndex] != style) {
+        static char name2020[] = "grafs/p2020_1.map";
+        const uint32_t *slots;
+        uint32_t size = 0;
+        uint8_t *buf = NULL;
+        name2020[12] = (char)('1' + mapIndex);
+        if (style > 1)
+            buf = AmigaNet_ReadFile(name2020, &size);
+        if (!buf)
+            buf = AmigaNet_ReadFile(pitch_map_file(mapIndex), &size);
+        if (!buf || size <= PITCH_POINTER_COUNT * 4u) {
+            free(buf);
+            return 0;
+        }
+        slots = (const uint32_t *)buf;
+        for (cell = 0; cell < PITCH_CROWD_CELLS; cell++) {
+            const int32_t  slot = crowd_slot(cell);
+            const uint32_t tile = slots[slot] >> TILE_SIZE_SHIFT;
+            kept[mapIndex][cell] = (uint16_t)((tile < PITCH_POINTER_COUNT ? tile : (uint32_t)slot) + 1);
+        }
+        free(buf);
+        have[mapIndex] = style;
+    }
+    memcpy(out, kept[mapIndex], sizeof kept[0]);
+    return 1;
+}
+
+/* All six, read when the multiplayer menu opens. */
+void Pitch_CrowdWarm(void)
+{
+    static uint16_t out[PITCH_CROWD_CELLS];
+    for (uint16_t i = 0; i < PITCH_CROWD_FILES; i++)
+        (void)Pitch_CrowdLayout(i, out);
+}
+
+static int32_t fan_tile(uint32_t tile) { return tile >= 1 && tile <= MAX_FAN_TILE_INDEX; }
+
+/* All the match reads of a crowd cell is whether its tile is one the animation flips, and which
+ * of its pair it is (DrawAnimatedPatterns): a fan of the host's is that fan here, and anything
+ * else is this pitch's own tile, or its nearest that is not a fan. (The slots are left out of the
+ * checksum the two games compare: SimState_Checksum's display_only.) */
+void Pitch_ApplyCrowdLayout(const uint16_t in[PITCH_CROWD_CELLS])
+{
+    uint32_t *slots = (uint32_t *)_pitchDatBuffer;
+    const uint32_t base = (uint32_t)(_pitchDatBuffer + PITCH_POINTER_COUNT * 4u);
+    int32_t cell, theirs = 0;
+
+    for (cell = 0; cell < PITCH_CROWD_CELLS; cell++) {
+        const int32_t  slot = crowd_slot(cell);
+        const uint32_t own = (slots[slot] - base) >> TILE_SIZE_SHIFT, tile = (uint32_t)in[cell] - 1u;
+        if (in[cell] == PITCH_CROWD_KEEP || own == tile)
+            continue;
+        if (in[cell] && fan_tile(tile)) {
+            slots[slot] = base + (tile << TILE_SIZE_SHIFT);
+            theirs++;
+        } else if (fan_tile(own)) {
+            uint32_t still = slots[PITCH_POINTER_COUNT / 2];        /* (grass, if the row is all fans) */
+            for (int32_t d = 1; d < 42; d++) {
+                const int32_t row = slot / 42 * 42, a = slot - d, b = slot + d;
+                if (a >= row && !fan_tile((slots[a] - base) >> TILE_SIZE_SHIFT)) { still = slots[a]; break; }
+                if (b < row + 42 && !fan_tile((slots[b] - base) >> TILE_SIZE_SHIFT)) { still = slots[b]; break; }
+            }
+            slots[slot] = still;
+            theirs++;
+        }
+    }
+    if (theirs)
+        fprintf(stderr, "[crowd] %d crowd cells are the host's\n", (int)theirs);
+}
+#endif  /* the Amiga's */
+#endif  /* SWOS_SDL_BUILD || SWOS_AMIGA_NETPLAY */

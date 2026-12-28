@@ -37,6 +37,10 @@ extern void SetCameraCoordinates(int16_t x, int16_t y);
 extern int Platform_VBlank(void);
 #endif
 
+#ifdef SWOS_AMIGA_NETPLAY
+void (*g_vsyncPoll)(void);      /* while the menus wait here: the link's, so a ping is answered now */
+#endif
+
 __attribute__((used, externally_visible))
 void WaitForVSync(void)
 {
@@ -62,6 +66,16 @@ void WaitForVSync(void)
     while (_waitingInterrupt != 0)
     {
         /* spin — cleared by VBlank ISR */
+#ifdef SWOS_AMIGA_NETPLAY
+        {   /* once in 32 raster lines, 2 ms: every turn of this loop kept the TCP/IP stack too busy */
+            static uint16_t last;
+            const uint16_t at = *(volatile uint16_t *)0xDFF006 >> 13;
+            if (g_vsyncPoll && at != last) {
+                last = at;
+                g_vsyncPoll();
+            }
+        }
+#endif
     }
 #endif
 }

@@ -2,9 +2,17 @@
  * match_step.c -- a match played a frame at a time from outside the game loop.
  * See include/match_step.h.
  */
-#ifdef SWOS_SDL_BUILD
+#include "swos_types.h"
 
+/* (the Amiga: only in the build that can play online, src/amiga_os_alive.c) */
+#if defined(SWOS_SDL_BUILD) || defined(SWOS_OS_ALIVE)
+
+#ifdef SWOS_SDL_BUILD
 #include <stdio.h>
+#define STEP_LOG(...) fprintf(stderr, __VA_ARGS__)
+#else
+#define STEP_LOG(...) ((void)0)         /* (no stderr there) */
+#endif
 #include <string.h>
 
 #include "match_step.h"
@@ -47,6 +55,43 @@ int32_t MatchStep_TeamOwner(const TeamGeneralInfo *team)
 void MatchStep_Reset(void)
 {
     memset(&g_matchInputLatch, 0, sizeof g_matchInputLatch);
+}
+
+/* The joystick history the game keeps between frames -- the registry's "controls"
+ * block (src/sim_state.c) -- back to its boot state, all zero.
+ *
+ * Player1StatusProc/Player2StatusProc carry a fire counter, a last-fired flag and the
+ * was/press edge detectors from one call to the next, and they run in the MENUS too. A
+ * player who pressed START left their counter mid-count: two peers came out of the
+ * lobby with _pl1FireCounter 2 against 0, and desynced on frame 1. The directions
+ * themselves are recomputed from the registers on every call; they are cleared only
+ * so the whole block starts the same. The live test never met this -- it skips the
+ * front end, so its controls were still at boot. */
+void MatchStep_ResetControls(void)
+{
+    extern uint16_t _pl1Direction[1], _pl2Direction[1];
+    extern uint8_t  _pl1Fire, _pl2Fire, _pl1ShortFire, _pl2ShortFire;
+    extern uint8_t  _pl1Up, _pl1Down, _pl1Left, _pl1Right, _pl2Up, _pl2Down, _pl2Left, _pl2Right;
+    extern uint8_t  _pl1UpRight, _pl1UpLeft, _pl1DownLeft, _pl1DownRight;
+    extern uint8_t  _pl2UpRight, _pl2UpLeft, _pl2DownLeft, _pl2DownRight;
+    extern uint8_t  _pl1WasUp, _pl1WasDown, _pl1WasLeft, _pl1WasRight;
+    extern uint8_t  _pl2WasUp, _pl2WasDown, _pl2WasLeft, _pl2WasRight;
+    extern uint8_t  _pl1UpPress, _pl1DownPress, _pl1LeftPress, _pl1RightPress;
+    extern uint8_t  _pl2UpPress, _pl2DownPress, _pl2LeftPress, _pl2RightPress;
+    extern uint16_t _pl1FireCounter[1], _pl2FireCounter[1];
+    extern uint8_t  _pl1LastFired, _pl2LastFired, _subsFire;
+
+    _pl1Direction[0] = _pl2Direction[0] = 0;
+    _pl1Fire = _pl2Fire = _pl1ShortFire = _pl2ShortFire = 0;
+    _pl1Up = _pl1Down = _pl1Left = _pl1Right = _pl2Up = _pl2Down = _pl2Left = _pl2Right = 0;
+    _pl1UpRight = _pl1UpLeft = _pl1DownLeft = _pl1DownRight = 0;
+    _pl2UpRight = _pl2UpLeft = _pl2DownLeft = _pl2DownRight = 0;
+    _pl1WasUp = _pl1WasDown = _pl1WasLeft = _pl1WasRight = 0;
+    _pl2WasUp = _pl2WasDown = _pl2WasLeft = _pl2WasRight = 0;
+    _pl1UpPress = _pl1DownPress = _pl1LeftPress = _pl1RightPress = 0;
+    _pl2UpPress = _pl2DownPress = _pl2LeftPress = _pl2RightPress = 0;
+    _pl1FireCounter[0] = _pl2FireCounter[0] = 0;
+    _pl1LastFired = _pl2LastFired = _subsFire = 0;
 }
 
 /* JOY0DAT/JOY1DAT encoding, identical to input_sdl.c's encode_joydat -- the same registers
@@ -171,7 +216,7 @@ void MatchStep_ApplyInput(const MatchPlayerInput in[MATCH_PLAYERS], int32_t fram
         if (latch->benchPending[i]) {
             callBench(i);
             if (frame >= 0)
-                fprintf(stderr, "[match] frame %d: %s team calls the bench "
+                STEP_LOG("[match] frame %d: %s team calls the bench "
                                 "(deferred one frame — ESTIMATED, see match_step.c)\n",
                         frame, i == 0 ? "top" : "bottom");
             latch->benchPending[i] = 0;
@@ -183,7 +228,7 @@ void MatchStep_ApplyInput(const MatchPlayerInput in[MATCH_PLAYERS], int32_t fram
             } else {
                 callBench(i);
                 if (frame >= 0)
-                    fprintf(stderr, "[match] frame %d: %s team calls the bench\n",
+                    STEP_LOG("[match] frame %d: %s team calls the bench\n",
                             frame, i == 0 ? "top" : "bottom");
             }
         }
@@ -204,14 +249,14 @@ void MatchStep_ApplyInput(const MatchPlayerInput in[MATCH_PLAYERS], int32_t fram
                     _keyCount++;
                     pushed = 1;
                     if (frame >= 0)
-                        fprintf(stderr, "[match] frame %d: key '%c' (scancode 0x%02X)\n",
+                        STEP_LOG("[match] frame %d: key '%c' (scancode 0x%02X)\n",
                                 frame, key, sc);
                 }
                 break;
             }
             if (!pushed && frame >= 0 && !s_warnedKey) {
                 s_warnedKey = 1;
-                fprintf(stderr, "[match] frame %d presses '%c' — no scancode for it, "
+                STEP_LOG("[match] frame %d presses '%c' — no scancode for it, "
                                 "not injected\n", frame, key);
             }
         }
@@ -228,4 +273,4 @@ void MatchStep_AdvanceClock(void)
         _currentGameTick++;
 }
 
-#endif /* SWOS_SDL_BUILD */
+#endif /* SWOS_SDL_BUILD || SWOS_OS_ALIVE */

@@ -425,6 +425,11 @@ endif
 ifdef SWOS_TWEAKS
 DEBUG_FLAGS += -DSWOS_TWEAKS=$(SWOS_TWEAKS)
 endif
+# `make SWOS_DET_PROBE=1`: the determinism probe (src/det_probe.c) -- plays one fixed match and
+# writes its per-frame checksums, to compare with the Amiga's (scripts/amiga/det_probe.sh).
+ifeq ($(SWOS_DET_PROBE),1)
+DEBUG_FLAGS += -DSWOS_DET_PROBE
+endif
 
 # The online client (`make ONLINE_CLIENT=1`, SDL with netplay): the game starts at the
 # multiplayer log-in, and leaving it quits -- a build for playing online and nothing else

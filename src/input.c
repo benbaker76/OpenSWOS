@@ -17,6 +17,16 @@ extern uint8_t  _ciaa_pra;
 #define HW_JOY0DAT  _joy0Dat
 #define HW_JOY1DAT  _joy1Dat
 #define HW_CIAA_PRA _ciaa_pra
+#elif defined(SWOS_OS_ALIVE)
+/* A match stepped from outside reads the frame's input (match_step.c), not the ports. */
+#include "amiga_os_alive.h"
+extern uint16_t _joy0Dat, _joy1Dat;
+extern uint8_t  _ciaa_pra;
+#define HW_JOY0DAT  (g_stepInput ? _joy0Dat  : *(volatile uint16_t *)0x00DFF00A)
+#define HW_JOY1DAT  (g_stepInput ? _joy1Dat  : *(volatile uint16_t *)0x00DFF00C)
+#define HW_CIAA_PRA (g_stepInput ? _ciaa_pra : *(volatile uint8_t  *)0x00BFE001)
+#define HW_POTGO    (*(volatile uint16_t *)0x00DFF034)
+#define HW_POTGOR   (*(volatile uint16_t *)0x00DFF016)
 #else
 #define HW_JOY0DAT  (*(volatile uint16_t *)0x00DFF00A)
 #define HW_JOY1DAT  (*(volatile uint16_t *)0x00DFF00C)

@@ -407,11 +407,16 @@ void GateKickSampleAndCrowd(uint16_t channel, uint16_t sfxId)
      * the last triggered SFX was CROWD_KEEPERSAVES (0x0F "aaah") or
      * CROWD_NEARMISS (0x12 "oooh") — both are crowd reactions that
      * should "unlock" the next kick sample. */
+    /* Not where the match must equal another machine's: the bit is the audio interrupt's and
+     * _lastKickSampleTick is match state. There the gate is on what is heard alone, in
+     * AudioChannelQueueNextWaveIfEnabled, as on SDL. */
+#if !defined(SWOS_AMIGA_NETPLAY) && !defined(SWOS_DET_PROBE)
     if (_audioDbgFlagA & 0x80)
     {
         if (_lastKickSampleTick != SFX_CROWD_KEEPERSAVES && _lastKickSampleTick != SFX_CROWD_NEARMISS)
             return;
     }
+#endif
 
     HandleKickSampleAndCrowd(channel, sfxId);
 }

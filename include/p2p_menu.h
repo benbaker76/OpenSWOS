@@ -4,7 +4,7 @@
 #ifndef P2P_MENU_H
 #define P2P_MENU_H
 
-#ifdef SWOS_SDL_BUILD
+#if defined(SWOS_SDL_BUILD) || defined(SWOS_AMIGA_NETPLAY)
 
 #include "swos_types.h"
 

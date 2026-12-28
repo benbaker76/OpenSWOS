@@ -27,6 +27,7 @@ matchmaking are SWOS 2020 menus, imported separately (docs/MENUS.md §10).
 | `scripts/netplay_test.sh` | recorded matches through the step, GGPO's synctest and two peers over loopback, compared frame by frame with plain runs |
 | `include/p2p_link.h`, `src/p2p_link.c` | the UDP handshake two players make before a match (§6) |
 | `include/p2p_menu.h`, `src/p2p_menu.c` | the direct-IP menu over it, JSON-only (§6, docs/MENUS.md §10); MULTIPLAYER itself opens the matchmaking flow (§7) |
+| `src/amiga_net_match.c`, `src/amiga_net_lobby.c` | the 68k Amiga's match driver and lobby, `NETPLAY=1` on `Makefile.amiga` only (docs/AMIGA_NETPLAY.md) |
 | `include/netplay_lobby.h`, `src/netplay_lobby.c` | the lobby's protocol: each side, the rules, START and its answer, rematch (§6) |
 | `src/online_menus.c` | the imported online menus' handlers (docs/MENUS.md §10) |
 | `include/audio_sfx_filter.h` | the gate every sound effect passes, so a rollback does not repeat them (§5) |
@@ -513,7 +514,7 @@ should ever be survivable rather than fatal.
 A frame GGPO plays again has already been played once, and the sound effects it started were
 heard then. Replaying them would repeat every kick, whistle and crowd chant of the rolled-back
 frames, up to eight frames late, once per rollback. Effects are now gated
-(`include/audio_sfx_filter.h`, installed by `netplay_match.c`):
+(`include/audio_sfx_filter.h`, installed by `netplay_match.c`; the filter itself is `src/sfx_again.c`, the Amiga's too):
 
 - Every effect a frame starts -- a preset (`AudioApplyPresetToChannels`) or a wave
   (`AudioChannelQueueNextWaveIfEnabled`), the only two ways the match starts one on SDL -- is

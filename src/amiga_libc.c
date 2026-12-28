@@ -327,6 +327,12 @@ char *strstr(const char *h, const char *n)
         if (*h == *n && strncmp(h, n, nl) == 0) return (char *)h;
     return NULL;
 }
+size_t strnlen(const char *s, size_t n)
+{
+    size_t i = 0;
+    while (i < n && s[i]) i++;
+    return i;
+}
 size_t strcspn(const char *s, const char *reject)
 {
     size_t i = 0;

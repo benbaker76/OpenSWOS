@@ -1,0 +1,739 @@
+{
+ "name": "amigaLobby",
+ "comment": "The Amiga's lobby (docs/AMIGA_NETPLAY.md): what SWOS 2020's mpGameSetupMenu is on the PC, on the Amiga's screen. Handlers in src/amiga_net_lobby.c; baked into SWOS2 by a NETPLAY=1 build.",
+ "menu_flags": {
+  "dos_redraw": true
+ },
+ "onInit": "amigaLobby_OnInit",
+ "onReturn": "amigaLobby_OnInit",
+ "onDraw": "amigaLobby_OnDraw",
+ "defaultEntry": 11,
+ "items": [
+  {
+   "kind": "entry",
+   "name": "header",
+   "coords": {
+    "x": 72,
+    "y": 0,
+    "w": 176,
+    "h": 16
+   },
+   "commands": [
+    {
+     "op": "text",
+     "flags": "0x10",
+     "literal": "MULTIPLAYER"
+    },
+    {
+     "op": "colors",
+     "frame_color": 1,
+     "background_color": 7
+    }
+   ]
+  },
+  {
+   "kind": "entry",
+   "name": "notice",
+   "coords": {
+    "x": 8,
+    "y": 18,
+    "w": 304,
+    "h": 10
+   },
+   "commands": [
+    {
+     "op": "text_no_ptr",
+     "flags": "0x0"
+    }
+   ]
+  },
+  {
+   "kind": "entry",
+   "name": "link",
+   "coords": {
+    "x": 8,
+    "y": 29,
+    "w": 304,
+    "h": 10
+   },
+   "commands": [
+    {
+     "op": "text_no_ptr",
+     "flags": "0x0"
+    }
+   ]
+  },
+  {
+   "kind": "entry",
+   "name": "name1",
+   "coords": {
+    "x": 8,
+    "y": 41,
+    "w": 86,
+    "h": 12
+   },
+   "commands": [
+    {
+     "op": "text_no_ptr",
+     "flags": "0x0"
+    },
+    {
+     "op": "colors",
+     "frame_color": 0,
+     "background_color": 7
+    }
+   ]
+  },
+  {
+   "kind": "entry",
+   "name": "team1",
+   "coords": {
+    "x": 98,
+    "y": 41,
+    "w": 112,
+    "h": 12
+   },
+   "commands": [
+    {
+     "op": "text_no_ptr",
+     "flags": "0x0"
+    },
+    {
+     "op": "colors",
+     "frame_color": 0,
+     "background_color": 7
+    }
+   ]
+  },
+  {
+   "kind": "entry",
+   "name": "tactic1",
+   "coords": {
+    "x": 214,
+    "y": 41,
+    "w": 52,
+    "h": 12
+   },
+   "commands": [
+    {
+     "op": "text_no_ptr",
+     "flags": "0x0"
+    },
+    {
+     "op": "colors",
+     "frame_color": 0,
+     "background_color": 7
+    }
+   ]
+  },
+  {
+   "kind": "entry",
+   "name": "ready1",
+   "coords": {
+    "x": 270,
+    "y": 41,
+    "w": 42,
+    "h": 12
+   },
+   "commands": [
+    {
+     "op": "text_no_ptr",
+     "flags": "0x0"
+    },
+    {
+     "op": "colors",
+     "frame_color": 0,
+     "background_color": 7
+    }
+   ]
+  },
+  {
+   "kind": "entry",
+   "name": "name2",
+   "coords": {
+    "x": 8,
+    "y": 55,
+    "w": 86,
+    "h": 12
+   },
+   "commands": [
+    {
+     "op": "text_no_ptr",
+     "flags": "0x0"
+    },
+    {
+     "op": "colors",
+     "frame_color": 0,
+     "background_color": 7
+    }
+   ]
+  },
+  {
+   "kind": "entry",
+   "name": "team2",
+   "coords": {
+    "x": 98,
+    "y": 55,
+    "w": 112,
+    "h": 12
+   },
+   "commands": [
+    {
+     "op": "text_no_ptr",
+     "flags": "0x0"
+    },
+    {
+     "op": "colors",
+     "frame_color": 0,
+     "background_color": 7
+    }
+   ]
+  },
+  {
+   "kind": "entry",
+   "name": "tactic2",
+   "coords": {
+    "x": 214,
+    "y": 55,
+    "w": 52,
+    "h": 12
+   },
+   "commands": [
+    {
+     "op": "text_no_ptr",
+     "flags": "0x0"
+    },
+    {
+     "op": "colors",
+     "frame_color": 0,
+     "background_color": 7
+    }
+   ]
+  },
+  {
+   "kind": "entry",
+   "name": "ready2",
+   "coords": {
+    "x": 270,
+    "y": 55,
+    "w": 42,
+    "h": 12
+   },
+   "commands": [
+    {
+     "op": "text_no_ptr",
+     "flags": "0x0"
+    },
+    {
+     "op": "colors",
+     "frame_color": 0,
+     "background_color": 7
+    }
+   ]
+  },
+  {
+   "kind": "entry",
+   "name": "pick",
+   "coords": {
+    "x": 8,
+    "y": 71,
+    "w": 98,
+    "h": 13
+   },
+   "commands": [
+    {
+     "op": "text",
+     "flags": "0x0",
+     "literal": "TEAM"
+    },
+    {
+     "op": "colors",
+     "frame_color": 0,
+     "background_color": 13
+    },
+    {
+     "op": "nav",
+     "left": -1,
+     "right": 12,
+     "up": -1,
+     "down": 15
+    },
+    {
+     "op": "onselect_fire",
+     "func": "amigaLobby_pick_OnSelect"
+    }
+   ]
+  },
+  {
+   "kind": "entry",
+   "name": "lineup",
+   "coords": {
+    "x": 110,
+    "y": 71,
+    "w": 100,
+    "h": 13
+   },
+   "commands": [
+    {
+     "op": "text",
+     "flags": "0x0",
+     "literal": "LINE-UP"
+    },
+    {
+     "op": "colors",
+     "frame_color": 0,
+     "background_color": 13
+    },
+    {
+     "op": "nav",
+     "left": 11,
+     "right": 13,
+     "up": -1,
+     "down": 15
+    },
+    {
+     "op": "onselect_fire",
+     "func": "amigaLobby_lineup_OnSelect"
+    }
+   ]
+  },
+  {
+   "kind": "entry",
+   "name": "go",
+   "coords": {
+    "x": 214,
+    "y": 71,
+    "w": 98,
+    "h": 13
+   },
+   "commands": [
+    {
+     "op": "text_no_ptr",
+     "flags": "0x0"
+    },
+    {
+     "op": "colors",
+     "frame_color": 0,
+     "background_color": 14
+    },
+    {
+     "op": "nav",
+     "left": 12,
+     "right": -1,
+     "up": -1,
+     "down": 17
+    },
+    {
+     "op": "onselect_fire",
+     "func": "amigaLobby_go_OnSelect"
+    }
+   ]
+  },
+  {
+   "kind": "entry",
+   "name": "lengthLabel",
+   "coords": {
+    "x": 8,
+    "y": 88,
+    "w": 86,
+    "h": 12
+   },
+   "commands": [
+    {
+     "op": "text",
+     "flags": "0x0",
+     "literal": "GAME LENGTH"
+    },
+    {
+     "op": "colors",
+     "frame_color": 0,
+     "background_color": 7
+    }
+   ]
+  },
+  {
+   "kind": "entry",
+   "name": "length",
+   "coords": {
+    "x": 98,
+    "y": 88,
+    "w": 60,
+    "h": 12
+   },
+   "commands": [
+    {
+     "op": "text_no_ptr",
+     "flags": "0x0"
+    },
+    {
+     "op": "colors",
+     "frame_color": 0,
+     "background_color": 13
+    },
+    {
+     "op": "nav",
+     "left": -1,
+     "right": 17,
+     "up": 11,
+     "down": 19
+    },
+    {
+     "op": "onselect_fire",
+     "func": "amigaLobby_length_OnSelect"
+    }
+   ]
+  },
+  {
+   "kind": "entry",
+   "name": "pitchLabel",
+   "coords": {
+    "x": 162,
+    "y": 88,
+    "w": 86,
+    "h": 12
+   },
+   "commands": [
+    {
+     "op": "text",
+     "flags": "0x0",
+     "literal": "PITCH"
+    },
+    {
+     "op": "colors",
+     "frame_color": 0,
+     "background_color": 7
+    }
+   ]
+  },
+  {
+   "kind": "entry",
+   "name": "pitch",
+   "coords": {
+    "x": 252,
+    "y": 88,
+    "w": 60,
+    "h": 12
+   },
+   "commands": [
+    {
+     "op": "text_no_ptr",
+     "flags": "0x0"
+    },
+    {
+     "op": "colors",
+     "frame_color": 0,
+     "background_color": 13
+    },
+    {
+     "op": "nav",
+     "left": 15,
+     "right": -1,
+     "up": 12,
+     "down": 21
+    },
+    {
+     "op": "onselect_fire",
+     "func": "amigaLobby_pitch_OnSelect"
+    }
+   ]
+  },
+  {
+   "kind": "entry",
+   "name": "maxSubsLabel",
+   "coords": {
+    "x": 8,
+    "y": 102,
+    "w": 86,
+    "h": 12
+   },
+   "commands": [
+    {
+     "op": "text",
+     "flags": "0x0",
+     "literal": "MAX SUBS"
+    },
+    {
+     "op": "colors",
+     "frame_color": 0,
+     "background_color": 7
+    }
+   ]
+  },
+  {
+   "kind": "entry",
+   "name": "maxSubs",
+   "coords": {
+    "x": 98,
+    "y": 102,
+    "w": 60,
+    "h": 12
+   },
+   "commands": [
+    {
+     "op": "text_no_ptr",
+     "flags": "0x0"
+    },
+    {
+     "op": "colors",
+     "frame_color": 0,
+     "background_color": 13
+    },
+    {
+     "op": "nav",
+     "left": -1,
+     "right": 21,
+     "up": 15,
+     "down": 23
+    },
+    {
+     "op": "onselect_fire",
+     "func": "amigaLobby_maxSubs_OnSelect"
+    }
+   ]
+  },
+  {
+   "kind": "entry",
+   "name": "minSubsLabel",
+   "coords": {
+    "x": 162,
+    "y": 102,
+    "w": 86,
+    "h": 12
+   },
+   "commands": [
+    {
+     "op": "text",
+     "flags": "0x0",
+     "literal": "MIN SUBS"
+    },
+    {
+     "op": "colors",
+     "frame_color": 0,
+     "background_color": 7
+    }
+   ]
+  },
+  {
+   "kind": "entry",
+   "name": "minSubs",
+   "coords": {
+    "x": 252,
+    "y": 102,
+    "w": 60,
+    "h": 12
+   },
+   "commands": [
+    {
+     "op": "text_no_ptr",
+     "flags": "0x0"
+    },
+    {
+     "op": "colors",
+     "frame_color": 0,
+     "background_color": 13
+    },
+    {
+     "op": "nav",
+     "left": 19,
+     "right": -1,
+     "up": 17,
+     "down": 25
+    },
+    {
+     "op": "onselect_fire",
+     "func": "amigaLobby_minSubs_OnSelect"
+    }
+   ]
+  },
+  {
+   "kind": "entry",
+   "name": "legsLabel",
+   "coords": {
+    "x": 8,
+    "y": 116,
+    "w": 86,
+    "h": 12
+   },
+   "commands": [
+    {
+     "op": "text",
+     "flags": "0x0",
+     "literal": "CUP TIE"
+    },
+    {
+     "op": "colors",
+     "frame_color": 0,
+     "background_color": 7
+    }
+   ]
+  },
+  {
+   "kind": "entry",
+   "name": "legs",
+   "coords": {
+    "x": 98,
+    "y": 116,
+    "w": 60,
+    "h": 12
+   },
+   "commands": [
+    {
+     "op": "text_no_ptr",
+     "flags": "0x0"
+    },
+    {
+     "op": "colors",
+     "frame_color": 0,
+     "background_color": 13
+    },
+    {
+     "op": "nav",
+     "left": -1,
+     "right": 25,
+     "up": 19,
+     "down": 27
+    },
+    {
+     "op": "onselect_fire",
+     "func": "amigaLobby_legs_OnSelect"
+    }
+   ]
+  },
+  {
+   "kind": "entry",
+   "name": "tieLabel",
+   "coords": {
+    "x": 162,
+    "y": 116,
+    "w": 86,
+    "h": 12
+   },
+   "commands": [
+    {
+     "op": "text",
+     "flags": "0x0",
+     "literal": "IF LEVEL"
+    },
+    {
+     "op": "colors",
+     "frame_color": 0,
+     "background_color": 7
+    }
+   ]
+  },
+  {
+   "kind": "entry",
+   "name": "tie",
+   "coords": {
+    "x": 252,
+    "y": 116,
+    "w": 60,
+    "h": 12
+   },
+   "commands": [
+    {
+     "op": "text_no_ptr",
+     "flags": "0x0"
+    },
+    {
+     "op": "colors",
+     "frame_color": 0,
+     "background_color": 13
+    },
+    {
+     "op": "nav",
+     "left": 23,
+     "right": -1,
+     "up": 21,
+     "down": 28
+    },
+    {
+     "op": "onselect_fire",
+     "func": "amigaLobby_tie_OnSelect"
+    }
+   ]
+  },
+  {
+   "kind": "entry",
+   "name": "chat",
+   "coords": {
+    "x": 8,
+    "y": 136,
+    "w": 304,
+    "h": 10
+   },
+   "commands": [
+    {
+     "op": "text_no_ptr",
+     "flags": "0x0"
+    }
+   ]
+  },
+  {
+   "kind": "entry",
+   "name": "start",
+   "coords": {
+    "x": 37,
+    "y": 156,
+    "w": 100,
+    "h": 15
+   },
+   "commands": [
+    {
+     "op": "text",
+     "flags": "0x0",
+     "literal": "START"
+    },
+    {
+     "op": "colors",
+     "frame_color": 0,
+     "background_color": 14
+    },
+    {
+     "op": "nav",
+     "left": -1,
+     "right": 28,
+     "up": 23,
+     "down": -1
+    },
+    {
+     "op": "onselect_fire",
+     "func": "amigaLobby_start_OnSelect"
+    }
+   ]
+  },
+  {
+   "kind": "entry",
+   "name": "exit",
+   "coords": {
+    "x": 183,
+    "y": 156,
+    "w": 100,
+    "h": 15
+   },
+   "commands": [
+    {
+     "op": "text",
+     "flags": "0x0",
+     "literal": "EXIT"
+    },
+    {
+     "op": "colors",
+     "frame_color": 0,
+     "background_color": 12
+    },
+    {
+     "op": "nav",
+     "left": 27,
+     "right": -1,
+     "up": 25,
+     "down": -1
+    },
+    {
+     "op": "onselect_fire",
+     "func": "amigaLobby_exit_OnSelect"
+    }
+   ]
+  }
+ ]
+}
