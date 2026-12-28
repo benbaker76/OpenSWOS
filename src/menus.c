@@ -547,37 +547,46 @@ void InitMainMenuStuff(void)
 }
 
 /* ================================================================
- * SaveOptions  (SWOS2.s line 69187)
+ * SaveOptions / RestoreOptions  (SWOS2.s line 69187 / 69198)
  *
- * Copies 6 consecutive uint16_t values starting at gameLength
- * into a save area (saveGameLength) for later restore.
+ * Saves and restores the 6 option words (gameLength, autoReplays,
+ * menuMusic, autoSaveHighlights, allPlayerTeamsEqual, pitchType)
+ * in saveGameLength. Copy each symbol explicitly rather than walking
+ * &gameLength + 0..5: the linker is free to reorder separate BSS/common
+ * globals (e.g. Mach-O ld64 sorts __common alphabetically, placing
+ * _gameType right after _gameLength inside the 12-byte range).
  * ================================================================ */
-__attribute__((used, externally_visible, optimize("no-tree-loop-distribute-patterns")))
-void SaveOptions(void)
+static void save_opt_u16(uint8_t *dst, uint16_t v)
 {
-    uint16_t *src = &_gameLength;
-    uint16_t *dst = (uint16_t *)_saveGameLength;
-    int16_t i;
-    for (i = 5; i >= 0; i--) {
-        *dst++ = *src++;
-    }
+    dst[0] = (uint8_t)(v & 0xFFu);
+    dst[1] = (uint8_t)(v >> 8);
 }
 
-/* ================================================================
- * RestoreOptions  (SWOS2.s line 69198)
- *
- * Restores 6 consecutive uint16_t values from saveGameLength
- * back into gameLength area.
- * ================================================================ */
-__attribute__((used, externally_visible, optimize("no-tree-loop-distribute-patterns")))
+static uint16_t load_opt_u16(const uint8_t *src)
+{
+    return (uint16_t)((uint16_t)src[0] | ((uint16_t)src[1] << 8));
+}
+
+__attribute__((used, externally_visible))
+void SaveOptions(void)
+{
+    save_opt_u16(&_saveGameLength[0],  _gameLength);
+    save_opt_u16(&_saveGameLength[2],  _autoReplays);
+    save_opt_u16(&_saveGameLength[4],  _menuMusic);
+    save_opt_u16(&_saveGameLength[6],  _autoSaveHighlights);
+    save_opt_u16(&_saveGameLength[8],  _allPlayerTeamsEqual);
+    save_opt_u16(&_saveGameLength[10], _pitchType);
+}
+
+__attribute__((used, externally_visible))
 void RestoreOptions(void)
 {
-    uint16_t *src = (uint16_t *)_saveGameLength;
-    uint16_t *dst = &_gameLength;
-    int16_t i;
-    for (i = 5; i >= 0; i--) {
-        *dst++ = *src++;
-    }
+    _gameLength          = load_opt_u16(&_saveGameLength[0]);
+    _autoReplays         = load_opt_u16(&_saveGameLength[2]);
+    _menuMusic           = load_opt_u16(&_saveGameLength[4]);
+    _autoSaveHighlights  = load_opt_u16(&_saveGameLength[6]);
+    _allPlayerTeamsEqual = load_opt_u16(&_saveGameLength[8]);
+    _pitchType           = load_opt_u16(&_saveGameLength[10]);
 }
 
 /* ================================================================
