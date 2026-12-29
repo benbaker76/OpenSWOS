@@ -351,6 +351,13 @@ int16_t Hud_PictureShiftY(const Sprite *spr)
 {
     extern Sprite _currentTimeSprite, _big_S_Sprite;
     const int16_t extra = RENDER_EXTRA_Y;
+#ifdef SWOS_SDL_BUILD
+    extern int Platform_HiddenRows(void);
+    /* (SCALING PIXEL PERFECT may hide the picture's first row, where the PC's name stands: that much lower) */
+    if (_gDosView && spr == &_currentPlayerNameSprite && _currentPlayerIndicatorPosition != 1 &&
+        _currentPlayerIndicatorPosition != 2 && _currentPlayerIndicatorPosition != 3)
+        return (int16_t)Platform_HiddenRows();
+#endif
     if (!extra || spr == &_currentTimeSprite || spr == &_big_S_Sprite)
         return 0;
     if (spr == &_currentPlayerNameSprite)

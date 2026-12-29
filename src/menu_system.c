@@ -2406,6 +2406,7 @@ int MenuSystem_ScrollAtEdge(int down)
 {
     const Menu *menu = (const Menu *)_currentMenu;
     const MenuEntry *cur = menu->selectedEntry;
+#ifdef SWOS_SDL_BUILD
     {   /* (the replays' arrows are above and below their lists: replays_menu.c) */
         extern int32_t ReplaysMenu_ScrollAtEdge(int32_t down);
         if (ReplaysMenu_ScrollAtEdge(down)) {
@@ -2413,6 +2414,7 @@ int MenuSystem_ScrollAtEdge(int down)
             return 1;
         }
     }
+#endif
     MenuEntry *a = scroll_arrow(down);
     if (!a || !cur || !(cur == a || ((int)cur->x < (int)a->x && (int)cur->y < (int)a->y + (int)a->dwHeight &&
                                      (int)a->y < (int)cur->y + (int)cur->dwHeight)))

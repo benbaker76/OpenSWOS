@@ -229,8 +229,9 @@ static int handler(void *user, const char *section,
         } else if (eqi(name, "crt_corners")) {
             int n = atoi(value); if (n >= 0 && n <= 100) opts->crt_corners = n;
         } else if (eqi(name, "scaling")) {
+            opts->pixel_perfect = eqi(value, "pixel_perfect");
             if      (eqi(value, "smooth")) opts->scaling_smooth = 1;
-            else if (eqi(value, "sharp"))  opts->scaling_smooth = 0;
+            else if (eqi(value, "sharp") || opts->pixel_perfect) opts->scaling_smooth = 0;
         } else if (eqi(name, "render_driver")) {
             snprintf(opts->render_driver, sizeof opts->render_driver, "%s", value);
         } else if (eqi(name, "fullscreen")) {
@@ -634,7 +635,7 @@ static int settings_build(const PlatformInitOptions *opts, IniEntry *items, char
     SETTING(n) = (IniEntry){ "video",  "renderer",   "; renderer: accel (the GPU presenter, else SDL's) | sdl (SDL's renderer) | software", renderer_str(opts->renderer) };
     SETTING(n) = (IniEntry){ "video",  "vsync",      "; vsync: true | false  (accel renderer only)", opts->vsync ? "true" : "false" };
     SETTING(n) = (IniEntry){ "video",  "subpixel_scroll", "; subpixel_scroll: true | false. Smooths scrolling by shifting the frame by the camera's sub-pixel remainder. Never blurs. Off = compare", opts->subpixel_scroll ? "true" : "false" };
-    SETTING(n) = (IniEntry){ "video",  "scaling",    "; scaling: sharp | smooth. A fullscreen scale is rarely a whole number (1080/272 = 3.97), so a plain nearest copy makes some pixels bigger than others. smooth evens them", opts->scaling_smooth ? "smooth" : "sharp" };
+    SETTING(n) = (IniEntry){ "video",  "scaling",    "; scaling: sharp | smooth | pixel_perfect. A fullscreen scale is rarely a whole number (1080/272 = 3.97), so a plain nearest copy makes some pixels bigger than others. smooth evens them. pixel_perfect: whole multiples only, all pixels alike; a screen it does not fill leaves a border (1080p and 2160p it fills)", opts->scaling_smooth ? "smooth" : opts->pixel_perfect ? "pixel_perfect" : "sharp" };
     SETTING(n) = (IniEntry){ "video",  "crt_mask",   "; crt_mask: off | aperture | slot | scanlines. Synthetic CRT shadow-mask drawn over the finished frame. Costs one full-screen draw however many effects are on", crt_mask_str(opts->crt_mask) };
     SETTING(n) = (IniEntry){ "video",  "crt_mask_strength", "; crt_mask_strength: 0-100. How dark the grille's off-phase gets. 0 = invisible, 100 = black between phosphors", vbuf[4] };
     SETTING(n) = (IniEntry){ "video",  "crt_vignette", "; crt_vignette: 0-100. Darkens towards the corners like a tube's edges. 0 = off", vbuf[5] };
@@ -785,8 +786,8 @@ static int settings_build(const PlatformInitOptions *opts, IniEntry *items, char
         : "amiga" };
     SETTING(n) = (IniEntry){ "replays", "auto_save",
         "; auto_save: true | false — every match is recorded to LATEST.SRP in the save\n"
-        "; folder and can be watched from HIGHLIGHTS -> LOAD. true also keeps a dated\n"
-        "; copy of each (MMDDHHMM.SRP), so a match is not overwritten by the next one.",
+        "; folder and can be watched from HIGHLIGHTS -> MATCH REPLAYS. true also keeps a dated\n"
+        "; copy of each (replays/<year-month>/), so a match is not overwritten by the next one.",
         opts->replay_auto_save ? "true" : "false" };
     {
         static char vols[4][8];

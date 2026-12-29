@@ -53,7 +53,7 @@ values and comments are never rewritten or reordered.
 renderer=accel        ; accel (the GPU presenter, else SDL's) | sdl | software
 vsync=off             ; on | off — accel renderer only
 subpixel_scroll=on    ; on | off — smooth sub-pixel scrolling (see below)
-scaling=smooth        ; sharp | smooth — how the frame is scaled (see below)
+scaling=smooth        ; sharp | smooth | pixel_perfect — how the frame is scaled (see below)
 crt_mask=off          ; off | aperture | slot | scanlines — synthetic CRT
                       ; shadow mask over the finished frame (see below)
 crt_mask_strength=45  ; 0-100 — how dark the grille's off-phase gets
@@ -180,7 +180,7 @@ keeps MULTIPLAYER off. Every tweak is off online and in the test rigs.
                           Quantised to whole output pixels, so it never blurs;
                           inactive at 1x window scale, where there is no
                           sub-pixel resolution to use. Turn off to compare.
---scaling=<sharp|smooth>  How the frame is scaled to the window. Default:
+--scaling=<sharp|smooth|pixel_perfect>  How the frame is scaled to the window. Default:
                           smooth. A fullscreen scale is rarely a whole number
                           (1080/272 = 3.97), so a plain nearest copy gives one
                           source pixel 4 output pixels and its neighbour 3 —
@@ -277,6 +277,25 @@ the cost is one extra blit; measured at 3440x1440 it is 0.33 ms of a 20 ms
 frame, and it drops the edge-placement error from 0.42 to 0.10 output pixels.
 `SWOS.log` reports the factor it chose. `--scaling=sharp` restores the old
 single copy to compare.
+
+SETTINGS -> VIDEO -> SCALING has the three, taken at once: SOFT PIXELS (`smooth`), SHARP PIXELS
+(`sharp`) and **PIXEL PERFECT** (`pixel_perfect`, 2026-12-29, after SWOS United 1.0C): the picture only
+ever a whole number of times its size, every pixel as big as the next, the rest of the screen a border.
+Full screen, with the widened picture, the next whole number is taken when no more than 4 columns and 2
+rows of the picture stand past the screen's edges, and those are cut off evenly:
+
+| screen | shown | |
+|---|---|---|
+| 1920x1080 | 480x270 of 484x272 | 4x, filled |
+| 3840x2160 | 480x270 of 484x272 | 8x, filled |
+| 2560x1440 | 484x272 | 5x, a border |
+| 1280x720 | 484x272 | 2x, a border |
+
+Shown only: the frame, screenshots of it and the match are whole. A window that is no whole multiple gets
+a border too. `SWOS.log` says what it comes to (`[video] scaling=pixel_perfect`), and
+`SWOS_TEST_FULLSCREEN=WxH` takes the window for a full screen of that size, to test one without having it.
+SWOS United's draws a match in 240 lines for 720p and 1440p; that needs its GAME RESOLUTION, which
+OpenSWOS does not have.
 
 ### The launcher's options (launcher options, agent A)
 

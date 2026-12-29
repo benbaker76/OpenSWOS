@@ -597,8 +597,32 @@ static void wide_change(int32_t dir)
 static void scroll_show(char *o, int32_t c) { snprintf(o, (size_t)c, "%s", on_off(O()->subpixel_scroll)); }
 static void scroll_change(int32_t dir) { (void)dir; O()->subpixel_scroll = !O()->subpixel_scroll; later(); save(); }
 
-static void scaling_show(char *o, int32_t c) { snprintf(o, (size_t)c, "%s", O()->scaling_smooth ? "SMOOTH" : "SHARP"); }
-static void scaling_change(int32_t dir) { (void)dir; O()->scaling_smooth = !O()->scaling_smooth; later(); save(); }
+/* SCALING: SOFT PIXELS (smooth), SHARP PIXELS (sharp) or PIXEL PERFECT, at once; what the last comes
+ * to on this screen is said under the page. */
+extern void Platform_SetScaling(int smooth, int pixel_perfect);
+extern int  Platform_PerfectPicture(int *w, int *h, int *n);
+static int32_t scaling_now(void) { return O()->scaling_smooth ? 0 : O()->pixel_perfect ? 2 : 1; }
+static void scaling_show(char *o, int32_t c)
+{
+    static const char *const k[3] = { "SOFT PIXELS", "SHARP PIXELS", "PIXEL PERFECT" };
+    snprintf(o, (size_t)c, "%s", k[scaling_now()]);
+}
+static void scaling_change(int32_t dir)
+{
+    const int32_t to = step(scaling_now(), dir, 3);
+    O()->scaling_smooth = to == 0;
+    O()->pixel_perfect = to == 2;
+    Platform_SetScaling(to == 0, to == 2);
+    if (to == 2) {
+        int w = 0, h = 0, n = 0;
+        const int border = Platform_PerfectPicture(&w, &h, &n);
+        note(border < 0 ? "NO ROOM FOR WHOLE PIXELS AT THIS SIZE"
+             : border ? "ALL PIXELS THE SAME SIZE, WITH A BORDER" : "ALL PIXELS THE SAME SIZE, FILLS THE SCREEN");
+    } else {
+        note(to ? "FILLS THE SCREEN; SOME PIXELS LARGER THAN OTHERS" : "FILLS THE SCREEN WITH EVEN, SLIGHTLY SOFT PIXELS");
+    }
+    save();
+}
 
 static void monitor_show(char *o, int32_t c) { snprintf(o, (size_t)c, "%d", O()->screen + 1); }
 static void monitor_change(int32_t dir)

@@ -52,7 +52,7 @@ save directory:
 | `.TAC` | Custom tactics |
 | `.HIL` | Match highlights |
 | `.EDT` | Edited teams (e.g. `CUSTOMS.EDT`; also a SWOS-community interop format) |
-| `.SRP` | OpenSWOS whole-match replay (`src/replay_v2.c`): `LATEST.SRP` after every match, plus a dated `MMDDhhmm.SRP` copy under `[replays] auto_save` |
+| `.SRP` | OpenSWOS whole-match replay (`src/replay_v2.c`): `LATEST.SRP` after every match, plus a dated copy in `replays/<year-month>/` under `[replays] auto_save` (docs/SAVE_DATA.md "Match replays") |
 | `.RPL` | PC (DOS / SWOS 2020) whole-match replay — still played by the highlights viewer (`src/dos_replay_load.c`), no longer written by new matches |
 
 ## Save format & versioning

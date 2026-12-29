@@ -384,8 +384,19 @@ void GpuPresent_PictureRect(float *x, float *y, float *w, float *h)
 }
 
 /* Where the picture lands: SDL2's logical size, or the whole window (stretch). */
-static void picture_rect(int stretch, int lw, int lh)
+extern void Platform_PictureAt(int lw, int lh, int ow, int oh, int n, int *x, int *y);  /* platform_sdl.c */
+
+static void picture_rect(int stretch, int lw, int lh, int multiple)
 {
+    if (!stretch && multiple > 0 && lw > 0 && lh > 0) {     /* (SCALING PIXEL PERFECT) */
+        int x, y;
+        Platform_PictureAt(lw, lh, G.outW, G.outH, multiple, &x, &y);
+        G.picX = (float)x;
+        G.picY = (float)y;
+        G.picW = (float)(lw * multiple);
+        G.picH = (float)(lh * multiple);
+        return;
+    }
     if (stretch || lw <= 0 || lh <= 0) {
         G.picX = G.picY = 0.0f;
         G.picW = (float)G.outW;
@@ -572,7 +583,7 @@ int32_t GpuPresent_Begin(const GpuFrame *f, const uint8_t clear[3])
     s_clear[0] = clear ? clear[0] / 255.0f : 0.0f;
     s_clear[1] = clear ? clear[1] / 255.0f : 0.0f;
     s_clear[2] = clear ? clear[2] / 255.0f : 0.0f;
-    picture_rect(f ? f->stretch : 0, f ? f->w : 0, f ? f->h : 0);
+    picture_rect(f ? f->stretch : 0, f ? f->w : 0, f ? f->h : 0, f ? f->multiple : 0);
     G.frames++;
 #if defined(GPU_NATIVE)
     GpuNative_FrameBegin();             /* (GpuNative_FrameEnd in GpuPresent_End) */
