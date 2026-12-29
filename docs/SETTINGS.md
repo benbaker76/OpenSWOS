@@ -53,7 +53,7 @@ values and comments are never rewritten or reordered.
 renderer=accel        ; accel (the GPU presenter, else SDL's) | sdl | software
 vsync=off             ; on | off — accel renderer only
 subpixel_scroll=on    ; on | off — smooth sub-pixel scrolling (see below)
-scaling=smooth        ; sharp | smooth — how the frame is scaled (see below)
+scaling=smooth        ; sharp | smooth | pixel_perfect — how the frame is scaled (see below)
 crt_mask=off          ; off | aperture | slot | scanlines — synthetic CRT
                       ; shadow mask over the finished frame (see below)
 crt_mask_strength=45  ; 0-100 — how dark the grille's off-phase gets
@@ -180,7 +180,7 @@ keeps MULTIPLAYER off. Every tweak is off online and in the test rigs.
                           Quantised to whole output pixels, so it never blurs;
                           inactive at 1x window scale, where there is no
                           sub-pixel resolution to use. Turn off to compare.
---scaling=<sharp|smooth>  How the frame is scaled to the window. Default:
+--scaling=<sharp|smooth|pixel_perfect>  How the frame is scaled to the window. Default:
                           smooth. A fullscreen scale is rarely a whole number
                           (1080/272 = 3.97), so a plain nearest copy gives one
                           source pixel 4 output pixels and its neighbour 3 —
@@ -278,6 +278,25 @@ frame, and it drops the edge-placement error from 0.42 to 0.10 output pixels.
 `SWOS.log` reports the factor it chose. `--scaling=sharp` restores the old
 single copy to compare.
 
+SETTINGS -> VIDEO -> SCALING has the three, taken at once: SOFT PIXELS (`smooth`), SHARP PIXELS
+(`sharp`) and **PIXEL PERFECT** (`pixel_perfect`, 2026-12-29, after SWOS United 1.0C): the picture only
+ever a whole number of times its size, every pixel as big as the next, the rest of the screen a border.
+Full screen, with the widened picture, the next whole number is taken when no more than 4 columns and 2
+rows of the picture stand past the screen's edges, and those are cut off evenly:
+
+| screen | shown | |
+|---|---|---|
+| 1920x1080 | 480x270 of 484x272 | 4x, filled |
+| 3840x2160 | 480x270 of 484x272 | 8x, filled |
+| 2560x1440 | 484x272 | 5x, a border |
+| 1280x720 | 484x272 | 2x, a border |
+
+Shown only: the frame, screenshots of it and the match are whole. A window that is no whole multiple gets
+a border too. `SWOS.log` says what it comes to (`[video] scaling=pixel_perfect`), and
+`SWOS_TEST_FULLSCREEN=WxH` takes the window for a full screen of that size, to test one without having it.
+SWOS United's draws a match in 240 lines for 720p and 1440p; that needs its GAME RESOLUTION, which
+OpenSWOS does not have.
+
 ### The launcher's options (launcher options, agent A)
 
 The SWOS United Launcher (a SWOS 2020-style front end) set these with SWOS 2020's command-line
@@ -345,9 +364,11 @@ unchanged), and an online match plays the same whatever either player has set.
 | KIT COLOURS | `[graphics] kit_colours = extended \| original` (extended) | — | which kits are too alike, so that one team changes: extended judges by how alike the colours look (CIEDE2000, worked out by `scripts/gen_kit_variants.py`), original by the original's two tables. A net game plays extended only when both players have it on (the lobby; the match setup); a recording from before is played by the original's. From the next match |
 | GK/REF CLASH KITS | `[graphics] clash_kits = true \| false` (true) | SWOS 2020's GK/REF CLASH KITS | with KIT COLOURS extended: the keepers in dark green, and when a team's shirt is too alike (CIEDE2000, as the kits) in the colour that differs most from both teams -- emerald or lime, else silver, else any colour; the referee in black, and when a team's shirt is too alike in the referee colour that differs most from both teams and the keepers (also when the keepers had to change to a colour too like black) (neon yellow, cyan, lilac, light orange; failing those, any colour): `scripts/kit_variants/kit_variants.json` "officials". With original: the keepers in green (grey if a team wears green) and the referee in yellow (light blue if a team wears yellow) when either team wears a dark kit (black, blue, burgundy), as SWOS 2020. `src/clash_kits.c`, as SWOS 2020: only the shirt (colour 8) changes, never the drop shadow. The original referee, black all over, is drawn as SWOS 2020's DLC referee-clashkit (his shirt in colour 8) while it is on; a DLC referee with such a shirt keeps his own. Drawing only, no effect online. From the next match |
 | PITCH PALETTE | `[video] improved_pitch_palette = true \| false` (false) | `--improved-pitch-palette` | the wet and soft pitches' grass has two stripes of one colour in the original; SWOS 2020 lightens the second (its `pitchWetColorTable[7]` 72 -> 79, `pitchSoftColorTable[7]` 56 -> 62): here palette entry 9's green, DOS 36 -> 39 and 28 -> 31 (six bits), Amiga 9 -> 10 and 7 -> 8 (four). A pitch drawn from a map (the pitchmaps mod) keeps the map's colours. From the next match |
-| KITS ON THE RESULT | `[mod.display2020] kits = on \| off` (on) | `--new-show-result` | the `display2020` mod (canonical, off by default; OPTIONS -> MODS turns it on): each side's kit under its name on the result, the names 14 further out on a wide screen |
+| KITS ON THE RESULT | `[mod.display2020] kits = on \| off` (on) | `--new-show-result` | the `display2020` mod (canonical, off by default; OPTIONS -> MODS turns it on): each side's kit, 10 x 15, above its name on the result, at the score's end of it. Online the players' names are under the teams' with this mod on, whatever the setting |
 | RESULT BAND | `[mod.display2020] band = smooth \| game \| off` (smooth) | `--remove-darken-banner` | the result's band: darkened evenly across the width, the game's own grid, or none (SWOS 2020's flag turns its darkening off) |
-| SCOREBOARD | `[mod.scoreboard] corner` | `--new-scoreboard=1..4` | the scoreboard mod's corner (docs/MODS.md §35); SWOS United's first display2020 drew the same board top left, so it is not drawn there twice |
+| SCOREBOARD | `[mod.scoreboard] corner` | `--new-scoreboard=1..4` | the scoreboard mod's corner (docs/MODS.md §35) |
+| SCORE CLOCK | `[mod.scoreboard] clock = compact \| full` (compact) | — | the scoreboard mod's: the small box, or (SWOS United 1.0C) a row a side with its name, kit and goals and the minute under them. With the mod off, the game's own. Whole-match replays show the same one |
+| NAMES ONLINE | `[mod.scoreboard] names = players \| teams` (players) | — | whose names the full score clock shows in an online match, and in a replay of one |
 
 A row for a mod's setting shows MOD OFF while that mod is off. `--settings-menus-selftest`
 checks the page's rows, the filters' answers (`PixelFilter_SelfTest`), purple's menu colour and

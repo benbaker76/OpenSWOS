@@ -194,7 +194,8 @@ static void print_usage(const char *argv0)
         "                            the presented frame by the remainder. Quantised to\n"
         "                            whole output pixels, so it never blurs. Turn it off\n"
         "                            to compare.\n"
-        "  --scaling=<sharp|smooth>  How the frame is scaled to the window (default\n"
+        "  --scaling=<sharp|smooth|pixel_perfect>\n"
+        "                            How the frame is scaled to the window (default\n"
         "                            smooth). A fullscreen scale is rarely a whole\n"
         "                            number (1080/272 = 3.97), so a plain nearest copy\n"
         "                            gives one source pixel 4 output pixels and its\n"
@@ -203,6 +204,8 @@ static void print_usage(const char *argv0)
         "                            number first, then resamples only the leftover\n"
         "                            fraction. 'sharp' is the old single nearest copy.\n"
         "                            Both are no-ops at a whole-number scale.\n"
+        "                            'pixel_perfect' shows whole multiples only, with a\n"
+        "                            border where they do not fill the screen.\n"
         "  --vsync=<on|off>          Sync frame presents to monitor vblank.\n"
         "                            Default: off. Only applies to --renderer=accel.\n"
         "                            Turn on if you see screen tearing; the manual\n"
@@ -415,6 +418,9 @@ static const char *match_kv(const char *arg, const char *key)
 
 /* The widescreen width for a display of dw x dh (resolution=auto: its desktop mode). *aspect
  * (optional): the width before the display's own cap. */
+static int s_videoNarrow;               /* the picture is the view's own, not widened (Video_WidescreenChanged) */
+int Video_Widened(void) { return !s_videoNarrow; }
+
 int Video_WideWidth(int dw, int dh, int *aspect)
 {
     int w = (int)((long)SCREEN_HEIGHT * dw / (dh > 0 ? dh : 1));
@@ -441,7 +447,6 @@ int Video_WideWidth(int dw, int dh, int *aspect)
  * (Video_ApplyDisplayChange): a match or replay on screen keeps the width it started with. */
 static int s_videoFollows;              /* widescreen + resolution=auto */
 static int s_videoPending;
-static int s_videoNarrow;               /* the picture is the view's own, not widened (Video_WidescreenChanged) */
 
 void Video_DisplayChanged(int dw, int dh)
 {
@@ -1012,10 +1017,11 @@ int main(int argc, char **argv)
                 return 1;
             }
         } else if ((v = match_kv(a, "scaling")) != NULL) {
+            opts.pixel_perfect = strcmp(v, "pixel_perfect") == 0;
             if (strcmp(v, "smooth") == 0)     opts.scaling_smooth = 1;
-            else if (strcmp(v, "sharp") == 0) opts.scaling_smooth = 0;
+            else if (strcmp(v, "sharp") == 0 || opts.pixel_perfect) opts.scaling_smooth = 0;
             else {
-                fprintf(stderr, "Invalid --scaling value '%s' (expected sharp|smooth)\n", v);
+                fprintf(stderr, "Invalid --scaling value '%s' (expected sharp|smooth|pixel_perfect)\n", v);
                 return 1;
             }
         } else if ((v = match_kv(a, "audio")) != NULL) {

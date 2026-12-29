@@ -104,6 +104,10 @@ and shows a QR code (`include/phone_copy.h` is the whole protocol; the setup's e
   ("starts again to do it: anything not saved is lost") and restarts through `RestartActivity`, in a
   process of its own (`:restart`), with `&ok=1` on the link so the game does not ask twice. Until
   the game has its data (`gamePlaying`, over JNI) a link is kept for it as it is.
+- **After a copy the game starts again** (`start_again` in `src/mobile.c`, `startAgain` in the
+  activity): the mods, the sounds and the graphics were set up before the data was there, and the
+  first start played no match sound. iOS has no way to start an app again: there it closes, and the
+  player opens it.
 - **Without the code**, COPY FROM MY COMPUTER broadcasts `PHONE_COPY_ASK` on UDP 38630 and the setup
   answers with its port and key. Android only in practice: iOS sends a broadcast only with an
   entitlement Apple grants (`com.apple.developer.networking.multicast`).

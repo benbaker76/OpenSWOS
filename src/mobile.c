@@ -291,6 +291,37 @@ static void playing(void)
 #endif
 }
 
+/* The game started again, now that its data is there. What main() set up before this check -- the
+ * mods, the sounds, MATCH GRAPHICS -- was decided without the data: the first start after the copy
+ * had no match sound, and none of the mods that came with it. Android only (OpenSWOSActivity.
+ * startAgain; it ends this process); iOS gives an app no way to start itself again. Returns only
+ * if it could not. */
+#ifdef SWOS_ANDROID_BUILD
+static void start_again(void)
+{
+    JNIEnv *env = (JNIEnv *)SDL_AndroidGetJNIEnv();
+    jobject act = (jobject)SDL_AndroidGetActivity();
+    int asked = 0;
+    if (!env || !act)
+        return;
+    fprintf(stderr, "[mobile] the game's data is there: starting again with it\n");
+    jclass cls = (*env)->GetObjectClass(env, act);
+    jmethodID m = (*env)->GetMethodID(env, cls, "startAgain", "()V");
+    if (m) {
+        (*env)->CallVoidMethod(env, act, m);
+        asked = 1;
+    }
+    if ((*env)->ExceptionCheck(env)) {
+        (*env)->ExceptionClear(env);
+        asked = 0;
+    }
+    (*env)->DeleteLocalRef(env, cls);
+    (*env)->DeleteLocalRef(env, act);
+    for (int i = 0; asked && i < 500; i++)          /* (the process ends in here) */
+        SDL_Delay(10);
+    fprintf(stderr, "[mobile] could not start again: playing on, the mods and sounds are the next start's\n");
+}
+#endif
 
 static int have_game_data(void)
 {
@@ -326,7 +357,9 @@ static int copy_from(const PhoneFetchSetup *from, PlatformInitOptions *opts, con
     const int ok = PhoneFetch_Copy(from, swos_assets_dir(), iniPath, Platform_ShowProgress, err, sizeof err);
     if (ok) {
         Settings_Load(opts, iniPath);
+#ifdef SWOS_ANDROID_BUILD
         ask(PROJECT_NAME, "The game's data is copied. Have fun!", "Play", NULL);
+#endif
     } else
         ask(PROJECT_NAME ": the copy did not work", err, "OK", NULL);
     return ok;
@@ -335,11 +368,13 @@ static int copy_from(const PhoneFetchSetup *from, PlatformInitOptions *opts, con
 /* The original game's data: made by OpenSWOS Setup on a PC or Mac and copied over -- over
  * Wi-Fi from the setup (src/phone_fetch.c), or by hand into the assets folder. A link from the
  * setup copies it (again, when there is data already). Without data, how to get it, until there
- * is some or the player gives up: 0, the game cannot start. */
+ * is some or the player gives up: 0, the game cannot start. New data is the next start's
+ * (start_again): Android starts again by itself, on iOS the player does (0 too). */
 int Mobile_CheckGameData(PlatformInitOptions *opts, const char *iniPath)
 {
     char link[512];
     PhoneFetchSetup from;
+    int fresh = !have_game_data();                  /* data that was not there when main() looked */
     PhoneFetch_Tidy(swos_assets_dir());
     if (pending_link(link, sizeof link)) {
         fprintf(stderr, "[mobile] opened by %s\n", link);
@@ -348,7 +383,7 @@ int Mobile_CheckGameData(PlatformInitOptions *opts, const char *iniPath)
         else if (!have_game_data() || strstr(link, "&ok=1") ||    /* (asked before the restart) */
                  ask(PROJECT_NAME, "Copy the game's data from " PROJECT_SETUP_NAME " again? It replaces the data on this phone.",
                      "Copy", "Not now"))
-            copy_from(&from, opts, iniPath);
+            fresh |= copy_from(&from, opts, iniPath);
     }
     while (!have_game_data()) {
         fprintf(stderr, "[mobile] no game data in %s\n", swos_assets_dir());
@@ -377,6 +412,14 @@ int Mobile_CheckGameData(PlatformInitOptions *opts, const char *iniPath)
         } else
             ask(PROJECT_NAME, "No " PROJECT_SETUP_NAME " answered on this Wi-Fi. Open it on its phone screen "
                 "and scan its QR code with this phone's camera.", "OK", NULL);
+    }
+    if (fresh) {
+#ifdef SWOS_ANDROID_BUILD
+        start_again();
+#else
+        ask(PROJECT_NAME, "The game's data is copied. Open " PROJECT_NAME " again to play. Have fun!", "Close", NULL);
+        return 0;
+#endif
     }
     playing();
     return 1;

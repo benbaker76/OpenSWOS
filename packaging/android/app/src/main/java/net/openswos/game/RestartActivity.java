@@ -5,7 +5,8 @@ import android.content.Intent;
 import android.os.Bundle;
 import android.os.Process;
 
-/* Starts the game again with a link (OpenSWOSActivity.onNewIntent): run in a process of its own
+/* Starts the game again, with a link (OpenSWOSActivity.onNewIntent) or once its data is copied
+ * (startAgain): run in a process of its own
  * (":restart", AndroidManifest.xml), it makes sure the game's process is gone, starts the game's
  * activity afresh with the link, and goes. */
 public class RestartActivity extends Activity {

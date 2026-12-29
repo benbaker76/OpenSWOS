@@ -24,7 +24,10 @@
 #ifdef SWOS_SDL_BUILD
 #include <stdint.h>
 
-enum { HUDBOX_SOLID, HUDBOX_SHADE, HUDBOX_CLEAR };   /* (CLEAR: only what the contents drew) */
+enum { HUDBOX_SOLID, HUDBOX_SHADE, HUDBOX_CLEAR,    /* (CLEAR: only what the contents drew) */
+       HUDBOX_HALF,                                 /* (the picture under it at half its brightness) */
+       HUDBOX_CHECKER };                            /* (the game's grid: every other pixel `checker`'s
+                                                     *  colour, the picture between them as it is) */
 
 struct GfxTexture;
 
@@ -37,11 +40,18 @@ typedef struct {
     int32_t   black;                /* set after HudBox_Draw: a palette index drawn black (SWOS 2020's
                                      * VGA 3, whatever the match's palette has there); -1 none */
     uint8_t   bg[3];                /* HUDBOX_SOLID's colour */
+    const uint8_t *cut;             /* set after HudBox_Draw: a picture-sized 8bpp layer (the HUD
+                                     * layer); where it has a pixel the box is left out, so what is
+                                     * drawn there shows through; NULL none */
+    int32_t   cutStride;
+    int32_t   radius;               /* set after HudBox_Draw: the corners rounded off; 0 square */
+    int32_t   checker, parity;      /* set after HudBox_Draw: HUDBOX_CHECKER's palette index, and the
+                                     * picture pixels' (x + y) & 1 it is drawn on */
     uint16_t *px;                   /* w * h: a palette index, 0xFFFF the background */
     int32_t   cap;
     uint64_t  ms;                   /* the last match frame that drew it; 0 off */
-    uint8_t  *rgba;
-    struct GfxTexture *tex;
+    uint8_t  *rgba, *less;          /* (less: what HUDBOX_SHADE takes off the picture, shade its texture) */
+    struct GfxTexture *tex, *shade;
     int32_t   texW, texH;
 } HudBox;
 
@@ -54,7 +64,8 @@ void HudBox_Kept(HudBox *b);
 void HudBox_Off(HudBox *b);
 
 /* SWOS 2020's shading of one colour (HUDBOX_SHADE's): each channel less 61, at least 0. */
-static inline uint8_t HudBox_ShadeChannel(uint8_t c) { return (uint8_t)(c > 61 ? c - 61 : 0); }
+enum { HUDBOX_SHADE_LESS = 61 };
+static inline uint8_t HudBox_ShadeChannel(uint8_t c) { return (uint8_t)(c > HUDBOX_SHADE_LESS ? c - HUDBOX_SHADE_LESS : 0); }
 #endif
 
 #endif /* MOD_HUDBOX_H */

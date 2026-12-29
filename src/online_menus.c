@@ -1293,6 +1293,7 @@ static const int32_t s_hiddenSwitchRows[] = {
 /* The left half under the players is the CHAT (SWOS 2020's lobby chat). */
 enum { CHAT_ROWS = 10 };                /* chatMsg00..09: a line is two rows, its name and its text */
 static int32_t  s_chatScroll;           /* lines back from the newest */
+static int32_t  s_chatMore;             /* older ones above the rows: UP has somewhere to go */
 static uint32_t s_chatSeen;             /* NetplayLobby_ChatSerial when last drawn */
 #if !SWOS_LOBBY_CHAT_DYNAMIC_FONT
 static char     s_chatRow[CHAT_ROWS][LOBBY_CHAT_TEXT + 1];     /* (the game's font: chat_style.h) */
@@ -1398,6 +1399,25 @@ static void lobby_layout(void)
 
 enum { kWhiteText2 = 2, kGreenText = 14, kYellowText = 15, kLeftAligned = 1 << 15 };
 
+/* The chat's two arrows: each there only while it does something. One that goes from under the cursor
+ * hands it to the other. (Hidden, the ways through them lead on: lobby_layout.) */
+static void chat_arrows(void)
+{
+    extern uint8_t _currentMenu[];
+    Menu *menu = (Menu *)_currentMenu;
+    MenuEntry *up = entry_at(MpGameSetupMenu_scrollUp), *down = entry_at(MpGameSetupMenu_scrollDown);
+    set_visible(MpGameSetupMenu_scrollUp, s_chatMore);
+    set_visible(MpGameSetupMenu_scrollDown, s_chatScroll > 0);
+    /* (LEFT from the rules: the arrow beside them, else the other, else the line to type in) */
+    const int32_t line = MpGameSetupMenu_inputChatMsg;
+    const int32_t high = !up->isInvisible ? MpGameSetupMenu_scrollUp : !down->isInvisible ? MpGameSetupMenu_scrollDown : line;
+    const int32_t low  = !down->isInvisible ? MpGameSetupMenu_scrollDown : high;
+    entry_at(MpGameSetupMenu_gameLength1)->leftEntry  = entry_at(MpGameSetupMenu_pitchType1)->leftEntry   = (int8_t)high;
+    entry_at(MpGameSetupMenu_minSubs1)->leftEntry     = entry_at(MpGameSetupMenu_ggpoFrameDelayDec)->leftEntry = (int8_t)low;
+    if ((menu->selectedEntry == up && up->isInvisible) || (menu->selectedEntry == down && down->isInvisible))
+        menu->selectedEntry = entry_at(high);
+}
+
 #if SWOS_LOBBY_CHAT_DYNAMIC_FONT
 /* The chat's rows (chatMsg00..09) and its field (inputChatMsg) keep their boxes but draw no
  * text of the game's font: lobby_chat_overlay draws the lines over them in the chat font --
@@ -1413,6 +1433,7 @@ static void chat_draw(void)
         s_chatScroll = NetplayLobby_ChatCount() > 1 ? NetplayLobby_ChatCount() - 1 : 0;
     for (i = MpGameSetupMenu_chatMsg00; i <= MpGameSetupMenu_chatMsg09; i++)
         entry_at(i)->fg = (uintptr_t)"";
+    chat_arrows();
 }
 
 static int32_t lobby_on_screen(void);
@@ -1466,7 +1487,7 @@ void OnlineMenus_DrawOverlay(void)
     /* Rows, from the newest line up, s_chatScroll lines back. */
     enum { MAX_ROWS = 24 };
     struct { const LobbyChatLine *l; int32_t first, from, to; } rows[MAX_ROWS];
-    int32_t nrows = 0, maxRows = (int32_t)(ah / lh);
+    int32_t nrows = 0, more = 0, maxRows = (int32_t)(ah / lh);
     if (maxRows > MAX_ROWS) maxRows = MAX_ROWS;
     for (int32_t li = NetplayLobby_ChatCount() - 1 - s_chatScroll; li >= 0 && nrows < maxRows; li--) {
         const LobbyChatLine *l = NetplayLobby_ChatLine(li);
@@ -1513,8 +1534,10 @@ void OnlineMenus_DrawOverlay(void)
             rows[nrows].from = starts[w];
             rows[nrows].to = ends[w];
             nrows++;
+            more = w > 0 || li > 0;
         }
     }
+    s_chatMore = nrows == maxRows && more;
     float y = ay + ah - lh;
     for (int32_t r = 0; r < nrows; r++, y -= lh) {
         const LobbyChatLine *l = rows[r].l;
@@ -1608,7 +1631,7 @@ static uint16_t chat_color(const LobbyChatLine *l)
 static void chat_draw(void)
 {
     const int32_t n = NetplayLobby_ChatCount();
-    int32_t i, r = CHAT_ROWS;
+    int32_t i, r = CHAT_ROWS, more = 0;             /* (more: something above the last row filled) */
     if (NetplayLobby_ChatSerial() != s_chatSeen) {      /* a new line: back to the newest */
         s_chatSeen = NetplayLobby_ChatSerial();
         s_chatScroll = 0;
@@ -1635,6 +1658,7 @@ static void chat_draw(void)
                 parts--;
                 chat_row_n(--r, l->text + from[parts], to[parts] - from[parts], chat_color(l));
             }
+            more = parts > 0 || i > 0 || !l->cont;
         }
         if (l->cont || r == 0)
             continue;
@@ -1645,9 +1669,12 @@ static void chat_draw(void)
                      NetplayLobby_Player(l->who == LOBBY_CHAT_ME ? NetplayLobby_LocalPlayer()
                                                                  : 3 - NetplayLobby_LocalPlayer())->name);
         chat_row(--r, name, kWhiteText2);
+        more = i > 0;
     }
+    s_chatMore = r == 0 && more;
     while (r > 0)
         chat_row(--r, "", kWhiteText2);
+    chat_arrows();
 }
 
 void OnlineMenus_DrawOverlay(void) {}
@@ -1677,7 +1704,8 @@ static void selectGGPOFrameDelay(void)
 
 static void matchMaking_chat_scrollUp_onSelect(void)
 {
-    s_chatScroll++;                     /* (chat_draw keeps it in range) */
+    if (s_chatMore)
+        s_chatScroll++;                 /* (chat_draw keeps it in range) */
 }
 
 static void matchMaking_chat_scrollDown_onSelect(void)
@@ -2554,6 +2582,12 @@ static void run_live_match(void)
          * the menus in the pitch's palette. */
         extern volatile uint16_t _playGame;
         _playGame = 0;
+    }
+    {   /* One player sits at the menus again. The match set _twoPlayers (netplay_setup.c); left on, a
+         * lone pad is player 2's (input_sdl.c, split_pad) and does nothing in the lobby and the
+         * menus after it. The next match sets it again. (From tommysammy1976's Vampire V4 port.) */
+        extern uint16_t _twoPlayers;
+        _twoPlayers = 0;
     }
 
     /* Back to the lobby with the same player: a rematch is two GOs and a START, as it

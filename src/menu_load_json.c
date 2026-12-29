@@ -635,6 +635,10 @@ int MenuJson_BuildPacked(const char *j, int jl, uint8_t *out, int outcap)
                 char desc[160] = "", image[160] = "";
                 mjson_get_string(it, itl, "$.description", desc, (int)sizeof desc);
                 mjson_get_string(it, itl, "$.image", image, (int)sizeof image);
+                {
+                    extern void MenuExtras_EntryFlat(int32_t ordinal, int32_t on);
+                    MenuExtras_EntryFlat(extrasOrdinal, mj_bool_def(it, itl, "$.flat", 0));
+                }
                 MenuExtras_Entry(extrasOrdinal++, desc, image, (int32_t)mj_long_def(it, itl, "$.image_x", -1),
                                  (int32_t)mj_long_def(it, itl, "$.image_y", -1));
             }

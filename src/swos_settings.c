@@ -89,6 +89,8 @@ static int handler_swos2020_controls(PlatformInitOptions *opts, const char *sect
             snprintf(opts->pad_pref[name[3] - '1'], sizeof opts->pad_pref[0], "%s", value);
         else if (eqi(name, "auto_detect_pads") && parse_bool(value, &b))
             opts->auto_detect_pads = b;
+        else if (eqi(name, "pads_in_background") && parse_bool(value, &b))
+            opts->pads_in_background = b;
         else if (eqi(name, "pad_config"))
             snprintf(opts->pad_config, sizeof opts->pad_config, "%s", value);
         else if (eqi(name, "shoulder_buttons"))
@@ -227,8 +229,9 @@ static int handler(void *user, const char *section,
         } else if (eqi(name, "crt_corners")) {
             int n = atoi(value); if (n >= 0 && n <= 100) opts->crt_corners = n;
         } else if (eqi(name, "scaling")) {
+            opts->pixel_perfect = eqi(value, "pixel_perfect");
             if      (eqi(value, "smooth")) opts->scaling_smooth = 1;
-            else if (eqi(value, "sharp"))  opts->scaling_smooth = 0;
+            else if (eqi(value, "sharp") || opts->pixel_perfect) opts->scaling_smooth = 0;
         } else if (eqi(name, "render_driver")) {
             snprintf(opts->render_driver, sizeof opts->render_driver, "%s", value);
         } else if (eqi(name, "fullscreen")) {
@@ -632,7 +635,7 @@ static int settings_build(const PlatformInitOptions *opts, IniEntry *items, char
     SETTING(n) = (IniEntry){ "video",  "renderer",   "; renderer: accel (the GPU presenter, else SDL's) | sdl (SDL's renderer) | software", renderer_str(opts->renderer) };
     SETTING(n) = (IniEntry){ "video",  "vsync",      "; vsync: true | false  (accel renderer only)", opts->vsync ? "true" : "false" };
     SETTING(n) = (IniEntry){ "video",  "subpixel_scroll", "; subpixel_scroll: true | false. Smooths scrolling by shifting the frame by the camera's sub-pixel remainder. Never blurs. Off = compare", opts->subpixel_scroll ? "true" : "false" };
-    SETTING(n) = (IniEntry){ "video",  "scaling",    "; scaling: sharp | smooth. A fullscreen scale is rarely a whole number (1080/272 = 3.97), so a plain nearest copy makes some pixels bigger than others. smooth evens them", opts->scaling_smooth ? "smooth" : "sharp" };
+    SETTING(n) = (IniEntry){ "video",  "scaling",    "; scaling: sharp | smooth | pixel_perfect. A fullscreen scale is rarely a whole number (1080/272 = 3.97), so a plain nearest copy makes some pixels bigger than others. smooth evens them. pixel_perfect: whole multiples only, all pixels alike; a screen it does not fill leaves a border (1080p and 2160p it fills)", opts->scaling_smooth ? "smooth" : opts->pixel_perfect ? "pixel_perfect" : "sharp" };
     SETTING(n) = (IniEntry){ "video",  "crt_mask",   "; crt_mask: off | aperture | slot | scanlines. Synthetic CRT shadow-mask drawn over the finished frame. Costs one full-screen draw however many effects are on", crt_mask_str(opts->crt_mask) };
     SETTING(n) = (IniEntry){ "video",  "crt_mask_strength", "; crt_mask_strength: 0-100. How dark the grille's off-phase gets. 0 = invisible, 100 = black between phosphors", vbuf[4] };
     SETTING(n) = (IniEntry){ "video",  "crt_vignette", "; crt_vignette: 0-100. Darkens towards the corners like a tube's edges. 0 = off", vbuf[5] };
@@ -728,6 +731,9 @@ static int settings_build(const PlatformInitOptions *opts, IniEntry *items, char
         "; auto_detect_pads: true | false. A pad plugged in later goes to a free auto player;\n"
         "; false: it waits until SELECT JOYPAD gives it to one.",
         opts->auto_detect_pads ? "true" : "false" };
+    SETTING(n) = (IniEntry){ "input", "pads_in_background",
+        "; pads_in_background: true | false. The pads play on while another window has the keyboard.",
+        opts->pads_in_background ? "true" : "false" };
     SETTING(n) = (IniEntry){ "input", "pad_config",
         "; pad_config: CONTROLLER SETUP's, per pad GUID: guid:fire:bench:x+:x-:y+:y- separated by ;\n"
         "; (a button number, -1 the default; a stick cut-off in percent, 0 = stick_deadzone).",
@@ -780,8 +786,8 @@ static int settings_build(const PlatformInitOptions *opts, IniEntry *items, char
         : "amiga" };
     SETTING(n) = (IniEntry){ "replays", "auto_save",
         "; auto_save: true | false — every match is recorded to LATEST.SRP in the save\n"
-        "; folder and can be watched from HIGHLIGHTS -> LOAD. true also keeps a dated\n"
-        "; copy of each (MMDDHHMM.SRP), so a match is not overwritten by the next one.",
+        "; folder and can be watched from HIGHLIGHTS -> MATCH REPLAYS. true also keeps a dated\n"
+        "; copy of each (replays/<year-month>/), so a match is not overwritten by the next one.",
         opts->replay_auto_save ? "true" : "false" };
     {
         static char vols[4][8];

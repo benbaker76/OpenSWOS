@@ -656,11 +656,131 @@ static PlatformFullscreenMode s_fullscreen_mode   = PLATFORM_FULLSCREEN_NONE;
  * SDL re-applies a logical size across window changes by itself, but not a scale. */
 static int s_stretch;
 
+/* ---- SCALING PIXEL PERFECT ([video] scaling = pixel_perfect) ----
+ * The picture a whole number of times its size, the most that fits, so every pixel is square and as
+ * big as the next; the rest is border. 484x272 on 1920x1080 is 3x with a wide one, and 4x misses by
+ * 16 x 8 screen pixels. So, on a full screen with the widened picture: when no more than 4 columns and
+ * 2 rows of it stand past the edges of the next whole number, that one is taken, the rest cut off
+ * evenly all round -- 480x270 of it, 4x in 1080p, 8x in 2160p (SWOS United 1.0C). Shown only: the
+ * frame, screenshots of it and the match are whole. */
+enum { kCropColumns = 4, kCropRows = 2 };
+static int s_pixel_perfect;
+static int s_perfectN;                  /* SDL's renderer: the multiple set by hand, 0 its own letterbox */
+static int s_hiddenRows;                /* rows of the picture above the screen's top edge */
+static int window_is_fullscreen(void);
+
+/* SWOS_TEST_FULLSCREEN=WxH: a window of that size, taken for a full screen (a test without such a
+ * monitor; with [video] resolution, its shape). */
+static int test_fullscreen(int *w, int *h)
+{
+    const char *t = getenv("SWOS_TEST_FULLSCREEN");
+    return t && sscanf(t, "%dx%d", w, h) == 2;
+}
+
+static int full_screen_now(void)
+{
+    int w, h;
+    return s_window && (test_fullscreen(&w, &h) || window_is_fullscreen());
+}
+
+static void output_size(int *w, int *h)
+{
+    *w = *h = 0;
+    if (s_gpu)
+        GpuPresent_OutputSize(w, h);
+    else if (s_renderer && SDL_GetRendererOutputSize(s_renderer, w, h) != 0)
+        *w = *h = 0;
+}
+
+/* The multiple the picture is shown at on ow x oh; 0: not PIXEL PERFECT, or no room for it once. */
+static int perfect_multiple(int lw, int lh, int ow, int oh)
+{
+    extern int Video_Widened(void);
+    if (!s_pixel_perfect || s_scaling_smooth || s_stretch || lw <= 0 || lh <= 0 || ow < lw || oh < lh)
+        return 0;
+    const int fit = ow / lw < oh / lh ? ow / lw : oh / lh, n = fit + 1;
+    return Video_Widened() && full_screen_now() &&
+           lw * n - ow <= kCropColumns * n && lh * n - oh <= kCropRows * n ? n : fit;
+}
+
+/* Where it stands then: in the middle, on a whole pixel of the picture. */
+void Platform_PictureAt(int lw, int lh, int ow, int oh, int n, int *x, int *y)
+{
+    *x = (int)SDL_floorf((float)(ow - lw * n) / (float)(2 * n)) * n;
+    *y = (int)SDL_floorf((float)(oh - lh * n) / (float)(2 * n)) * n;
+}
+
+/* The frame's multiple, told once when it changes. */
+static int perfect_now(void)
+{
+    static int said_n, said_w, said_h, said_ow, said_oh;
+    int ow, oh, x = 0, y = 0;
+    output_size(&ow, &oh);
+    const int n = perfect_multiple(_screen_width, _screen_height, ow, oh);
+    if (n)
+        Platform_PictureAt(_screen_width, _screen_height, ow, oh, n, &x, &y);
+    s_hiddenRows = y < 0 ? -y / n : 0;
+    if (n && (n != said_n || said_w != _screen_width || said_h != _screen_height || said_ow != ow || said_oh != oh))
+        fprintf(stderr, "[video] scaling=pixel_perfect: %dx%d shown %dx on %dx%d, %d columns and %d rows past its edges\n",
+                _screen_width, _screen_height, n, ow, oh, x < 0 ? _screen_width - ow / n : 0,
+                y < 0 ? _screen_height - oh / n : 0);
+    said_n = n;
+    said_w = _screen_width;
+    said_h = _screen_height;
+    said_ow = ow;
+    said_oh = oh;
+    return n;
+}
+
+/* Rows of the picture hidden above the screen (Hud_PictureShiftY: a name on the very first). */
+int Platform_HiddenRows(void) { return s_hiddenRows; }
+
+/* SDL's renderer: where the picture is while it is placed by hand (gfx.c Gfx_PictureRect). */
+int Platform_PerfectRect(float *x, float *y, float *w, float *h)
+{
+    int ow, oh, px, py;
+    if (!s_perfectN)
+        return 0;
+    output_size(&ow, &oh);
+    Platform_PictureAt(_screen_width, _screen_height, ow, oh, s_perfectN, &px, &py);
+    *x = (float)px;
+    *y = (float)py;
+    *w = (float)(_screen_width * s_perfectN);
+    *h = (float)(_screen_height * s_perfectN);
+    return 1;
+}
+
+/* What PIXEL PERFECT comes to on this screen (SETTINGS' note): the part of the picture shown and its
+ * multiple; returns 1 when a border is left, 0 when it fills the screen, -1 when there is no room. */
+int Platform_PerfectPicture(int *w, int *h, int *n)
+{
+    int ow, oh;
+    output_size(&ow, &oh);
+    *n = perfect_multiple(_screen_width, _screen_height, ow, oh);
+    if (!*n)
+        return -1;
+    *w = ow / *n < _screen_width ? ow / *n : _screen_width;
+    *h = oh / *n < _screen_height ? oh / *n : _screen_height;
+    return ow - *w * *n >= 2 * *n || oh - *h * *n >= 2 * *n;
+}
+
 static void apply_picture_scaling(void)
 {
     int ow = 0, oh = 0;
     if (!s_renderer)
         return;
+    s_perfectN = perfect_now();
+    if (s_perfectN) {           /* (SDL's own letterbox never goes past the edges) */
+        SDL_Rect vp = { 0, 0, _screen_width, _screen_height };
+        output_size(&ow, &oh);
+        Platform_PictureAt(_screen_width, _screen_height, ow, oh, s_perfectN, &vp.x, &vp.y);
+        vp.x /= s_perfectN;     /* (whole: Platform_PictureAt) */
+        vp.y /= s_perfectN;
+        SDL_RenderSetLogicalSize(s_renderer, 0, 0);
+        SDL_RenderSetScale(s_renderer, (float)s_perfectN, (float)s_perfectN);
+        SDL_RenderSetViewport(s_renderer, &vp);
+        return;
+    }
     if (!s_stretch) {
         SDL_RenderSetLogicalSize(s_renderer, _screen_width, _screen_height);
         return;
@@ -846,6 +966,8 @@ int Platform_Init(const PlatformInitOptions *opts)
         }
 #endif
     }
+    if (test_fullscreen(&client_w, &client_h))
+        pinned = 1;
     s_window = SDL_CreateWindow(
         s_title,
         SDL_WINDOWPOS_CENTERED_DISPLAY(screen),
@@ -1029,6 +1151,7 @@ int Platform_Init(const PlatformInitOptions *opts)
 
     s_subpixel_scroll = opts ? opts->subpixel_scroll : 1;
     s_scaling_smooth  = opts ? opts->scaling_smooth  : 1;
+    s_pixel_perfect   = opts && opts->pixel_perfect;
     if (opts)
         Platform_SetDisplayOptions(opts);   /* (launcher options, agent B: DISPLAY OPTIONS) */
     {
@@ -1089,7 +1212,7 @@ int Platform_Init(const PlatformInitOptions *opts)
                         : " (not a multiple — some pulldown judder is inherent)");
         }
         fprintf(stderr, "[render] scaling=%s%s | subpixel_scroll=%s | pacing: %s\n",
-                s_scaling_smooth ? "smooth" : "sharp",
+                s_scaling_smooth ? "smooth" : s_pixel_perfect ? "pixel_perfect" : "sharp",
                 !s_scaling_smooth ? ""
                     : !s_renderer_is_hw   ? " (inactive — hardware renderer only)"
                     : !s_scale_targets_ok ? " (inactive — backend has no render-to-texture)"
@@ -1396,6 +1519,14 @@ void Platform_SetFullscreenMode(PlatformFullscreenMode mode)
 #endif
 }
 
+/* SCALING, taken at once: every frame asks. */
+void Platform_SetScaling(int smooth, int pixel_perfect)
+{
+    s_scaling_smooth = smooth != 0;
+    s_pixel_perfect = pixel_perfect != 0;
+    apply_picture_scaling();
+}
+
 /* The picture's pixel under the window's point wx, wy (the letterbox and the scaling undone,
  * as SDL draws the picture): 0 when it is on the picture (menu_mouse.c). */
 int Platform_MouseToPicture(int wx, int wy, int *x, int *y)
@@ -1415,9 +1546,18 @@ int Platform_MouseToPicture(int wx, int wy, int *x, int *y)
         return fx >= 0.0f && fy >= 0.0f && *x < _screen_width && *y < _screen_height ? 0 : -1;
     }
 #if SDL_VERSION_ATLEAST(2, 0, 18)
-    float lx, ly;
+    float lx, ly, px, py, pw, ph;
     if (!s_renderer)
         return -1;
+    if (Platform_PerfectRect(&px, &py, &pw, &ph)) {     /* (placed by hand: no logical size to ask) */
+        int ww = 0, wh = 0, dw = 0, dh = 0;
+        SDL_GetWindowSize(s_window, &ww, &wh);
+        output_size(&dw, &dh);
+        if (ww <= 0 || wh <= 0)
+            return -1;
+        lx = ((float)wx * dw / ww - px) / pw * _screen_width;
+        ly = ((float)wy * dh / wh - py) / ph * _screen_height;
+    } else
     SDL_RenderWindowToLogical(s_renderer, wx, wy, &lx, &ly);
     *x = (int)lx;
     *y = (int)ly;
@@ -1526,7 +1666,7 @@ void Platform_ViewChanged(void)
      *
      * Not when fullscreen (SDL letterboxes, which is right), and not when
      * [video] resolution pinned a client area -- that was asked for by name. */
-    if (!s_window || s_pinned_w > 0 || window_is_fullscreen()) return;
+    if (!s_window || s_pinned_w > 0 || full_screen_now()) return;
     SDL_SetWindowSize(s_window,
                       _screen_width  * s_win_scale_current,
                       _screen_height * s_win_scale_current);
@@ -2188,6 +2328,21 @@ void Platform_DrawHighlightNote(void)
  *
  * SWOS_PRESENT_CAPTURE=N writes every Nth frame to swos_presentNNN.png at the
  * OUTPUT resolution (letterbox bars included). */
+static int read_presented(uint8_t *px, int ow, int oh)
+{
+    int rc;
+    if (s_gpu)
+        return GpuPresent_ReadPixels(px, ow, oh);
+    if (!s_perfectN)
+        return SDL_RenderReadPixels(s_renderer, NULL, SDL_PIXELFORMAT_ABGR8888, px, ow * 4);
+    /* (it reads the viewport, which is the picture's and may be larger than the screen: the whole output) */
+    SDL_RenderSetScale(s_renderer, 1.0f, 1.0f);
+    SDL_RenderSetViewport(s_renderer, NULL);
+    rc = SDL_RenderReadPixels(s_renderer, NULL, SDL_PIXELFORMAT_ABGR8888, px, ow * 4);
+    apply_picture_scaling();
+    return rc;
+}
+
 static void capture_presented_frame(void)
 {
     static int mod, count, presented;
@@ -2210,8 +2365,7 @@ static void capture_presented_frame(void)
      * exactly what stb_image_write wants, so no conversion pass. */
     uint8_t *px = (uint8_t *)malloc((size_t)ow * oh * 4);
     if (!px) return;
-    if (s_gpu ? GpuPresent_ReadPixels(px, ow, oh) == 0
-              : SDL_RenderReadPixels(s_renderer, NULL, SDL_PIXELFORMAT_ABGR8888, px, ow * 4) == 0) {
+    if (read_presented(px, ow, oh) == 0) {
         char path[64];
         snprintf(path, sizeof path, "swos_present%03d.png", count++);
         if (stbi_write_png(path, ow, oh, 4, px, ow * 4))
@@ -2923,6 +3077,7 @@ static void render_frame_gpu(int pump_full)
     f.subpixel = s_subpixel_scroll;
     f.smooth = s_scaling_smooth;
     f.stretch = s_stretch;
+    f.multiple = perfect_now();
     if ((f.index || (f.argb && f.argbScale > 1)) && backdrop_shown()) {
         f.backdrop = s_bd;
         f.backdropW = s_bdW;
@@ -3010,14 +3165,9 @@ static void render_frame_impl(int pump_full)
         pump_quit_only();
 #ifdef SWOS_WASM_BUILD
     /* The ONLY audio pump on WASM (no timer/worker thread), once per jittery
-     * emscripten_sleep frame. AudioSDL_Tick mixes one 20 ms tick and early-
-     * returns at target, and its silence-pad path is compiled out here — so call
-     * it repeatedly to fill the queue to QUEUE_TARGET_MS with REAL audio. The
-     * 16 cap (>QUEUE_TARGET_MS/20) bounds the work; extra calls just no-op. */
-    for (int i = 0; i < 16; ++i) AudioSDL_Tick();
-#else
-    AudioSDL_Tick();
+     * emscripten_sleep frame: AudioSDL_Tick fills the queue to its target. */
 #endif
+    AudioSDL_Tick();
 
     if (s_gpu) {
         if (pump_full && s_frame_skip_now) return;
@@ -3070,7 +3220,7 @@ static void render_frame_impl(int pump_full)
         SDL_UpdateTexture(tex, &up, fb, _screen_width * 4);
     }
 
-    if (s_stretch)
+    if (s_stretch || s_perfectN || perfect_now())
         apply_picture_scaling();       /* the window may have changed size */
     SDL_RenderClear(s_renderer);
     /* SWOS_PRESENT_STATS=1 reports what the present path costs. The draw calls
@@ -3562,6 +3712,10 @@ void Platform_ShowProgress(int permille)
     SDL_PumpEvents();
     int w = 0, h = 0;
     SDL_RenderGetLogicalSize(s_renderer, &w, &h);
+    if (s_perfectN) {
+        w = _screen_width;
+        h = _screen_height;
+    }
     if (w <= 0 || h <= 0)
         SDL_GetRendererOutputSize(s_renderer, &w, &h);
     SDL_SetRenderTarget(s_renderer, NULL);

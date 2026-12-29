@@ -31,6 +31,7 @@ char _aMultiplayer[]  = "MULTIPLAYER";
 char _aCredits[]      = "CREDITS";
 /* OpenSWOS: the PLAY MATCH screen's UNIFORM button (UniformSelected). */
 char _aUniform[]      = "UNIFORM";
+char _aMatchReplays[] = "MATCH REPLAYS";    /* HIGHLIGHTS menu (SDL) */
 char _aDataEurocupTmd[] = "data/eurocup.tmd";
 char _aDataEurocwcTmd[] = "data/eurocwc.tmd";
 char _aDataTeamNnn[] = "data/team.nnn";

@@ -1537,7 +1537,7 @@ typedef struct Menu_ChairmanMemos
 } Menu_ChairmanMemos;
 #pragma pack(pop)
 
-/* 211 - Menu 46: highlightsMenu (0x9E = 158 bytes) */
+/* 211 - Menu 46: highlightsMenu (0x9E = 158 bytes; MATCH REPLAYS added) */
 #pragma pack(push, 1)
 typedef struct Menu_Highlights
 {
@@ -1548,6 +1548,7 @@ typedef struct Menu_Highlights
   MenuEntry_Byte_Nav_Colors_TextPtr_OnSelect entry2;
   MenuEntry_Byte_Nav_Colors_TextPtr_OnSelect entry3;
   MenuEntry_Byte_Nav_Colors_TextPtr_OnSelect entry4;
+  MenuEntry_Byte_Nav_Colors_TextPtr_OnSelect entry5;  /* MATCH REPLAYS: SDL's (hidden on the Amiga: highlights_menu.c) */
   MenuMark markEndMenu;
 } Menu_Highlights;
 #pragma pack(pop)
@@ -3157,6 +3158,34 @@ typedef struct Menu_SelectFiles
   MenuCmd_TextNoPtr entry51_text;
   MenuCmd_OnSelect entry51_onSelect;
   MenuCommand entry51_end;
+  /* the red scroll arrows, up and down (SWOS 2020's arrowUp/arrowDown; src/file_io.c
+   * SelectFilesScrollUp/Down): shown while the list has more files than its 45 buttons */
+  MenuCoords8 entry52_rc;
+  MenuCmd_Invisible entry52_invisible;
+  MenuCmd_Nav entry52_nav;
+  MenuCmd_Colors entry52_colors;
+  MenuCmd_SpriteFg entry52_sprite;
+  MenuCmd_OnSelect entry52_onSelect;
+  MenuCommand entry52_end;
+  MenuCoords8 entry53_rc;
+  MenuCmd_Invisible entry53_invisible;
+  MenuCmd_Nav entry53_nav;
+  MenuCmd_Colors entry53_colors;
+  MenuCmd_SpriteFg entry53_sprite;
+  MenuCmd_OnSelect entry53_onSelect;
+  MenuCommand entry53_end;
+  /* FILTER BY NAME: and its field (src/file_io.c SelectFilesFilterOnSelect): the SDL load list's */
+  MenuCoords8 entry54_rc;
+  MenuCmd_Invisible entry54_invisible;
+  MenuCmd_TextNoPtr entry54_text;
+  MenuCommand entry54_end;
+  MenuCoords8 entry55_rc;
+  MenuCmd_Invisible entry55_invisible;
+  MenuCmd_Nav entry55_nav;
+  MenuCmd_Colors entry55_colors;
+  MenuCmd_TextNoPtr entry55_text;
+  MenuCmd_OnSelect entry55_onSelect;
+  MenuCommand entry55_end;
   MenuMark markEndMenu;
 } Menu_SelectFiles;
 #pragma pack(pop)

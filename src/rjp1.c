@@ -580,7 +580,9 @@ void RJP1_MixSamples(RJP1_Player *p, int sample_rate, int32_t *buf, int len)
 
     for (int i = 0; i < RJP1_NUM_CHANNELS; ++i) {
         RJP1_PaulaChannel *hw = &p->channels[i].hw_channel;
-        if (!hw->active || hw->len <= 2 || !hw->data || hw->per == 0) continue;
+        const int plays = hw->active && hw->len > 2 && hw->data && hw->per != 0;
+        if (!plays && hw->held == 0.0f && hw->filter_state[0] == 0.0f && hw->filter_state[1] == 0.0f &&
+            hw->filter_state[2] == 0.0f) continue;
         /* Skip channels muted by the host (attenuation 0). Saves the
          * per-sample work and stops a looping wave's filter state from
          * accumulating. */
@@ -589,9 +591,10 @@ void RJP1_MixSamples(RJP1_Player *p, int sample_rate, int32_t *buf, int len)
         const int chGain = !p->channel_gain_set ? 256
                            : p->channel_gain[i] < 0 ? 0 : p->channel_gain[i] > 256 ? 256 : p->channel_gain[i];
         if (chGain == 0) continue;          /* (0%: silent, as a channel attenuated to 0) */
-        const uint32_t pos_inc = (uint32_t)((((uint64_t)RJP1_PAULA_FREQ / (uint32_t)hw->per) << RJP1_FRAC_BITS) / (uint32_t)sample_rate);
+        const uint32_t pos_inc = !plays ? 0 : (uint32_t)((((uint64_t)RJP1_PAULA_FREQ / (uint32_t)hw->per) << RJP1_FRAC_BITS) / (uint32_t)sample_rate);
         const float gain = (float)(hw->vol * chAtten * chGain) / (64.0f * 64.0f * 256.0f);
-        for (int q = 0; q < len; q += 2) {
+        int q = 0;
+        for (; plays && q < len; q += 2) {
             uint32_t pos = hw->pos >> RJP1_FRAC_BITS;
             if (pos >= hw->len) {
                 if (hw->repeat_len <= 2) {
@@ -634,7 +637,8 @@ void RJP1_MixSamples(RJP1_Player *p, int sample_rate, int32_t *buf, int len)
 
             /* 3-stage cascaded one-pole low-pass — matches the analog
              * chain on real Amigas more closely. */
-            float fy = (float)sample_lerp * gain;
+            hw->held = (float)sample_lerp;
+            float fy = hw->held * gain;
             hw->filter_state[0] = a * fy                  + oneA * hw->filter_state[0];
             hw->filter_state[1] = a * hw->filter_state[0] + oneA * hw->filter_state[1];
             hw->filter_state[2] = a * hw->filter_state[1] + oneA * hw->filter_state[2];
@@ -643,5 +647,20 @@ void RJP1_MixSamples(RJP1_Player *p, int sample_rate, int32_t *buf, int len)
             buf[q + amiga_channel_map[i]] += (int32_t)fy;
             hw->pos += pos_inc;
         }
+
+        /* No sample plays. Between two notes the channel stands still for a tick (setup_note), and
+         * Paula then holds the last value: silence there instead was a jump down and one up again at
+         * every note, heard as a crackle over the music (#17). A channel that has ended or was
+         * turned off slides to silence, so that it leaves neither a click nor a standing offset. */
+        const float keep = p->channels[i].setup_new_note ? 1.0f : 1.0f - 200.0f / (float)sample_rate;    /* (5 ms) */
+        for (; q < len; q += 2) {
+            hw->held *= keep;
+            hw->filter_state[0] = a * hw->held * gain     + oneA * hw->filter_state[0];
+            hw->filter_state[1] = a * hw->filter_state[0] + oneA * hw->filter_state[1];
+            hw->filter_state[2] = a * hw->filter_state[1] + oneA * hw->filter_state[2];
+            buf[q + amiga_channel_map[i]] += (int32_t)hw->filter_state[2];
+        }
+        if (!plays && fabsf(hw->held) < 1.0f && fabsf(hw->filter_state[2]) < 1.0f)
+            hw->held = hw->filter_state[0] = hw->filter_state[1] = hw->filter_state[2] = 0.0f;
     }
 }

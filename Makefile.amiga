@@ -116,6 +116,9 @@ SDL_ONLY_SRCS := \
     platform_timer.c      \
     replay_test.c         \
     replay_v2.c           \
+    replay_files.c        \
+    replay_dir.c          \
+    replays_menu.c        \
     rjp1.c                \
     rollback_rig.c        \
     sfx_debug.c           \

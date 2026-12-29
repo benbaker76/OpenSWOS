@@ -228,6 +228,7 @@ int32_t ModHooks_ReplaySpriteDraw(uint16_t image, int16_t left, int16_t top, int
 void ModHooks_MenuDrawn(void)
 {
 #ifdef SWOS_SDL_BUILD
+    { extern void SelectFiles_Frame(void); SelectFiles_Frame(); }            /* (the chosen file's name) */
     { extern void SelectFiles_TestFrame(void); SelectFiles_TestFrame(); }   /* (SWOS_FILES_TEST: file_io.c) */
     { extern void SettingsMenus_VideoTestFrame(void); SettingsMenus_VideoTestFrame(); }   /* (SWOS_VIDEO_TEST) */
 #endif

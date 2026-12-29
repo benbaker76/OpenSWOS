@@ -854,6 +854,36 @@ static uint32_t objects_of(uint32_t kind, SimObject *buf, const SimObject **list
     }
 }
 
+/* The fixed lists, by address, for a binary search: the frame arrays are 268 objects, and
+ * a linear walk of them for every frame pointer of every sprite was a large part of what a
+ * state hash costs. Used only when no two objects of the list overlap --
+ * then at most one object can hold an address, and the search finds what the walk would. */
+typedef struct { uintptr_t base, end; uint32_t index; } SimSorted;
+static SimSorted s_sortedAnim[SIM_ANIM_TABLE_COUNT], s_sortedFrames[SIM_FRAME_ARRAY_COUNT];
+static int8_t s_sortedState[2];     /* 0 not built, 1 usable, -1 objects overlap: walk */
+
+static const SimSorted *sorted_of(uint32_t kind, uint32_t *n)
+{
+    const int which = kind == SIM_PTR_FRAME_INDICES;
+    SimSorted *t = which ? s_sortedFrames : s_sortedAnim;
+    const SimObject *list = which ? k_frameArrays : k_animTables;
+    *n = which ? SIM_FRAME_ARRAY_COUNT : SIM_ANIM_TABLE_COUNT;
+    if (s_sortedState[which] == 0) {
+        for (uint32_t i = 0; i < *n; i++) {     /* insertion sort, once */
+            const SimSorted e = { (uintptr_t)list[i].addr, (uintptr_t)list[i].addr + list[i].size, i };
+            uint32_t j = i;
+            for (; j > 0 && t[j - 1].base > e.base; j--)
+                t[j] = t[j - 1];
+            t[j] = e;
+        }
+        s_sortedState[which] = 1;
+        for (uint32_t i = 1; i < *n; i++)
+            if (t[i].base < t[i - 1].end)
+                s_sortedState[which] = -1;
+    }
+    return s_sortedState[which] > 0 ? t : NULL;
+}
+
 static int identify(uint32_t kind, uintptr_t p, uint32_t *word)
 {
     SimObject buf[TEAM_SPRITES_MAX];
@@ -862,6 +892,41 @@ static int identify(uint32_t kind, uintptr_t p, uint32_t *word)
 
     if (p == 0)           { *word = IDENTITY_NULL; return 1; }
     if (p == UINTPTR_MAX) { *word = IDENTITY_SENTINEL; return 1; }
+    if (kind == SIM_PTR_SPRITE) {
+        /* objects_of's list is each sprite whole (size == element), so only a sprite's
+         * own address has an identity: the first table entry equal to it */
+        for (uint32_t i = 0; i < TEAM_SPRITES_MAX; i++) {
+            const uintptr_t e = (uintptr_t)_teamSpritesTable[i];
+            if (e == UINTPTR_MAX)
+                break;
+            if (e == p) {
+                *word = (i << 16) + 1;
+                return 1;
+            }
+        }
+        return 0;
+    }
+    if (kind == SIM_PTR_ANIM_TABLE || kind == SIM_PTR_FRAME_INDICES) {
+        const SimSorted *t = sorted_of(kind, &n);
+        if (t) {
+            uint32_t lo = 0, hi = n;            /* the last object starting at or below p */
+            while (lo < hi) {
+                const uint32_t mid = (lo + hi) / 2;
+                if (t[mid].base <= p) lo = mid + 1; else hi = mid;
+            }
+            if (lo == 0 || p >= t[lo - 1].end)
+                return 0;
+            {
+                const SimObject *o = (kind == SIM_PTR_FRAME_INDICES ? k_frameArrays : k_animTables)
+                                     + t[lo - 1].index;
+                const uintptr_t off = p - t[lo - 1].base;
+                if (off % o->element != 0 || off / o->element > 0xFFFF)
+                    return 0;
+                *word = ((t[lo - 1].index << 16) | (uint32_t)(off / o->element)) + 1;
+                return 1;
+            }
+        }
+    }
     n = objects_of(kind, buf, &list);
     /* Inside an object first. Only the highlight ring is pointed just past its end, and
      * letting any other kind match an end would give the start of the NEXT object an

@@ -21,3 +21,4 @@ void ShowHighlights(void);
 void ShowMatchSequence(void);
 void ViewHighlightsSaveCurrentMenu(void);
 void JmpShowHighlights(void);
+void HighlightsMatchReplays(void);  /* MATCH REPLAYS (SDL) */

@@ -27,6 +27,7 @@
 #define MOUSE_STALE_MS  250u        /* a click older than this (made outside a menu) is dropped */
 
 extern volatile uint16_t _shortFire, _fire;
+extern uint16_t _longFireTime, _longFireFlag;
 extern uint8_t  _pl1Fire;
 extern int16_t  _menuControlsDirection, _menuControlsDirection2;
 extern int      _menu_draw_x_offset;
@@ -117,6 +118,18 @@ static int32_t exit_entry(void)
         }
     }
     return -1;
+}
+
+/* A click is player 1's fire, newly pressed (some handlers go on only for a player's fire). After
+ * the controls are read, so what a new press clears there is cleared here: a fire once held long on a
+ * pad or key left _longFireFlag set, and the line-up took every click after it for that fire still held. */
+static void press(void)
+{
+    _shortFire = 1;
+    _fire = 1;
+    _pl1Fire = 1;
+    _longFireTime = 0;
+    _longFireFlag = 0;
 }
 
 static void select_entry(int32_t i)
@@ -278,9 +291,7 @@ void MenuMouse_Frame(void)
         if (cur && cur->dwWidth == 0 && cur->dwHeight == 0 && !cur->isDisabled &&
             (fn == (uintptr_t)SquadOnSelect11 || fn == (uintptr_t)ReturnFromViewOpponent)) {
             if ((left && onPicture) || right) {
-                _shortFire = 1;
-                _fire = 1;
-                _pl1Fire = 1;
+                press();
             }
             if (wheel) {
                 _menuControlsDirection = wheel > 0 ? 0 : 4;
@@ -299,24 +310,46 @@ void MenuMouse_Frame(void)
         const int32_t i = entry_at(x, y);
         if (i >= 0) {
             select_entry(i);
-            _shortFire = 1;     /* the press */
-            _fire = 1;
-            _pl1Fire = 1;       /* (player 1's: some handlers go on only for a player's fire) */
+            press();
         }
     }
     if (right) {                    /* back: the screen's EXIT, fired as a click on it */
         const int32_t i = exit_entry();
         if (i >= 0) {
             select_entry(i);
-            _shortFire = 1;
-            _fire = 1;
-            _pl1Fire = 1;
+            press();
         }
     }
     if (wheel) {
         _menuControlsDirection = wheel > 0 ? 0 : 4;     /* up / down, as the arrow keys */
         _menuControlsDirection2 = _menuControlsDirection;
     }
+}
+
+/* A frame of a field being typed in (src/input_text.c), which has the menu standing still: the cursor
+ * shown as in a menu; 1 when the mouse was clicked anywhere but on `field`. The click is taken: it
+ * leaves the field and presses nothing. */
+int32_t MenuMouse_ClickedBeside(const MenuEntry *field)
+{
+    const Uint32 now = SDL_GetTicks();
+    const int32_t left = s_left, right = s_right;
+    int wx, wy, x = -1, y = -1;
+
+    s_left = s_right = s_wheel = 0;
+    s_lastFrame = now;
+    SDL_GetMouseState(&wx, &wy);
+    const int onPicture = Platform_MouseToPicture(wx, wy, &x, &y) == 0;
+    if ((onPicture && (x != s_lastX || y != s_lastY)) || left || right)
+        s_movedAt = now;
+    if (onPicture) {
+        s_lastX = x;
+        s_lastY = y;
+    }
+    Platform_ShowMouseCursor(s_movedAt != 0 && now - s_movedAt < MOUSE_IDLE_MS);
+    x -= _menu_draw_x_offset;
+    const int onField = onPicture && x >= (int)field->x && x < (int)field->x + (int)field->dwWidth &&
+                        y >= (int)field->y && y < (int)field->y + (int)field->dwHeight;
+    return right || (left && !onField);
 }
 
 /* A left click since the last call (or the last menu frame), taken: the intro's pictures skip on

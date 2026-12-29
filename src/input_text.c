@@ -11,6 +11,10 @@
 #include "input_text.h"
 #include "menu_system.h"
 #include "string_utils.h"
+#ifdef SWOS_SDL_BUILD
+#include <stdio.h>
+#include <string.h>
+#endif
 #ifdef SWOS_WASM_BUILD
 #include <emscripten.h>
 #endif
@@ -37,6 +41,33 @@ extern void InputSDL_RawText(int on);
 extern int  InputSDL_RawChar(void);
 static int     s_rawMode, s_rawShown;
 static uint8_t s_raw[100];
+
+/* InputText_OnTyped: s_heard the text last told, s_typed the one last seen, at s_typedAt. */
+enum { kTypingRestsMs = 120 };
+static void   (*s_onTyped)(const char *text);
+static char     s_heard[100], s_typed[100];
+static uint32_t s_typedAt;
+extern uint32_t SDL_GetTicks(void);
+void InputText_OnTyped(void (*fn)(const char *text)) { s_onTyped = fn; }
+
+/* The text (without the cursor) is to be told now. */
+static int32_t typing_rests(const uint8_t *text)
+{
+    if (!s_onTyped)
+        return 0;
+    if (strcmp((const char *)text, s_typed) != 0) {
+        snprintf(s_typed, sizeof s_typed, "%s", (const char *)text);
+        s_typedAt = SDL_GetTicks();
+    }
+    if (strcmp(s_typed, s_heard) == 0 || SDL_GetTicks() - s_typedAt < kTypingRestsMs)
+        return 0;
+    snprintf(s_heard, sizeof s_heard, "%s", s_typed);
+    return 1;
+}
+
+/* The last such field was ended with a click beside it (as ENTER, committed). */
+static int32_t s_endedByClick;
+int32_t InputText_EndedByClick(void) { return s_endedByClick; }
 
 void InputText_SetRaw(int32_t on, int32_t shown)
 {
@@ -325,6 +356,7 @@ uint16_t InputText(uint16_t maxLenPlus1, uint8_t *entryRaw)
     _fireResetFlag = 1;
     s_endedByTab = 0;
 #ifdef SWOS_SDL_BUILD
+    s_endedByClick = 0;
     (void)InputSDL_TakeTab();           /* (one from before the field opened is not this field's) */
 #endif
     _gTextInputActive = 1;
@@ -373,6 +405,8 @@ static uint16_t inputTextBody(uint16_t maxLenPlus1, uint8_t *entryRaw)
 
     _deadInputTextVar = 0;
 #ifdef SWOS_SDL_BUILD
+    snprintf(s_heard, sizeof s_heard, "%s", (const char *)_inMenuKeyboardBuffer);
+    snprintf(s_typed, sizeof s_typed, "%s", s_heard);
     if (!s_rawMode)
         InputSDL_RawText(1);            /* (the characters as typed, the keyboard's layout and SHIFT) */
 #endif
@@ -383,6 +417,13 @@ static uint16_t inputTextBody(uint16_t maxLenPlus1, uint8_t *entryRaw)
         if (InputSDL_TakeTab()) {       /* TAB: done, as ENTER -- and on to the next field */
             s_endedByTab = 1;
             goto commit;
+        }
+        if (s_onTyped) {
+            extern int32_t MenuMouse_ClickedBeside(const MenuEntry *field);
+            if (MenuMouse_ClickedBeside(entry)) {
+                s_endedByClick = 1;
+                goto commit;
+            }
         }
 #endif
 
@@ -502,8 +543,15 @@ static uint16_t inputTextBody(uint16_t maxLenPlus1, uint8_t *entryRaw)
         }
 
     insert_cursor:
+#ifdef SWOS_SDL_BUILD
+        const int32_t tell = typing_rests(_inMenuKeyboardBuffer);
+#endif
         /* Show cursor: insert 0xFF at pos, draw, then remove it */
         InsertCharacter(pos, 0xFF);
+#ifdef SWOS_SDL_BUILD
+        if (tell)
+            s_onTyped(s_heard);
+#endif
         inputTextRedraw(entry);
         InputTextDeleteCharAtCursor(pos);
     }

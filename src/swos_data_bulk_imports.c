@@ -117,7 +117,7 @@ uint8_t _editTacticsDirectionDeltaTable[16] = { 0x0, 0xFF, 0x1, 0xFF, 0x1, 0x0, 
  * .equ aliases for the 12 public symbols. */
 int8_t _euroChampFixtureData[28] = { 1, 0, 3, 2, 2, 1, 0, 3, 1, 3, 0, 2, 5, 10, 15, 20, 25, 30, 34, 38, 43, 48, 53, 58, 62, 66, 71, 76 };
 uint8_t _euroCupEligibleCompetitionIds[EURO_PLACES(17)] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
-uint8_t _extensionsBuffer[180] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
+uint8_t _extensionsBuffer[4 * FILE_LIST_SLOTS] __attribute__((aligned(4)));   /* (180 the original's: 45 codes) */
 uint8_t _facesFrequency[4] = { 0x0, 0x0, 0x0, 0x0 };
 /* MOVED to careerFileBufferBuf overlay (see swos_globals_career_overlay.c): foreignMarketPlayers */
 // uint8_t foreignMarketPlayers[60];
@@ -130,7 +130,7 @@ uint8_t _facesFrequency[4] = { 0x0, 0x0, 0x0, 0x0 };
  * need 360 B. Use a typed void *[45] so both targets size correctly.
  * extensionsBuffer (above) genuinely holds 32-bit extension codes
  * (.CAR/.SEA/...) so it stays uint8_t[180]. */
-void *_foundFilesPtrTable[45] = { 0 };
+void *_foundFilesPtrTable[FILE_LIST_SLOTS] = { 0 };   /* (45 the original's: save_filename.h) */
 uint8_t _fundsBuffer[100];
 /* 14 pairs of 2 pointers each — Amiga 4-byte slots → 112 B; on
  * 64-bit each slot is 8 B (total 224 B). Typed void *[28] so

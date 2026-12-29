@@ -45,7 +45,7 @@ static struct {
     SDL_Window   *window;
     SDL_GLContext ctx;
     int           vsync;
-    sg_pipeline   world, hud, batch[3];
+    sg_pipeline   world, hud, batch[4];       /* (batch: by GfxBlend) */
     sg_sampler    nearest, linear;
     sg_image      index, argb, hudImage, palette;
     sg_view       indexView, argbView, hudView, paletteView;
@@ -181,6 +181,13 @@ static sg_pipeline make_pipeline(sg_shader shd, int strip, GfxBlend blend, int p
         b->dst_factor_rgb = SG_BLENDFACTOR_ZERO;
         b->src_factor_alpha = SG_BLENDFACTOR_ZERO;
         b->dst_factor_alpha = SG_BLENDFACTOR_ONE;
+    } else if (blend == GFX_BLEND_SUB) {                /* dst = dst - src * its alpha */
+        b->enabled = true;
+        b->src_factor_rgb = SG_BLENDFACTOR_SRC_ALPHA;
+        b->dst_factor_rgb = SG_BLENDFACTOR_ONE;
+        b->op_rgb = SG_BLENDOP_REVERSE_SUBTRACT;
+        b->src_factor_alpha = SG_BLENDFACTOR_ZERO;
+        b->dst_factor_alpha = SG_BLENDFACTOR_ONE;
     }
     return sg_make_pipeline(&d);
 }
@@ -275,7 +282,7 @@ int32_t GpuPresent_Init(SDL_Window *window, int vsync)
     const sg_shader batch = sg_make_shader(batch_shader_desc(be));
     G.world = make_pipeline(present, 1, GFX_BLEND_NONE, 0, 0, "present-world");
     G.hud = make_pipeline(present, 1, GFX_BLEND_NONE, 1, 0, "present-hud");
-    for (int b = 0; b < 3; b++)
+    for (int b = 0; b < 4; b++)
         G.batch[b] = make_pipeline(batch, 0, (GfxBlend)b, 0, 1, "batch");
 
     sg_sampler_desc s;
@@ -377,8 +384,19 @@ void GpuPresent_PictureRect(float *x, float *y, float *w, float *h)
 }
 
 /* Where the picture lands: SDL2's logical size, or the whole window (stretch). */
-static void picture_rect(int stretch, int lw, int lh)
+extern void Platform_PictureAt(int lw, int lh, int ow, int oh, int n, int *x, int *y);  /* platform_sdl.c */
+
+static void picture_rect(int stretch, int lw, int lh, int multiple)
 {
+    if (!stretch && multiple > 0 && lw > 0 && lh > 0) {     /* (SCALING PIXEL PERFECT) */
+        int x, y;
+        Platform_PictureAt(lw, lh, G.outW, G.outH, multiple, &x, &y);
+        G.picX = (float)x;
+        G.picY = (float)y;
+        G.picW = (float)(lw * multiple);
+        G.picH = (float)(lh * multiple);
+        return;
+    }
     if (stretch || lw <= 0 || lh <= 0) {
         G.picX = G.picY = 0.0f;
         G.picW = (float)G.outW;
@@ -565,7 +583,7 @@ int32_t GpuPresent_Begin(const GpuFrame *f, const uint8_t clear[3])
     s_clear[0] = clear ? clear[0] / 255.0f : 0.0f;
     s_clear[1] = clear ? clear[1] / 255.0f : 0.0f;
     s_clear[2] = clear ? clear[2] / 255.0f : 0.0f;
-    picture_rect(f ? f->stretch : 0, f ? f->w : 0, f ? f->h : 0);
+    picture_rect(f ? f->stretch : 0, f ? f->w : 0, f ? f->h : 0, f ? f->multiple : 0);
     G.frames++;
 #if defined(GPU_NATIVE)
     GpuNative_FrameBegin();             /* (GpuNative_FrameEnd in GpuPresent_End) */

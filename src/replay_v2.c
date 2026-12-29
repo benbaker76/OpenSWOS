@@ -24,6 +24,7 @@ extern uint16_t _pitchNumberAndType;   /* low byte: the pitch condition 0-6 */
 #include "long_bench.h"
 #include "player_looks.h"
 #include "replay_v2.h"
+#include "replay_files.h"   /* where the dated copies go */
 #include "mod_hooks.h"
 #include <SDL.h>            /* the checkpoint's thread */
 #include "dos_sound.h"
@@ -751,15 +752,17 @@ static uint8_t *build_meta(void)
 
 /* A name with a directory in it is used as it is; a bare name goes to the save folder,
  * where the highlights menu lists it. */
-static void file_path(const char *name, char *out, size_t cap)
+static void path_of(const char *name, char *out, size_t cap, int32_t write)
 {
+    if (ReplayFiles_Path(name, out, cap, write))    /* (a dated copy, or one the player names: its month's folder) */
+        return;
     if (strchr(name, '/') || strchr(name, '\\'))
         snprintf(out, cap, "%s", name);
     else
         snprintf(out, cap, "%s/%s", swos_save_dir(), name);
 }
 
-static void file_path(const char *name, char *out, size_t cap);
+static void file_path(const char *name, char *out, size_t cap) { path_of(name, out, cap, 0); }
 
 /* Where the last match's recording is (ModApi_LatestReplay, a mod's after-match screen). */
 void ReplayV2_LatestPath(char *out, size_t cap)
@@ -772,7 +775,7 @@ static int32_t write_file(const char *name, const uint8_t *buf, uint32_t len)
     char path[1024];
     FILE *f;
     size_t put;
-    file_path(name, path, sizeof path);
+    path_of(name, path, sizeof path, 1);
     f = fopen(path, "wb");
     if (!f) {
         fprintf(stderr, "[replay] cannot write %s\n", path);
@@ -1595,6 +1598,75 @@ static void load_prediction(const uint8_t *file, uint32_t fileLen)
     free(in);
 }
 
+/* Who played, what for, when and how it ended, without the match itself: the file's head, its
+ * directory, then META and PLYR alone (a list of thousands: replay_files.c). */
+int32_t ReplayV2_ReadFacts(const char *path, ReplayFacts *out)
+{
+    enum { kMaxChunks = 64, kScore = 44, kGameName = 54, kGameRound = 94, kTeams = 134, kTeamName = 22 };
+    uint8_t head[SWRP_HEADER_BYTES + kMaxChunks * SWRP_DIR_BYTES], *meta = NULL, *plyr = NULL;
+    uint32_t metaLen = 0, plyrLen = 0, o;
+    int32_t i, rc = 1;
+    size_t got;
+    FILE *f = fopen(path, "rb");
+    if (!f)
+        return 1;
+    memset(out, 0, sizeof *out);
+    got = fread(head, 1, sizeof head, f);
+    if (got > SWRP_HEADER_BYTES && (memcmp(head, "SWRP", 4) == 0 || memcmp(head, "SWXR", 4) == 0)) {
+        const int32_t n = BE_READ_U16(head + 20);
+        for (i = 0; i < n && i < kMaxChunks && SWRP_HEADER_BYTES + (size_t)(i + 1) * SWRP_DIR_BYTES <= got; i++) {
+            const uint8_t *d = head + SWRP_HEADER_BYTES + i * SWRP_DIR_BYTES;
+            const uint32_t kind = BE_READ_U32(d), off = BE_READ_U32(d + 4), stored = BE_READ_U32(d + 8),
+                           raw = BE_READ_U32(d + 12);
+            uint8_t **to = kind == CHUNK_META && !meta ? &meta : kind == CHUNK_PLYR && !plyr ? &plyr : NULL;
+            uint8_t *in;
+            if (!to || !raw || raw > 65536 || stored > 65536 || !(in = (uint8_t *)malloc(stored + 1)))
+                continue;
+            if (fseek(f, (long)off, SEEK_SET) == 0 && fread(in, 1, stored, f) == stored) {
+                uint8_t *whole = in;
+                if (stored != raw && (whole = (uint8_t *)malloc(raw)) != NULL &&
+                    tinfl_decompress_mem_to_mem(whole, raw, in, stored, 0) != raw) {
+                    free(whole);
+                    whole = NULL;
+                }
+                *to = whole;
+                *(kind == CHUNK_META ? &metaLen : &plyrLen) = whole ? raw : 0;
+                if (whole == in)
+                    in = NULL;
+            }
+            free(in);
+        }
+    }
+    fclose(f);
+    if (meta && metaLen >= META_BYTES) {
+        rc = 0;
+        out->when = BE_READ_U32(meta + 8);
+        {   /* the style, by the flags build_meta writes */
+            const uint32_t v = BE_READ_U16(meta + 4);
+            snprintf(out->style, sizeof out->style, "%s", v & 128 ? "MOON" : v & 64 ? "AMIGA 60"
+                     : v & 32 ? "XBOX" : v & 1 ? "PC DOS" : "AMIGA");
+        }
+        out->goals[0] = BE_READ_U16(meta + kScore);
+        out->goals[1] = BE_READ_U16(meta + kScore + 2);
+        snprintf(out->comp, sizeof out->comp, "%.40s", (const char *)meta + kGameName);
+        snprintf(out->round, sizeof out->round, "%.40s", (const char *)meta + kGameRound);
+        for (i = 0; i < 2; i++)
+            snprintf(out->team[i], sizeof out->team[i], "%.17s",
+                     (const char *)meta + kTeams + i * TEAM_BYTES + kTeamName);
+        for (i = 0, o = 2; plyr && i < 2 && o < plyrLen; i++) {
+            const uint32_t n = plyr[o++];
+            if (o + n > plyrLen)
+                break;
+            snprintf(out->player[i], sizeof out->player[i], "%.*s", (int)n, (const char *)plyr + o);
+            o += n;
+        }
+        out->kind = out->player[0][0] || out->player[1][0] ? REPLAY_ONLINE : REPLAY_OFFLINE;
+    }
+    free(meta);
+    free(plyr);
+    return rc;
+}
+
 int32_t ReplayV2_Load(const uint8_t *name)
 {
     uint32_t fileLen = 0, metaLen = 0, audioLen = 0, i, off;
@@ -1762,6 +1834,15 @@ EMSCRIPTEN_KEEPALIVE int32_t ReplayV2_PlayerTickRate(void) { return s_play.loade
 EMSCRIPTEN_KEEPALIVE int32_t ReplayV2_PlayerPaused(void)   { return s_player.paused; }
 /* The minute on the clock of the frame last drawn (highlight.c draws it beside the score). */
 int32_t ReplayV2_FrameMinute(void) { return s_play.loaded ? (int32_t)s_frameMinute : -1; }
+/* The first leg's goals in a second leg's recording (the frames' goals are SWOS's totals, which
+ * have them in): the first frame's, from the kick-off. 0-0 for any other match. */
+void ReplayV2_FirstLeg(int16_t goals[2])
+{
+    const uint8_t *h = s_play.loaded && s_play.frameCount ? s_play.frms + s_play.offsets[0] : NULL;
+    const int32_t kickOff = h && BE_READ_U16(h + 16) == 0;      /* (not a piece of a match) */
+    goals[0] = kickOff ? (int16_t)BE_READ_U16(h + 10) : 0;
+    goals[1] = kickOff ? (int16_t)BE_READ_U16(h + 12) : 0;
+}
 /* The frame on screen: the one last drawn. */
 EMSCRIPTEN_KEEPALIVE int32_t ReplayV2_PlayerFrame(void)
 {
@@ -2362,7 +2443,7 @@ void ReplayV2_DrawFrame(void)
         const SpriteGraphics *g;
         (void)Adverts_ApplyStripLine(image, adLine);   /* the ad's window, as the match cut it */
         g = graphics(image);
-        if (!in_render_view(g, sx, sy))
+        if (!g || !in_render_view(g, sx, sy))      /* (none: a picture this game has not got) */
             continue;
         /* The blit adds _menu_draw_x_offset -- WIDE_MARGIN in the highlights viewer, a
          * menu screen -- and the pitch is drawn without it, so it is taken off here, as

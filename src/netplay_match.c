@@ -121,6 +121,8 @@ static struct {
     int64_t          paceBiasUs;          /* ... and the standing slowdown it has learned */
     int64_t          pacedUs;             /* live: all of it, for the report */
     uint32_t         timeSyncs;           /* p2p: TIMESYNC events that asked for a wait */
+    uint32_t         netErrors;           /* p2p: sends that failed (GGPO sends them again) */
+    uint32_t         netErrorMs;          /* ... and when the last one did */
     uint32_t         predictionWaits;     /* p2p: passes held at the prediction limit */
     /* live: the connection, for the log (logStats). Nothing here reaches the match. */
     int32_t          linkPing, linkJitter;            /* the link's, when the delay was agreed */
@@ -419,6 +421,17 @@ static uint16_t peerChecksum(void)
     return (uint16_t)(h ^ (h >> 16));
 }
 
+/* For a new match. The frame trace of the one before goes with it: it was only forgotten, 144 KB
+ * a match. */
+static void matchReset(void)
+{
+    free(s_np.traceSim);
+    free(s_np.traceView);
+    free(s_np.traceObs);
+    free(s_np.over);
+    memset(&s_np, 0, sizeof s_np);
+}
+
 static void traceGrow(uint32_t frame)
 {
     uint32_t cap;
@@ -648,7 +661,9 @@ static int32_t cbSave(void *ctx, uint8_t **state, int32_t *len, int32_t *checksu
         return 0;
     SimState_Save(buf, SIM_TIER_ALL);
     sim = stateHash(SIM_TIER_SIM);
-    view = stateHash(SIM_TIER_VIEW);
+    /* The VIEW tier counts only where the saves' checksums are compared (synctest) or a trace is
+     * written: between peers GGPO compares the frame's (peerChecksum), a save's only goes to its log. */
+    view = s_np.mode == NETPLAY_MATCH_SYNCTEST || s_np.tracePath ? stateHash(SIM_TIER_VIEW) : 0;
     both = sim ^ ((view << 1) | (view >> 63));
     *state = buf;
     *len = (int32_t)s_np.stateSize;
@@ -794,7 +809,9 @@ static void cbEvent(void *ctx, const NetplayEvent *ev)
             fail("the peer (player %d) disconnected", ev->player);
         fprintf(stderr, "[netplay] the peer (player %d) disconnected\n", ev->player);
         if (!s_np.abortWhy)
-            s_np.abortWhy = "THE OTHER PLAYER LEFT";
+            /* (this machine's own sends failing to the end: its network, not the other player) */
+            s_np.abortWhy = s_np.netErrors && SDL_GetTicks() - s_np.netErrorMs < 1000
+                                ? "A NETWORK ERROR ENDED THE MATCH" : "THE OTHER PLAYER LEFT";
         break;
     case NETPLAY_EVENT_TIMESYNC:
         /* Frame pacing. Two machines never run at exactly the same rate, and nothing
@@ -841,11 +858,21 @@ static void cbEvent(void *ctx, const NetplayEvent *ev)
         }
         break;
     case NETPLAY_EVENT_NETWORK_ERROR:
+        /* A send that failed. GGPO keeps the packet and sends it again; whether the link is
+         * really gone is for its disconnect timeout to say. (Found by tommysammy1976's
+         * Vampire V4 port: one unreachable moment ended a whole match.) */
         if (!s_np.live)
             fail("network error %d", ev->errorCode);
-        fprintf(stderr, "[netplay] network error %d\n", ev->errorCode);
-        if (!s_np.abortWhy)
-            s_np.abortWhy = "A NETWORK ERROR ENDED THE MATCH";
+        {
+            static uint32_t s_logged;
+            const uint32_t now = SDL_GetTicks();
+            s_np.netErrorMs = now;
+            if (++s_np.netErrors == 1 || now - s_logged >= 5000) {
+                s_logged = now;
+                fprintf(stderr, "[netplay] a send failed, error %d (%u so far): it is sent again\n",
+                        ev->errorCode, (unsigned)s_np.netErrors);
+            }
+        }
         break;
     default:
         break;
@@ -1060,7 +1087,7 @@ int32_t NetplayMatch_StartLive(int32_t localPlayer, const char *peerIp, uint16_t
         InputSDL_ReleaseAll();
     }
 
-    memset(&s_np, 0, sizeof s_np);
+    matchReset();
     s_liveOutcome    = NETPLAY_LIVE_NONE;
     s_liveWhy[0]     = '\0';
     s_np.mode        = NETPLAY_MATCH_P2P;
@@ -2475,7 +2502,7 @@ int32_t NetplayMatch_StartResim(const uint8_t *kickoff, uint32_t kickoffLen, con
 {
     int32_t rc;
 
-    memset(&s_np, 0, sizeof s_np);
+    matchReset();
     memset(&s_resim, 0, sizeof s_resim);
     s_np.mode = NETPLAY_MATCH_RESIM;
     { extern TeamFileEx _selectedTeams[]; LongBench_Prepare(&_selectedTeams[0].team, &_selectedTeams[1].team); }

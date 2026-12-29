@@ -1081,6 +1081,20 @@ after_decode:
     int showScore = (_normalReplayRunning != 0);
 #ifdef SWOS_SDL_BUILD
     { extern int _gArcadeMode; if (_gArcadeMode) showScore = 0; }
+    {   /* A whole match's recording: the scoreboard mod's clock in the place of the game's score and
+         * clock (src/mod_scoreboard.c; 0: those). */
+        extern int32_t  ReplayV2_Loaded(void), ReplayV2_FrameMinute(void);
+        extern void     ReplayV2_FirstLeg(int16_t goals[2]);
+        extern int32_t  Scoreboard_Replay(const int16_t goals[2], const int16_t first[2], int32_t minute);
+        extern uint16_t _playHighlightFlag;
+        if (showScore && _playHighlightFlag != 0 && ReplayV2_Loaded()) {
+            const int16_t goals[2] = { (int16_t)_hilLeftTeamGoals, (int16_t)_hilRightTeamGoals };
+            int16_t first[2];
+            ReplayV2_FirstLeg(first);
+            if (Scoreboard_Replay(goals, first, ReplayV2_FrameMinute()))
+                showScore = 0;
+        }
+    }
 #endif
     if (showScore) {
         /* The score sits in the TOP-LEFT corner, as both releases draw it: SWOS2.s

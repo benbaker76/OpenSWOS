@@ -1050,7 +1050,7 @@ int32_t ModApi_ShootoutTaker(int32_t side, int32_t shooter, char *name, int32_t 
 int32_t ModApi_MatchKit(int32_t side, int32_t *type, int32_t *shirt, int32_t *stripes, int32_t *shorts)
 {
     extern TeamGame _topTeamInGame, _bottomTeamInGame;
-    if (side < 0 || side > 1 || !ModApi_InMatch())
+    if (side < 0 || side > 1 || !(ModApi_InMatch() || ModApi_InReplay()))   /* (a replay's teams are there too) */
         return 0;
     const TeamGame *g = side == 0 ? &_topTeamInGame : &_bottomTeamInGame;
     if (type) *type = g->prShirtType;

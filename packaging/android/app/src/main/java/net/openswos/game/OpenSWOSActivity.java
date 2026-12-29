@@ -58,14 +58,24 @@ public class OpenSWOSActivity extends SDLActivity {
                         + " starts again to do it: anything not saved is lost.")
             .setNegativeButton("Not now", null)
             .setPositiveButton("Copy", (d, w) -> {
-                Intent again = new Intent(this, RestartActivity.class);
-                again.setData(Uri.parse(data.toString() + "&ok=1"));
-                again.putExtra(RestartActivity.EXTRA_PID, Process.myPid());
-                again.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                startActivity(again);
-                Runtime.getRuntime().exit(0);
+                restart(Uri.parse(data.toString() + "&ok=1"));
             })
             .show();
+    }
+
+    // The app again from the start, with a link or none (null).
+    private void restart(Uri link) {
+        Intent again = new Intent(this, RestartActivity.class);
+        again.setData(link);
+        again.putExtra(RestartActivity.EXTRA_PID, Process.myPid());
+        again.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        startActivity(again);
+        Runtime.getRuntime().exit(0);
+    }
+
+    // From the game's thread (src/mobile.c, over JNI): its data has just been copied.
+    public void startAgain() {
+        runOnUiThread(() -> restart(null));
     }
 
     // QUIT TO ANDROID (or the system closing the activity) must end the PROCESS too. SDL 2.30 only

@@ -5,12 +5,10 @@
  * --remove-darken-banner, as two settings (OPTIONS -> MODS -> SWOS 2020 RESULT DISPLAY, or
  * OPTIONS -> SETTINGS -> DISPLAY; SWOS.ini [mod.display2020]):
  *
- *   kits = on | off      SWOS 2020's --new-show-result (render.cpp showTeamIconsLarge): on the
- *                        result (half time, full time, a goal) each side's kit at twice the
- *                        scoreboard's size -- under the flags mod's flags, in the same place with
- *                        that mod off (the owner's place, 2026-11-07, not SWOS 2020's beside the
- *                        score) -- and, 400 columns wide or more, the team names 14 columns
- *                        further out (its SR_TEAM_GAP_X).
+ *   kits = on | off      on the result (half time, full time, a goal) each side's kit, 10 x 15
+ *                        (Redhair's drawing, SWOS United 1.0C), above its team's name at the score's
+ *                        end of it. Till 2026-12-29 SWOS 2020's --new-show-result: the scoreboard's
+ *                        kits at twice their size, far out under the flags.
  *   band = smooth | game | off
  *                        the result's band: "smooth" darkened evenly across the width (SWOS 2020's
  *                        drawDarkenRect over the wide screen's sides, render.cpp:4183), in place
@@ -18,6 +16,8 @@
  *                        grid; "off" no band at all -- SWOS 2020's --remove-darken-banner, which
  *                        turns its darkening off (render.cpp:4180), with the grid gone too so
  *                        nothing darkens the pitch under the result.
+ *
+ * Online the players' names are small under their teams' on the result, always.
  *
  * SWOS 2020's scoreboard (--new-scoreboard; SWOS United's first display2020 drew its top-left
  * corner) is the scoreboard mod's (src/mod_scoreboard.c, every corner): not drawn here twice.
@@ -43,6 +43,9 @@
 #include "game_types.h"
 #include "display.h"            /* _screen_width, _screen_height, FRONTBUFFER_ROW_STRIDE_BYTES */
 #include "gfx.h"
+#include "mod_micro.h"
+#include "netplay_lobby.h"
+#include "netplay_match.h"
 #include "platform_sdl.h"       /* Platform_FrameShown, Platform_HudLayerBuffer, Platform_PaletteRgb */
 
 #define SLUG "display2020"
@@ -51,7 +54,7 @@ extern TeamGame  _topTeamInGame, _bottomTeamInGame;
 extern uint16_t  _trainingGame, _replayState;
 extern uint16_t  _playGame;
 extern volatile uintptr_t _frontbufferBasePtr;
-extern Sprite    _team1NameSprite, _team2NameSprite;
+extern Sprite    _team2NameSprite;
 extern Sprite    _gridUpperRowLeftSprite, _gridUpperRowRightSprite, _gridMiddleRowLeftSprite,
                  _gridMiddleRowRightSprite, _gridBottomRowLeftSprite, _gridBottomRowRightSprite,
                  _gridUpperRowExtraSprite, _gridMiddleRowExtraSprite, _gridBottomRowExtraSprite;
@@ -145,27 +148,61 @@ static void put(int32_t x, int32_t y, uint32_t c)
         s_layer[(uint32_t)y * (uint32_t)s_layerW + (uint32_t)x] = c;
 }
 
-static const char *const k_uniform[4][8] = {
-    { "........", ".12221..", ".12221+.", "..222++.", "..333+..", "..333+..", "...+++..", "........" },
-    { "........", ".21112..", ".21112+.", "..111++.", "..333+..", "..333+..", "...+++..", "........" },
-    { "........", ".12121..", ".12121+.", "..212++.", "..333+..", "..333+..", "...+++..", "........" },
-    { "........", ".11111..", ".12221+.", "..111++.", "..333+..", "..333+..", "...+++..", "........" },
+/* The result's kits (Redhair's drawing, 2026-12-29): '1' the shirt's colour, '2' its second, '3' the
+ * shorts, '4' the socks, '+' the shadow. By the shirt's kind: sleeves (the first colour the
+ * sleeves', then the other way about), stripes, hoops. */
+enum { kKitW = 10, kKitH = 15 };
+static const char *const k_shirt[4][6] = {
+    { "112222211.", "112222211+", ".+22222+++", "..22222+..", "..22222+..", "..22222+.." },
+    { "221111122.", "221111122+", ".+11111+++", "..11111+..", "..11111+..", "..11111+.." },
+    { "111212111.", "221212122+", ".+12121+++", "..12121+..", "..12121+..", "..12121+.." },
+    { "211111112.", "212222212+", ".+11111+++", "..22222+..", "..11111+..", "..22222+.." },
 };
+static const char *const k_below[kKitH - 6] = {
+    "...+++++..", "..33333...", "..33333+..", "..33+33+..", "...++.++..", "..........",
+    "..44.44...", "..44+44+..", "...++.++..",
+};
+enum { kShadow = 8 };                           /* (the match fonts' shadow, 2 their white) */
 
-/* SWOS 2020's showUniform: `scale` 2 (the result's), its loops running 0..7*scale inclusive. */
-static void kit(int32_t x, int32_t y, const TeamGame *t, int32_t scale)
+static void kit(int32_t x, int32_t y, const TeamGame *t)
 {
-    const char *const *art = k_uniform[(uint16_t)t->prShirtType & 3];
-    for (int32_t j = 0; j <= 7 * scale; j++)
-        for (int32_t i = 0; i <= 7 * scale; i++) {
-            const char c = art[j / scale][i / scale];
+    for (int32_t j = 0; j < kKitH; j++)
+        for (int32_t i = 0; i < kKitW; i++) {
+            const char c = (j < 6 ? k_shirt[(uint16_t)t->prShirtType & 3][j] : k_below[j - 6])[i];
             const int32_t col = c == '1' ? TeamColors_PartEntry(t, 0, (uint16_t)t->prShirtCol, 0)
                               : c == '2' ? TeamColors_PartEntry(t, 1, (uint16_t)t->prStripesCol, 0)
                               : c == '3' ? TeamColors_PartEntry(t, 2, (uint16_t)t->prShortsCol, 0)
-                              : c == '+' ? 19 : -1;     /* (a kit variant in its own entry) */
+                              : c == '4' ? TeamColors_PartEntry(t, 3, (uint16_t)t->prSocksCol, 0)
+                              : c == '+' ? kShadow : -1;    /* (a kit variant in its own entry) */
             if (col >= 0)
                 put(x + i, y + j, argb_of(col));
         }
+}
+
+/* ---- the players' names, online ----
+ * For the result here and the scoreboard mod's full clock, whichever of the two is on. Kept while the
+ * match is shown: the session can close before its last picture goes. */
+static char s_players[2][64];
+static int32_t match_drawing(void);
+
+static void players_note(void)
+{
+    if (NetplayMatch_IsLive()) {
+        for (int32_t i = 0; i < 2; i++) {
+            const LobbyPlayer *p = NetplayLobby_Player(i + 1);
+            if (p && p->name[0])
+                snprintf(s_players[i], sizeof s_players[i], "%s", p->name);
+        }
+    } else if (ModApi_MatchFrames() <= 1 || !(match_drawing() || s_endFade)) {
+        s_players[0][0] = s_players[1][0] = '\0';       /* (an offline match, or none) */
+    }
+}
+
+/* Side 0's or 1's player, "" offline. */
+const char *HudPlayers_Name(int32_t side)
+{
+    players_note();
+    return s_players[side & 1];
 }
 
 /* ---- the result's band ----
@@ -205,7 +242,10 @@ static int32_t is_grid(const Sprite *spr)
            spr == &_gridBottomRowExtraSprite;
 }
 
-/* A grid sprite: left out, its rows noted and copied as they are before the result's text. */
+/* A grid sprite: left out, its rows noted and copied as they are before the result's text. The band
+ * starts kRaise rows higher on a narrow screen, and on a wide one with the kits, which stand 4 rows
+ * over the grid. */
+enum { kRaise = 7 };
 static int32_t band_grid(int16_t y, int32_t h)
 {
     Band *b = band_for(_frontbufferBasePtr, 1);
@@ -214,7 +254,7 @@ static int32_t band_grid(int16_t y, int32_t h)
         b->snap = (uint8_t *)malloc((size_t)PITCH_VIEW_MAX_WIDTH * 288);
     if (!b->snap)
         return 0;                                   /* the game's own band, then */
-    y0 = y - (wide_layout() ? 0 : 7);
+    y0 = y - (wide_layout() && !kits_on() ? 0 : kRaise);
     y1 = y + h;
     if (y0 < 0) y0 = 0;
     if (y1 > _screen_height) y1 = _screen_height;
@@ -257,19 +297,69 @@ static int32_t draw_band(void)
     return 1;
 }
 
-/* The kits under the flags (the flags mod's: 22 x 16, 6 in from the banner's edge, centred on the
- * names' row) -- in the same place with the flags mod off. */
-static int32_t draw_kits(void)
+/* Over and under the team names, each at the end of its name that is by the score -- where the
+ * scorers' lines end and start (game_state.c ShowResult) -- so in one place whatever the names,
+ * the goals and the screen: the kits (the setting), and online the players' names. */
+static int16_t s_name2X;                /* team 2's name's left edge on the screen */
+
+/* The game's grid (its tiles): its one colour and the (x + y) & 1 of its pixels. */
+static void checker_of(const SpriteGraphics *g, int32_t *index, int32_t *parity)
+{
+    *index = 0;
+    *parity = 0;
+    const uint8_t *d = g ? (const uint8_t *)(uintptr_t)g->sprData : NULL;
+    for (int32_t y = 0; d && y < g->nlines && y < 2; y++)
+        for (int32_t x = 0; x < g->pixWidth && x < 2; x++)
+            if (d[(size_t)y * g->wquads * 16 + x]) {
+                *index = d[(size_t)y * g->wquads * 16 + x];
+                *parity = (x + y) & 1;
+                return;
+            }
+}
+
+static void dot_layer(void *ctx, int32_t x, int32_t y, int32_t ink)
+{
+    (void)ctx;
+    put(x, y, argb_of(ink ? 2 : kShadow));
+}
+
+/* The game's own grid under the kits: carried on upwards as the smooth band is (band_grid). */
+static int16_t s_gridX, s_gridY, s_gridSeen;    /* its first tile's place this frame, */
+static int32_t s_gridIndex, s_gridParity;       /* and its colour (checker_of) */
+
+static void raise_grid(void)
+{
+    const int32_t idx = s_gridIndex, par = s_gridParity;
+    if (band_mode() != BAND_GAME || !s_gridSeen || !idx)
+        return;
+    for (int32_t y = s_gridY - kRaise; y < s_gridY; y++)
+        for (int32_t x = 0; x < s_layerW; x++)
+            if (((x - s_gridX + y - s_gridY) & 1) == par)
+                put(x, y, argb_of(idx));
+}
+
+static int32_t draw_sides(void)
 {
     ModResultBanner rb;
-    if (!kits_on() || _replayState || _trainingGame || !fresh() || !ModApi_ResultBanner(&rb))
+    players_note();
+    const int32_t kits = kits_on(), named = s_players[0][0] && s_players[1][0];
+    if (!(kits || named) || _replayState || _trainingGame || !fresh() || !ModApi_ResultBanner(&rb))
         return 0;
-    const int32_t y = rb.nameTop + (rb.nameHeight - 16) / 2 + 16 + 3;
-    const int32_t x1 = rb.left + 6 + (22 - 16) / 2;
-    const int32_t x2 = rb.right - 6 - 22 + (22 - 16) / 2;
-    kit(x1, y, &_topTeamInGame, 2);
-    kit(x2, y, &_bottomTeamInGame, 2);
-    s_testKits++;
+    const int32_t x2 = s_name2X, end1 = x2 - 65;        /* (team 1's: the column after its last) */
+    if (kits) {
+        const int32_t y = rb.nameTop - 18;
+        raise_grid();
+        kit(end1 - (kKitW - 1), y, &_topTeamInGame);
+        kit(x2, y, &_bottomTeamInGame);
+        s_testKits++;
+    }
+    if (named) {
+        char name[2][64];
+        for (int32_t i = 0; i < 2; i++)
+            Micro_Fit(name[i], (int32_t)sizeof name[i], s_players[i], 120);
+        Micro_Text(end1 - Micro_Width(name[0]), rb.nameTop + 8, name[0], dot_layer, NULL);
+        Micro_Text(x2, rb.nameTop + 8, name[1], dot_layer, NULL);
+    }
     return 1;
 }
 
@@ -279,6 +369,7 @@ static void sprites_begin(void)
 {
     Band *b = band_for(_frontbufferBasePtr, 1);
     b->y0 = b->y1 = 0;
+    s_gridSeen = 0;
     s_drawnMs = match_drawing() ? Platform_NowMs() : 0;
     s_endFade = 0;
 }
@@ -287,13 +378,18 @@ static int32_t sprite_draw(const Sprite *spr, const SpriteGraphics *gfx, int16_t
 {
     if (!match_drawing())
         return 0;
-    if (spr == &_team1NameSprite || spr == &_team2NameSprite) {
-        if (wide_layout() && kits_on())
-            *x += spr == &_team1NameSprite ? -14 : 14;
+    if (spr == &_team2NameSprite) {
+        s_name2X = *x;
         return 0;
     }
     if (gfx && is_grid(spr)) {
         const int32_t mode = band_mode();
+        if (!s_gridSeen || *y < s_gridY) {
+            s_gridX = *x;
+            s_gridY = *y;
+            s_gridSeen = 1;
+            checker_of(gfx, &s_gridIndex, &s_gridParity);
+        }
         if (mode == BAND_OFF)
             return 1;                               /* (no band: the result's text on the pitch) */
         if (mode == BAND_SMOOTH)
@@ -311,7 +407,7 @@ static void frame_under(void)
         s_dirty = 0;
     }
     s_dirty |= draw_band();
-    s_dirty |= draw_kits();
+    s_dirty |= draw_sides();
     if (!s_dirty)
         return;
     if (!s_tex || s_texW != s_layerW || s_texH != s_layerH) {

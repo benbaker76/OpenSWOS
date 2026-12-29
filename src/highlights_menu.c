@@ -18,7 +18,7 @@
 #include "highlights_menu.h"
 #include "endian_helpers.h"
 #ifdef SWOS_SDL_BUILD
-#include "mods.h"          /* Mods_IsOn */
+#include "replays_menu.h"
 #endif
 
 /* ---- Menu entries (defined in asm) ---- */
@@ -58,6 +58,11 @@ extern uint8_t _aCannotPlayOldV[];     /* "CANNOT PLAY OLD VERSION..." */
 __attribute__((used, externally_visible))
 void HighlightsMenuCommon(void)
 {
+#ifndef SWOS_SDL_BUILD                  /* (MATCH REPLAYS: the SDL builds' alone) */
+    _menuEntries[5].isInvisible = 1;
+    _menuEntries[3].downEntry = 4;
+    _menuEntries[4].upEntry = 3;
+#endif
     if (_hilNumGoals == 0) {
         /* No goals — disable entries 1 and 3 */
         _menuEntries[1].isDisabled = 1;
@@ -135,11 +140,9 @@ void LoadHighlightsMenu(void)
         return;
 
 #ifdef SWOS_SDL_BUILD
-    /* Only highlights: SWOS 2020's REPLAYS menu has MATCH REPLAYS for the whole-match replays (.SRP,
-     * .RPL), and the list is no place for saves of careers, competitions and tactics. Without that
-     * screen (menus2020 off) this is the way to a replay, so every kind is listed, as it always was. */
-    if (Mods_IsOn("menus2020"))
-        FileIo_ListOnly(0x2E48494Cu, 0x2E48494Cu);
+    /* Only highlights: MATCH REPLAYS has the whole-match replays (.SRP, .RPL), and the list is no
+     * place for saves of careers, competitions and tactics. */
+    FileIo_ListOnly(0x2E48494Cu, 0x2E48494Cu);
     {
         const int16_t r = GetFilenameAndExtension(0, _aLoadHighlights, _aLoadHighlights);
         FileIo_ListOnly(0, 0);
@@ -342,6 +345,13 @@ void ShowHighlights(void)
 
     viewAndRestoreMenu(ViewHighlights);
 
+#ifdef SWOS_SDL_BUILD
+    /* What the viewer was playing ends with it: the menu music's start stopped it, so with
+     * MENU MUSIC off the crowd went on in the menus. */
+    { extern void StopAudioAndClearFlags(void); extern void AudioSDL_SilenceSfx(void);
+      StopAudioAndClearFlags(); AudioSDL_SilenceSfx(); }
+#endif
+
     InitMenuMusic();
     if (_menuMusic != 0)
         TryPlayMusic();
@@ -380,4 +390,13 @@ __attribute__((used, externally_visible))
 void JmpShowHighlights(void)
 {
     ShowHighlights();
+}
+
+/* MATCH REPLAYS (SDL: highlightsMenu.json's last entry): the whole-match replays by who played. */
+void HighlightsMatchReplays(void)
+{
+#ifdef SWOS_SDL_BUILD
+    ReplaysMenu_Show();
+    HighlightsMenuCommon();
+#endif
 }

@@ -150,6 +150,7 @@ extern void DrawBenchAndSubsMenu(void);
 extern int32_t NetplayMatch_IsLive(void);     /* netplay_match.c */
 extern int32_t NetplayMatch_IsP2P(void);
 #endif
+extern int32_t NetplayMatch_Enabled(void);
 extern void UpdateAndDrawStatistics(void);
 extern void AllowStatistics(void);
 extern void StatisticsOff(void);

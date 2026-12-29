@@ -94,6 +94,8 @@ extern int         InputSDL_PadPressPoll(int only, int *dev, int *button);
 extern void        InputSDL_GivePlayerDevice(int p, int d);
 extern int         InputSDL_AutoDetect(void);
 extern void        InputSDL_SetAutoDetect(int on);
+extern int         InputSDL_PadsInBackground(void);
+extern void        InputSDL_SetPadsInBackground(int on);
 extern int         InputSDL_ShouldersOff(void);
 extern void        InputSDL_SetShouldersOff(int on);
 extern int         InputSDL_CallBench(int player);
@@ -595,8 +597,32 @@ static void wide_change(int32_t dir)
 static void scroll_show(char *o, int32_t c) { snprintf(o, (size_t)c, "%s", on_off(O()->subpixel_scroll)); }
 static void scroll_change(int32_t dir) { (void)dir; O()->subpixel_scroll = !O()->subpixel_scroll; later(); save(); }
 
-static void scaling_show(char *o, int32_t c) { snprintf(o, (size_t)c, "%s", O()->scaling_smooth ? "SMOOTH" : "SHARP"); }
-static void scaling_change(int32_t dir) { (void)dir; O()->scaling_smooth = !O()->scaling_smooth; later(); save(); }
+/* SCALING: SOFT PIXELS (smooth), SHARP PIXELS (sharp) or PIXEL PERFECT, at once; what the last comes
+ * to on this screen is said under the page. */
+extern void Platform_SetScaling(int smooth, int pixel_perfect);
+extern int  Platform_PerfectPicture(int *w, int *h, int *n);
+static int32_t scaling_now(void) { return O()->scaling_smooth ? 0 : O()->pixel_perfect ? 2 : 1; }
+static void scaling_show(char *o, int32_t c)
+{
+    static const char *const k[3] = { "SOFT PIXELS", "SHARP PIXELS", "PIXEL PERFECT" };
+    snprintf(o, (size_t)c, "%s", k[scaling_now()]);
+}
+static void scaling_change(int32_t dir)
+{
+    const int32_t to = step(scaling_now(), dir, 3);
+    O()->scaling_smooth = to == 0;
+    O()->pixel_perfect = to == 2;
+    Platform_SetScaling(to == 0, to == 2);
+    if (to == 2) {
+        int w = 0, h = 0, n = 0;
+        const int border = Platform_PerfectPicture(&w, &h, &n);
+        note(border < 0 ? "NO ROOM FOR WHOLE PIXELS AT THIS SIZE"
+             : border ? "ALL PIXELS THE SAME SIZE, WITH A BORDER" : "ALL PIXELS THE SAME SIZE, FILLS THE SCREEN");
+    } else {
+        note(to ? "FILLS THE SCREEN; SOME PIXELS LARGER THAN OTHERS" : "FILLS THE SCREEN WITH EVEN, SLIGHTLY SOFT PIXELS");
+    }
+    save();
+}
 
 static void monitor_show(char *o, int32_t c) { snprintf(o, (size_t)c, "%d", O()->screen + 1); }
 static void monitor_change(int32_t dir)
@@ -995,6 +1021,16 @@ static void loadpause_change(int32_t dir)
     save();
 }
 
+/* JOYPADS IN BACKGROUND: here and not on CONTROLS, which has CALL BENCH twice. */
+static void bgpads_show(char *o, int32_t c) { snprintf(o, (size_t)c, "%s", on_off(InputSDL_PadsInBackground())); }
+static void bgpads_change(int32_t dir)
+{
+    (void)dir;
+    InputSDL_SetPadsInBackground(!InputSDL_PadsInBackground());
+    note("ON: JOYPADS STILL WORK WHILE YOU USE ANOTHER WINDOW");
+    save();
+}
+
 static const Row k_gameplayRows[] = {
     { "GAME STYLE",              style_show,    style_change },
     { "AUTO SAVE REPLAYS",       autosave_show, autosave_change },
@@ -1006,6 +1042,7 @@ static const Row k_gameplayRows[] = {
     { "SKIP INTRO",              intro_show,    intro_change },
     { "INTRO PICTURES",          reels_show,    reels_change },
     { "PRE-MATCH PAUSE",         loadpause_show, loadpause_change },
+    { "JOYPADS IN BACKGROUND",   bgpads_show,   bgpads_change },
 };
 static const Page k_gameplayPage = { "GAMEPLAY OPTIONS", k_gameplayRows, (int32_t)(sizeof k_gameplayRows / sizeof k_gameplayRows[0]) };
 _Static_assert(sizeof k_gameplayRows / sizeof k_gameplayRows[0] <= kRows, "a settings page holds kRows rows at most");
@@ -1106,6 +1143,17 @@ static void reskits_change(int32_t d)         { mod_setting_change("display2020"
 static void resband_show(char *o, int32_t c)  { mod_setting_show("display2020", "band", "smooth", o, c); }
 static void resband_change(int32_t d)         { mod_setting_change("display2020", "band", "smooth", k_bands, 3, d); }
 static void board_show(char *o, int32_t c)    { mod_setting_show("scoreboard", "corner", "top-left", o, c); }
+static const char *const k_clocks[2] = { "compact", "full" };
+static const char *const k_clockNames[2] = { "players", "teams" };
+static void clock_show(char *o, int32_t c)    { mod_setting_show("scoreboard", "clock", "compact", o, c); }
+static void clock_change(int32_t d)           { mod_setting_change("scoreboard", "clock", "compact", k_clocks, 2, d); }
+static void names_show(char *o, int32_t c)    { mod_setting_show("scoreboard", "names", "players", o, c); }
+static void names_change(int32_t d)
+{
+    mod_setting_change("scoreboard", "names", "players", k_clockNames, 2, d);
+    if (Mods_IsOn("scoreboard") && strcmp(ModApi_Setting("scoreboard", "clock", "compact"), "full") != 0)
+        note("ONLY THE FULL SCORE CLOCK HAS NAMES");
+}
 static void board_change(int32_t d)           { mod_setting_change("scoreboard", "corner", "top-left", k_corners, 4, d); }
 
 static const Row k_displayRows[] = {
@@ -1117,6 +1165,8 @@ static const Row k_displayRows[] = {
     { "KITS ON THE RESULT", reskits_show,  reskits_change },
     { "RESULT BAND",        resband_show,  resband_change },
     { "SCOREBOARD",         board_show,    board_change },
+    { "SCORE CLOCK",        clock_show,    clock_change },
+    { "NAMES ONLINE",       names_show,    names_change },
     { "MOUSE POINTER",      pointer_show,  pointer_change },     /* (from CONTROLS: it has CALL BENCH twice) */
 };
 static const Page k_displayPage = { "DISPLAY OPTIONS", k_displayRows, (int32_t)(sizeof k_displayRows / sizeof k_displayRows[0]) };

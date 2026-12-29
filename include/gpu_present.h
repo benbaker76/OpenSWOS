@@ -42,6 +42,7 @@ typedef struct {
     uint16_t        fracX, fracY;   /* the camera's sub-pixel remainder, 16.16 (0: none) */
     int             subpixel;   /* [video] subpixel_scroll */
     int             smooth;     /* [video] scaling = smooth */
+    int             multiple;   /* this many times its size, past the window's edges too; 0: as large as fits */
     int             stretch;    /* the picture fills the window (widescreen = stretch) */
     /* the menus' true-colour backdrop (Platform_SetMenuBackdrop): drawn covering the window, and
      * the frame's `backdropKey` pixels transparent over it; NULL none */

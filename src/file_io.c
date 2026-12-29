@@ -23,6 +23,9 @@
 #include "asset_loader.h"
 #include "input_text.h"
 #include "endian_helpers.h"
+#ifdef SWOS_SDL_BUILD
+#include "replay_files.h"       /* a match replay is in its month's folder */
+#endif
 
 #ifdef SWOS_SDL_BUILD
 #include <string.h>
@@ -1005,11 +1008,27 @@ void ExitDisk(void)
     SetExitMenuFlag();
 }
 
+/* The file list, with the fire that opened it not the list's, nor the one that chose a file the
+ * screen's after it: held a moment (or through the writing of a career), it pressed there again --
+ * a new save's name typed, SAVE was pressed once more (Playa, 2026-12-10). */
+static void showFileList(void)
+{
+    extern uint16_t _fireResetFlag;
+    _fireResetFlag = 1;
+#ifdef SWOS_SDL_BUILD
+    ShowMenu(MenuJson_WithAdditions("selectFilesMenu", _selectFilesMenu));     /* (a mod's entries) */
+#else
+    ShowMenu(_selectFilesMenu);
+#endif
+    _fireResetFlag = 1;
+}
+
 #ifdef SWOS_SDL_BUILD
 /* The save folder's listing holds SAVE_LIST_MAX files, and the folder more than that once every
  * match leaves a replay there: the listing is asked for the files its screen shows and no others
  * (resload.c fs_listdir). A file's kind as the lists below read it: from its first dot. */
 extern void Resload_ListWanted(int32_t (*wanted)(const char *name));
+extern uint32_t Resload_ListFound(void);
 
 static uint32_t name_ext(const char *name)
 {
@@ -1029,21 +1048,6 @@ static int32_t save_list_wants(const char *name)
     return name_ext(name) == _extension;
 }
 #endif
-
-/* The file list, with the fire that opened it not the list's, nor the one that chose a file the
- * screen's after it: held a moment (or through the writing of a career), it pressed there again --
- * a new save's name typed, SAVE was pressed once more (Playa, 2026-12-10). */
-static void showFileList(void)
-{
-    extern uint16_t _fireResetFlag;
-    _fireResetFlag = 1;
-#ifdef SWOS_SDL_BUILD
-    ShowMenu(MenuJson_WithAdditions("selectFilesMenu", _selectFilesMenu));     /* (a mod's entries) */
-#else
-    ShowMenu(_selectFilesMenu);
-#endif
-    _fireResetFlag = 1;
-}
 
 /* ================================================================
  * SelectFileToSaveDialog  (SWOS2.s line 89141)
@@ -1122,7 +1126,7 @@ int16_t SelectFileToSaveDialog(uint32_t filterExt, uint8_t *defaultFilename,
                 ext == 0x2E48494Cu)   /* .HIL */
             {
                 _totalNumberOfFiles++;
-                if (ext == _extension && _numMatchedFiles < 45) {   /* the menu's 45 slots */
+                if (ext == _extension && _numMatchedFiles < FILE_LIST_SLOTS) {   /* (save_filename.h) */
                     _numMatchedFiles++;
                     *ptrTableCursor++ = fileEntry;
                     *extTableCursor++ = ext;
@@ -1157,7 +1161,7 @@ int16_t SelectFileToSaveDialog(uint32_t filterExt, uint8_t *defaultFilename,
  *   out: d0 = 0 (file selected) or 1 (error/no selection)
  *        selectedFilename global contains the chosen filename
  * ================================================================ */
-/* The load list limited to two kinds (FileIo_ListOnly: REPLAYS' MATCH REPLAYS, .SRP and .RPL);
+/* The load list limited to two kinds (FileIo_ListOnly: LOAD HIGHLIGHTS', .HIL);
  * 0: every kind, as the game always listed them. */
 static uint32_t s_listOnly[2];
 void FileIo_ListOnly(uint32_t ext1, uint32_t ext2)
@@ -1166,7 +1170,20 @@ void FileIo_ListOnly(uint32_t ext1, uint32_t ext2)
     s_listOnly[1] = ext2;
 }
 
-/* A file of this kind is in the load list as it is asked for now (FileIo_ListOnly). */
+/* The load list limited to competitions (.CAR, .SEA, .DIY, .PRE): LOAD OLD COMPETITION's -- its
+ * replays, highlights and tactics were listed too, and loading one said NOT A COMPETITION (Playa,
+ * 2026-12-14). FileIo_ListCompetitions(0): every kind again. */
+static int32_t s_listComps;
+
+void FileIo_ListCompetitions(int32_t on) { s_listComps = on; }
+
+static int32_t is_competition(uint32_t ext)
+{
+    return ext == 0x2E444959u || ext == 0x2E505245u || ext == 0x2E534541u || ext == 0x2E434152u;
+}
+
+/* A file of this kind is in the load list as it is asked for now (FileIo_ListOnly,
+ * FileIo_ListCompetitions). */
 static int32_t load_list_shows(uint32_t ext)
 {
     return (ext == 0x2E444959u || /* .DIY */
@@ -1179,19 +1196,43 @@ static int32_t load_list_shows(uint32_t ext)
 #ifdef SWOS_SDL_BUILD
             || ext == 0x2E535250u /* .SRP (OpenSWOS whole-match replay) */
 #endif
-            ) && (s_listOnly[0] == 0 || ext == s_listOnly[0] || ext == s_listOnly[1]);
+            ) && (s_listOnly[0] == 0 || ext == s_listOnly[0] || ext == s_listOnly[1]) &&
+           (!s_listComps || is_competition(ext));
 }
 
 #ifdef SWOS_SDL_BUILD
+/* FILTER BY NAME (SelectFilesFilterOnSelect): the load list limited to the files with this in their
+ * name, capitals or small; empty: all of them. The folder's listing is asked for these alone, so in
+ * a folder of more files than a list holds the older ones are found too. */
+enum { kFilterChars = 20 };
+static char s_filter[kFilterChars + 1];
+static int32_t s_filterTyped;           /* its field is being typed in: that shows the text */
+
+static char upper(char c) { return c >= 'a' && c <= 'z' ? (char)(c - 32) : c; }
+
+static int32_t filter_shows(const char *name)
+{
+    if (!s_filter[0])
+        return 1;
+    for (; *name && *name != '.'; name++) {
+        int32_t i = 0;
+        while (s_filter[i] && name[i] != '.' && upper(name[i]) == upper(s_filter[i]))
+            i++;
+        if (!s_filter[i])
+            return 1;
+    }
+    return 0;
+}
+
 static int32_t load_list_wants(const char *name)
 {
-    return load_list_shows(name_ext(name));
+    return load_list_shows(name_ext(name)) && filter_shows(name);
 }
 #endif
 
-__attribute__((used, externally_visible))
-int16_t GetFilenameAndExtension(uint32_t preferredExt, uint8_t *defaultFilename,
-                                 uint8_t *menuTitleStr)
+/* The save folder's files of the kinds listed, into _foundFilesPtrTable (GetFilenameAndExtension, and
+ * FileIo_RescanList: the list read again with files a mod has just put there). 0, or the error shown. */
+static int16_t scan_list(void)
 {
     int16_t result;
     uint16_t count;
@@ -1202,10 +1243,6 @@ int16_t GetFilenameAndExtension(uint32_t preferredExt, uint8_t *defaultFilename,
     uint32_t ext;
     uint16_t i;
 
-    _extension = preferredExt;
-    _menuTitle = (uintptr_t)menuTitleStr;
-    StringCopy(defaultFilename, _inputSaveFilename);
-
 #ifdef SWOS_SDL_BUILD
     Resload_ListWanted(load_list_wants);    /* (the kinds this list shows alone: resload.c fs_listdir) */
 #endif
@@ -1215,7 +1252,7 @@ int16_t GetFilenameAndExtension(uint32_t preferredExt, uint8_t *defaultFilename,
 #endif
     if (result != 0) {
         ShowFsErrorByCode((uint16_t)result);
-        return 1;
+        return result;
     }
 
     _totalNumberOfFiles = 0;
@@ -1241,10 +1278,10 @@ int16_t GetFilenameAndExtension(uint32_t preferredExt, uint8_t *defaultFilename,
                   (uint32_t)scan[3];
 
             /* Check against known extensions */
-            /* The menu has 45 slots (_foundFilesPtrTable, _extensionsBuffer) and
-             * nothing else stops at them: a save folder with more saves wrote past both.
-             * Automatically saved replays ([replays] auto_save) make that likely. */
-            if (_totalNumberOfFiles >= 45)
+            /* _foundFilesPtrTable and _extensionsBuffer hold FILE_LIST_SLOTS (the menu shows 45 of
+             * them at a time; SDL scrolls) and nothing else stops at them: a save folder with more
+             * saves wrote past both. Automatically saved replays ([replays] auto_save) make that likely. */
+            if (_numMatchedFiles >= FILE_LIST_SLOTS)
                 break;
             if (load_list_shows(ext))
             {
@@ -1258,6 +1295,23 @@ int16_t GetFilenameAndExtension(uint32_t preferredExt, uint8_t *defaultFilename,
             if (i == 0) break;
         }
     }
+
+    return 0;
+}
+
+__attribute__((used, externally_visible))
+int16_t GetFilenameAndExtension(uint32_t preferredExt, uint8_t *defaultFilename,
+                                 uint8_t *menuTitleStr)
+{
+    _extension = preferredExt;
+    _menuTitle = (uintptr_t)menuTitleStr;
+    StringCopy(defaultFilename, _inputSaveFilename);
+#ifdef SWOS_SDL_BUILD
+    s_filter[0] = 0;
+#endif
+
+    if (scan_list() != 0)
+        return 1;
 
     _savingFile = 0;
     showFileList();
@@ -1315,21 +1369,74 @@ void AddExtension(uint8_t *filename) {
     SetExitMenuFlag();
 }
 
+/* The rows the list is scrolled by (SDL, more than 15 files a column: the red arrows,
+ * SelectFilesScrollUp/Down; always 0 on the Amiga). A column holds all its files, its 15 buttons
+ * show rows s_scroll.. of them (SWOS 2020's m_scrollOffset). */
+static uint16_t s_scroll;
+#ifdef SWOS_SDL_BUILD
+static int32_t s_longNames;             /* two columns of long names (any_long_name, below) */
+#endif
+
+static uint16_t column_items(int32_t c)
+{
+    return c == 0 ? _selFilesColumn1NumItems : c == 1 ? _selFilesColumn2NumItems : _selFilesColumn3NumItems;
+}
+
+/* the file a button shows: its column's first file, the rows scrolled, its row */
+static uint16_t entry_file_index(const MenuEntry *entry)
+{
+    const uint16_t idx = (uint16_t)(entry->ordinal - 1), col = idx / 15, row = idx % 15;
+    uint16_t first = 0;
+    for (int32_t c = 0; c < col; c++)
+        first = (uint16_t)(first + column_items(c));
+    return (uint16_t)(first + s_scroll + row);
+}
+
+enum { SELFILES_ARROW_UP = 52, SELFILES_ARROW_DOWN = 53,     /* (selectFilesMenu.json's last four) */
+       SELFILES_FILTER_LABEL = 54, SELFILES_FILTER = 55 };
+
+/* The arrows: shown while a column has more than 15 files, right of the last column's types, at
+ * the top and bottom of its 15 rows; the last column's top rows go right to the up arrow, its
+ * bottom rows to the down one (SWOS 2020's setScrollArrowsNextEntries). Not in the Amiga's menu. */
+static void scroll_arrows(void)
+{
+    MenuEntry *up = &_menuEntries[SELFILES_ARROW_UP], *down = &_menuEntries[SELFILES_ARROW_DOWN];
+    uint16_t most = 0;
+    for (int32_t c = 0; c < 3; c++)
+        if (column_items(c) > most)
+            most = column_items(c);
+    const int32_t show = most > 15;
+#ifdef SWOS_SDL_BUILD
+    const int32_t last = s_longNames ? 1 : 2;           /* (the long names' two columns) */
+#else
+    const int32_t last = 2;
+#endif
+    up->isInvisible = down->isInvisible = (uint8_t)!show;
+    for (int32_t r = 0; r < 15; r++)
+        _menuEntries[1 + 30 + r].rightEntry = (int8_t)(show ? (r < 8 ? SELFILES_ARROW_UP : SELFILES_ARROW_DOWN) : -1);
+    for (int32_t r = 0; r < 15; r++)
+        _menuEntries[1 + 15 + r].rightEntry = (int8_t)(!show || last == 2 ? 1 + 30 + r
+                                                       : r < 8 ? SELFILES_ARROW_UP : SELFILES_ARROW_DOWN);
+    if (!show)
+        return;
+    const MenuEntry *top = &_menuEntries[1 + 15 * last], *bottom = &_menuEntries[1 + 15 * last + 14];
+    up->x = down->x = (uint16_t)(top->x + top->dwWidth + 1 + 39 + 3);
+    up->y = top->y;
+    down->y = (uint16_t)(bottom->y + bottom->dwHeight - down->dwHeight);
+    up->leftEntry = (int8_t)(1 + 15 * last);
+    down->leftEntry = (int8_t)(1 + 15 * last + 14);
+    up->upEntry = -1;
+    up->downEntry = (int8_t)SELFILES_ARROW_DOWN;
+    down->upEntry = (int8_t)SELFILES_ARROW_UP;
+    down->downEntry = 50;               /* (ABORT) */
+    up->directionUp = up->directionDown = down->directionUp = down->directionDown = -1;
+}
+
 /* Menu onSelect callback: compute file index from entry ordinal (3-column layout)
    and select that file. */
 __attribute__((used, externally_visible))
 void SelFilesOnSelectCommon(MenuEntry *entry) {
-    uint16_t idx = entry->ordinal;
-    idx -= 1;
-    if (idx >= 30) {
-        idx -= 15;
-        idx += _selFilesColumn2NumItems;
-    }
-    if (idx >= 15) {
-        idx -= 15;
-        idx += _selFilesColumn1NumItems;
-    }
-    uint8_t *filename = (uint8_t *)_foundFilesPtrTable[idx];
+    uint8_t *filename = (uint8_t *)_foundFilesPtrTable[entry_file_index(entry)];
     CopyFilenameExtensionAndSetExitMenuFlag(filename);
 }
 
@@ -1343,6 +1450,8 @@ void RepositionSelectFileEntries(void) {
         maxItems = _selFilesColumn2NumItems;
     if (_selFilesColumn3NumItems > maxItems)
         maxItems = _selFilesColumn3NumItems;
+    if (maxItems > 15)                  /* (more: scrolled, 15 rows shown) */
+        maxItems = 15;
 
     /* Column start Y: entry[0].y, plus height if entry[0] is visible */
     uint16_t startY = _menuEntries[0].y;
@@ -1354,7 +1463,11 @@ void RepositionSelectFileEntries(void) {
     if (_savingFile)
         _selFilesColumnEndY = _menuEntries[48].y;
     else
+#ifdef SWOS_SDL_BUILD
+        _selFilesColumnEndY = _menuEntries[SELFILES_FILTER].y;      /* (FILTER BY NAME, over ABORT) */
+#else
         _selFilesColumnEndY = _menuEntries[50].y;
+#endif
 
     /* Calculate centered Y start */
     uint16_t totalHeight = maxItems * 9;
@@ -1380,17 +1493,7 @@ void RepositionSelectFileEntries(void) {
 
 __attribute__((used, externally_visible))
 void SelFilesDrawItemDescription(MenuEntry *entry) {
-    uint16_t idx = entry->ordinal;
-    idx -= 1;
-    if (idx >= 30) {
-        idx -= 15;
-        idx += _selFilesColumn2NumItems;
-    }
-    if (idx >= 15) {
-        idx -= 15;
-        idx += _selFilesColumn1NumItems;
-    }
-
+    const uint16_t idx = entry_file_index(entry);
     uint32_t ext = _extensionsBuffer[idx];
     MenuEntry *descEntry = &_menuEntries[46];
 
@@ -1405,7 +1508,7 @@ void SelFilesDrawItemDescription(MenuEntry *entry) {
         descStr = (const uint8_t *)"CAREER";
     else if (ext == 0x2E544143)  /* '.TAC' */
         descStr = (const uint8_t *)"TACT";
-    else if (ext == 0x2E52504C || ext == 0x2E535250)  /* '.RPL', '.SRP' — whole-match replays */
+    else if (ext == 0x2E52504C || ext == 0x2E535250)  /* '.RPL', '.SRP' */
         descStr = (const uint8_t *)"REPLAY";
     else
         descStr = (const uint8_t *)"HIGH";
@@ -1425,10 +1528,12 @@ extern uint16_t _allowExtraCharsFlag;
 __attribute__((used, externally_visible))
 void SelectFilesInputSaveFilenameOnSelect(MenuEntry *entry)
 {
-    if (_totalNumberOfFiles == 45) {
+#ifndef SWOS_SDL_BUILD
+    if (_totalNumberOfFiles == 45) {    /* (SDL: no limit -- the list scrolls, SelectFilesScrollUp) */
         ShowErrorMenu((uint8_t *)"CAN ONLY SAVE MAXIMUM 45 FILES ON DISK");
         return;
     }
+#endif
 
     uint8_t *filename = (uint8_t *)entry->fg;
     _allowExtraCharsFlag = 1;
@@ -1467,17 +1572,21 @@ __attribute__((used, externally_visible))
 #ifdef SWOS_SDL_BUILD
 #include "platform_sdl.h"
 #include "swos_io.h"
+#include <strings.h>
 #include <sys/stat.h>
+#include <time.h>
+#include "translations.h"
 extern PlatformInitOptions *g_arcadeOpts;
 /* Names longer than the original's 8 (save_filename.h; the owner, 2026-11-17): as SWOS 2020
  * (selectFilesMenu.cpp splitIntoColumns / repositionEntries), while any of the files listed has
  * one the list is TWO columns of 108-pixel names (its kLongNameWidth) instead of three of 56, the
- * columns spread over the three's room, a name too long for its button shortened with "..."; past
- * the two columns' 30 the three again, shortened. The buttons' places are the menu's own, kept at
- * its show (SelectFilesInit) and put back when no name is long. */
+ * columns spread over the three's room, a name too long for its button shortened with "...", more
+ * than the two columns' 30 scrolled. What the chosen file is stands under the list
+ * (SelectFilesOnDraw). The buttons' places are the menu's own, kept at its show (SelectFilesInit)
+ * and put back when no name is long. */
 enum { kLongNameW = 108, kTypeW = 39 };
 static uint16_t s_colX[3], s_shortW;
-static int32_t  s_haveCols, s_longNames;
+static int32_t  s_haveCols;
 
 static void keep_columns(void)
 {
@@ -1539,20 +1648,41 @@ static void elide(uint8_t *s, int32_t width)
     }
 }
 
-/* SWOS_FILES_TEST=load|save: the LOAD / SAVE file screen opened from the main menu's 5th frame
- * (a test's: with SWOS_PRESENT_CAPTURE, the long names' columns). */
+/* SWOS_FILES_TEST=load|save|tactics|highlights|replays|matches|competitions: the LOAD / SAVE file screen opened from the main menu's 5th
+ * frame (a test's: with SWOS_PRESENT_CAPTURE, the long names' columns), or IMPORT TACTICS' LOAD. */
 void SelectFiles_TestFrame(void)
 {
     static int32_t frames, done;
+    extern uint8_t _aLoadEditedTact[], _aLoadHighlights[], _aLoadOldCompeti[];   /* (their addresses: translated) */
     const char *t = getenv("SWOS_FILES_TEST");
     extern int32_t Menu_IsMainMenu(void);
     if (!t || done || !Menu_IsMainMenu() || ++frames < 5)
         return;
     done = 1;
+    fprintf(stderr, "[menu-shown] selectFilesMenu (SWOS_FILES_TEST=%s)\n", t);
     if (!strcmp(t, "save"))
         SelectFileToSaveDialog(0x2E434152u, (uint8_t *)"A VERY LONG CAREER NAME.CAR", (uint8_t *)"SAVE CAREER");
-    else
-        GetFilenameAndExtension(0, (uint8_t *)"", (uint8_t *)"LOAD OLD COMPETITION");
+    else if (!strcmp(t, "tactics")) {
+        FileIo_ListOnly(0x2E544143u, 0x2E544143u);  /* '.TAC' */
+        GetFilenameAndExtension(0, (uint8_t *)"", _aLoadEditedTact);
+        FileIo_ListOnly(0, 0);
+    } else if (!strcmp(t, "highlights")) {      /* (as LOAD HIGHLIGHTS) */
+        FileIo_ListOnly(0x2E48494Cu, 0x2E48494Cu);  /* '.HIL' */
+        GetFilenameAndExtension(0, (uint8_t *)"", _aLoadHighlights);
+        FileIo_ListOnly(0, 0);
+    } else if (!strcmp(t, "replays")) {         /* (the replays as files) */
+        FileIo_ListOnly(0x2E535250u, 0x2E52504Cu);  /* '.SRP', '.RPL' */
+        GetFilenameAndExtension(0, (uint8_t *)"", (uint8_t *)"MATCH REPLAYS");
+        FileIo_ListOnly(0, 0);
+    } else if (!strcmp(t, "matches")) {         /* HIGHLIGHTS' MATCH REPLAYS (SWOS_REPLAYS_FAKE, replays_menu.c) */
+        extern void ReplaysMenu_Show(void);
+        ReplaysMenu_Show();
+    } else if (!strcmp(t, "competitions")) {    /* (as the main menu's LOAD OLD COMPETITION asks) */
+        FileIo_ListCompetitions(1);
+        GetFilenameAndExtension(0, (uint8_t *)"", _aLoadOldCompeti);
+        FileIo_ListCompetitions(0);
+    } else
+        GetFilenameAndExtension(0, (uint8_t *)"", _aLoadOldCompeti);
 }
 
 static int32_t files_by_date(void)
@@ -1560,6 +1690,167 @@ static int32_t files_by_date(void)
     return g_arcadeOpts && !strcmp(g_arcadeOpts->file_sort, "date");
 }
 static char s_sortLabel[20];
+static char s_title[80];
+
+/* the replays' list or the highlights': one file a match, and many of them */
+static int32_t list_of_matches(void)
+{
+    return s_listOnly[0] == 0x2E535250u || s_listOnly[0] == 0x2E48494Cu;     /* '.SRP', '.HIL' */
+}
+
+/* the button of the list's first file; none listed: the filter's field */
+static uint16_t first_file_entry(void)
+{
+    for (int32_t c = 0; c < 3; c++)
+        if (column_items(c))
+            return (uint16_t)(1 + 15 * c);
+    return SELFILES_FILTER;
+}
+
+/* FILTER BY NAME: under the list, as MATCH REPLAYS has it (LOAD's alone: SAVE has its name's field), down
+ * from each column's last row and up from the buttons. What the chosen file is stands in the
+ * line under it (SelectFilesOnDraw). */
+static void show_filter(void)
+{
+    static char label[] = "FILTER BY NAME:";
+    _menuEntries[SELFILES_FILTER_LABEL].fg = (uintptr_t)label;
+    if (!s_filterTyped)
+        _menuEntries[SELFILES_FILTER].fg = (uintptr_t)s_filter;
+    _menuEntries[SELFILES_FILTER_LABEL].isInvisible = _menuEntries[SELFILES_FILTER].isInvisible = 0;
+    _menuEntries[SELFILES_FILTER].upEntry = -1;
+    for (int32_t i = 0; i < 3; i++) {
+        static const int8_t kOrder[3] = { 2, 0, 1 };        /* (up goes to the middle column, if it has files) */
+        const int32_t c = kOrder[i];
+        const int32_t n = column_items(c) < 15 ? column_items(c) : 15;
+        for (int32_t r = 0; r < n; r++)
+            _menuEntries[1 + 15 * c + r].downEntry = (int8_t)(r == n - 1 ? SELFILES_FILTER : 2 + 15 * c + r);
+        if (n)
+            _menuEntries[SELFILES_FILTER].upEntry = (int8_t)(15 * c + n);
+    }
+    _menuEntries[SELFILES_FILTER].downEntry = 50;
+    _menuEntries[SELFILES_ARROW_DOWN].downEntry = SELFILES_FILTER;
+    _menuEntries[50].upEntry = _menuEntries[51].upEntry = SELFILES_FILTER;
+}
+
+static const MenuEntry *s_nameOf;       /* the entry chosen when the menu was last drawn */
+
+/* `s`, `between` and `more`, if the line has the room */
+static void info_add(char *s, size_t cap, const char *between, const char *more)
+{
+    extern void *_charTables[];
+    const size_t n = strlen(s);
+    if (!more[0])
+        return;
+    snprintf(s + n, cap - n, "%s%s", n ? between : "", more);
+    if (n && _charTables[0] && GetTextWidth((uint8_t *)s, (uint8_t *)_charTables[0]) > 312)
+        s[n] = 0;
+}
+
+/* The game's own tactics a .TAC's were made from (its last field, ballOutOfPlayTactics: the editor
+ * copies it with them), "5-2-3"; "" when it does not say. JSON, or the original's 370 bytes. */
+static void tactics_base(const char *path, char *out, size_t cap)
+{
+    extern void *_teamTacticsTable[];
+    enum { kGames = 12, kBytes = 370 };         /* (the ones after them are USER A ... F) */
+    static const char kKey[] = "\"ball_out_of_play_tactics\":";
+    char b[4096];
+    int32_t base = -1;
+    FILE *in = fopen(path, "rb");
+    const size_t got = in ? fread(b, 1, sizeof b - 1, in) : 0;
+    if (in)
+        fclose(in);
+    b[got] = 0;
+    out[0] = 0;
+    if (b[0] == '{') {
+        const char *at = strstr(b, kKey);
+        base = at ? atoi(at + sizeof kKey - 1) : -1;
+    } else if (got == kBytes)
+        base = (uint8_t)b[kBytes - 1];
+    if (base >= 0 && base < kGames && _teamTacticsTable[base])
+        snprintf(out, cap, "%.9s", (const char *)_teamTacticsTable[base]);
+    if (strlen(out) == 3 && strspn(out, "0123456789") == 3) {      /* ("523": as the menus write it) */
+        const char d[3] = { out[0], out[1], out[2] };
+        snprintf(out, cap, "%c-%c-%c", d[0], d[1], d[2]);
+    }
+}
+
+/* What its button does not say about `file`: when it was saved; of highlights the gameplay style, how
+ * many scenes there are, who played, how it ended and what it was; of tactics what they were made
+ * from; of any other its whole name, when the button, `shown`, has it cut. */
+static void file_info(const char *file, const char *shown, char *out, size_t cap)
+{
+    const char *dot = strrchr(file, '.');
+    const size_t stem = dot ? (size_t)(dot - file) : strlen(file);
+    char path[1024], text[100], when[16] = "";
+    ReplayFacts facts;
+    struct stat st;
+    out[0] = 0;
+    if (!ReplayFiles_Path(file, path, sizeof path, 0))
+        snprintf(path, sizeof path, "%s/%s", swos_save_dir(), file);
+    if (stat(path, &st) == 0) {
+        const time_t t = st.st_mtime;
+        const struct tm *tm = localtime(&t);
+        if (tm)
+            strftime(when, sizeof when, "%Y-%m-%d", tm);
+    }
+    if (dot && !strcasecmp(dot, ".HIL") && HilFile_ReadFacts(path, &facts) == 0) {
+        snprintf(out, cap, "%s%s%d %s %s%s%s %d-%d %s", facts.style[0] ? (facts.style) : "", facts.style[0] ? " " : "", (int)facts.scenes,
+                 (facts.scenes == 1 ? "SCENE" : "SCENES"), when, when[0] ? " " : "", facts.team[0],
+                 (int)facts.goals[0], (int)facts.goals[1], facts.team[1]);
+        elide((uint8_t *)out, 312);
+        info_add(out, cap, ", ", facts.comp);         /* (FRIENDLY, a league: if there is room) */
+        return;
+    }
+    if (strlen(shown) != stem || strncmp(shown, file, stem) != 0) {
+        snprintf(text, sizeof text, "%s", file);
+        elide((uint8_t *)text, 312);
+        info_add(out, cap, " ", text);
+    }
+    snprintf(text, sizeof text, "%s%s%s", out[0] ? "" : ("LAST CHANGE:"), out[0] ? "" : " ", when);
+    info_add(out, cap, " ", when[0] ? text : "");
+    if (dot && !strcasecmp(dot, ".TAC")) {
+        char base[12];
+        tactics_base(path, base, sizeof base);
+        snprintf(text, sizeof text, "%s %s", ("BASED ON"), base);
+        info_add(out, cap, " ", base[0] ? text : "");
+    }
+}
+
+/* The chosen file's line between the list and the buttons (SWOS 2020 has its name there,
+ * selectFilesOnDraw's desc). Loading only: a SAVE screen has its name box there. Drawn with the menu,
+ * which is drawn again when another file is chosen (SelectFiles_Frame). */
+void SelectFilesOnDraw(void)
+{
+    extern void *_charTables[];
+    extern uint8_t _currentMenu[];
+    const Menu *menu = (const Menu *)(void *)_currentMenu;
+    const MenuEntry *sel = menu->selectedEntry;
+    char info[200];
+    s_nameOf = sel;
+    if (!_savingFile && s_filter[0] && _numMatchedFiles == 0)
+        DrawMenuTextCentered((uint16_t)(_menuEntries[0].x + _menuEntries[0].dwWidth / 2), 96, 2,
+                             (uint8_t *)"NO FILES", (uint8_t *)_charTables[0]);
+    if (_savingFile || !sel || sel->ordinal < 1 || sel->ordinal > 45 || sel->isInvisible)
+        return;
+    const uint16_t f = entry_file_index(sel);
+    if (f >= _numMatchedFiles)
+        return;
+    file_info((const char *)_foundFilesPtrTable[f], (const char *)sel->fg, info, sizeof info);
+    DrawMenuTextCentered((uint16_t)(_menuEntries[0].x + _menuEntries[0].dwWidth / 2),
+                         (uint16_t)(_menuEntries[50].y - 11), 1, (uint8_t *)info, (uint8_t *)_charTables[0]);
+}
+/* Every frame of any menu (ModHooks_MenuDrawn): this one drawn again once another file is chosen */
+void SelectFiles_Frame(void)
+{
+    extern uint8_t _currentMenu[];
+    extern volatile uint16_t _menuStatus;
+    const Menu *menu = (const Menu *)(void *)_currentMenu;
+    if (menu->onDraw == SelectFilesOnDraw && !_savingFile && menu->selectedEntry != s_nameOf)
+        _menuStatus = 1;                /* (MenuProc draws the whole menu for it) */
+}
+
+#else
+void SelectFilesOnDraw(void) {}         /* (the Amiga's names are whole in their buttons) */
 #endif
 
 void SelectFilesOnReturn(void)
@@ -1567,6 +1858,18 @@ void SelectFilesOnReturn(void)
     /* Set menu title in entry 0 */
     _menuEntries[0].fg = _menuTitle;
 #ifdef SWOS_SDL_BUILD
+    if (!_savingFile && list_of_matches()) {    /* (SWOS 2020's selectFilesOnDraw: how many) */
+        const uint32_t found = Resload_ListFound();
+        const char *title = tr_ptr((const void *)_menuTitle);   /* (with a number after it the menu's */
+        if (!title)                                             /*  own look-up no longer knows it) */
+            title = ((const char *)_menuTitle);
+        if (found > _numMatchedFiles)
+            snprintf(s_title, sizeof s_title, "%s (%s %u %s %u)", title, ("NEWEST"),
+                     (unsigned)_numMatchedFiles, ("OF"), (unsigned)found);
+        else
+            snprintf(s_title, sizeof s_title, "%s (%u)", title, (unsigned)_numMatchedFiles);
+        _menuEntries[0].fg = (uintptr_t)s_title;
+    }
     snprintf(s_sortLabel, sizeof s_sortLabel, "%s", files_by_date() ? "SORTED BY DATE" : "SORTED BY NAME");
     _menuEntries[51].fg = (uintptr_t)s_sortLabel;
 #else
@@ -1610,7 +1913,7 @@ void SelectFilesOnReturn(void)
     }
 
 #ifdef SWOS_SDL_BUILD
-    s_longNames = _numMatchedFiles <= 30 && any_long_name();
+    s_longNames = any_long_name();
     if (s_longNames && _numMatchedFiles > 8) {     /* (two columns: the first and the last's room) */
         _selFilesColumn1NumItems = (uint16_t)((_numMatchedFiles + 1) / 2);
         _selFilesColumn2NumItems = (uint16_t)(_numMatchedFiles / 2);
@@ -1630,70 +1933,102 @@ void SelectFilesOnReturn(void)
         _menuEntries[48].dwWidth = (uint16_t)boxW;
     }
 #endif
+    {   /* (the rows scrolled: no further than the longest column's last 15) */
+        uint16_t most = 0;
+        for (int32_t c = 0; c < 3; c++)
+            if (column_items(c) > most)
+                most = column_items(c);
+        const uint16_t maxScroll = most > 15 ? (uint16_t)(most - 15) : 0;
+        if (s_scroll > maxScroll)
+            s_scroll = maxScroll;
+    }
     RepositionSelectFileEntries();
-    /* Assign filenames to menu entries */
-    void **filePtr = _foundFilesPtrTable;
-    MenuEntry *entry = &_menuEntries[1]; /* entry at offset 0x38 = index 1 */
-    uint16_t d6 = 0;
-
-    for (;;) {
-        entry->isInvisible = 1;
-
-        if (d6 >= _numberOfFiles)
-            goto nextEntry;
-
-        /* Find the right column slot for this file */
-        for (;;) {
-            uint16_t ordinal = entry->ordinal;
-            int16_t idx = (int16_t)(ordinal - 1);
-            uint16_t col = (uint16_t)((int32_t)idx / 15);  /* divu.w #$F */
-            uint16_t row = (uint16_t)((int32_t)idx % 15);
-
-            uint16_t colMax;
-            if (col == 0) {
-                colMax = _selFilesColumn1NumItems;
-            } else if (col == 1) {
-                colMax = _selFilesColumn2NumItems;
-            } else {
-                colMax = _selFilesColumn3NumItems;
-            }
-
-            if (row >= colMax) {
-                /* Entry not in visible range — skip to next entry */
-                entry++;
-                if (entry->ordinal == 0x2E)
-                    return;
+    /* Assign filenames to menu entries: each column's files from the rows scrolled, 15 shown */
+    uint16_t first = 0;
+    for (int32_t c = 0; c < 3; c++) {
+        const uint16_t n = column_items(c);
+        for (int32_t r = 0; r < 15; r++) {
+            MenuEntry *entry = &_menuEntries[1 + 15 * c + r];
+            const uint16_t f = (uint16_t)(s_scroll + r);
+            if (f >= n) {
                 entry->isInvisible = 1;
                 continue;
             }
-
-            /* Entry is in range — assign filename */
             entry->isInvisible = 0;
-            uint8_t *filename = (uint8_t *)*filePtr++;
+            const uint8_t *filename = (const uint8_t *)_foundFilesPtrTable[first + f];
             uint8_t *dst = (uint8_t *)entry->fg;
-
             /* Copy filename until '.' */
-            while (*filename != 0) {
+            while (*filename != 0 && *filename != '.')
                 *dst++ = *filename++;
-                if (*(filename - 1) == '.') {
-                    dst--;
-                    break;
-                }
-            }
             *dst = 0;
 #ifdef SWOS_SDL_BUILD
             elide((uint8_t *)entry->fg, entry->dwWidth);
 #endif
-            break;
         }
-
-    nextEntry:
-        entry++;
-        if (entry->ordinal == 0x2E)
-            return;
-        d6++;
+        first = (uint16_t)(first + n);
     }
+    scroll_arrows();
+#ifdef SWOS_SDL_BUILD
+    if (!_savingFile)
+        show_filter();
+#endif
 }
+
+#ifdef SWOS_SDL_BUILD
+/* The list read again with `text` as its filter, without the spaces before and after it. */
+static void filter_by(const char *text)
+{
+    while (*text == ' ')
+        text++;
+    snprintf(s_filter, sizeof s_filter, "%s", text);
+    int32_t n = (int32_t)strlen(s_filter);
+    while (n > 0 && s_filter[n - 1] == ' ')
+        s_filter[--n] = 0;
+    s_scroll = 0;
+    FileIo_RescanList();
+}
+#endif
+
+/* The filter's field: the list follows as it is typed. RETURN takes it, the cursor then on the first
+ * file found, or still in the field; a click elsewhere takes it too; ESC puts the filter back that was
+ * there. */
+void SelectFilesFilterOnSelect(void)
+{
+#ifdef SWOS_SDL_BUILD
+    char before[sizeof s_filter];
+    snprintf(before, sizeof before, "%s", s_filter);
+    _allowExtraCharsFlag = 1;
+    s_filterTyped = 1;
+    InputText_OnTyped(filter_by);
+    const uint16_t cancelled = InputText(kFilterChars + 1, (uint8_t *)&_menuEntries[SELFILES_FILTER]);
+    InputText_OnTyped(NULL);
+    s_filterTyped = 0;
+    _allowExtraCharsFlag = 0;
+    if (cancelled) {
+        if (strcmp(before, s_filter) != 0)
+            filter_by(before);
+        return;
+    }
+    char typed[sizeof s_filter];
+    snprintf(typed, sizeof typed, "%s", s_filter);
+    filter_by(typed);
+    if (!InputText_EndedByClick())
+        SetCurrentEntry(first_file_entry());
+    DrawMenu();
+#endif
+}
+
+/* The red arrows (SWOS's sprites 183/184, as SWOS 2020's arrowUp/arrowDown): one row up or down */
+static void scroll_by(int32_t by)
+{
+    if (by < 0 && s_scroll == 0)
+        return;
+    s_scroll = (uint16_t)(s_scroll + by);   /* (SelectFilesOnReturn keeps it in the list) */
+    SelectFilesOnReturn();
+    DrawMenu();
+}
+void SelectFilesScrollUp(void)   { scroll_by(-1); }
+void SelectFilesScrollDown(void) { scroll_by(1); }
 
 /* ================================================================
  * SelectFilesInit  (SWOS2.s line 57279)
@@ -1708,6 +2043,11 @@ void SelectFilesInit(void)
 #ifdef SWOS_SDL_BUILD
     keep_columns();                     /* (the menu's own places: the long names' layout moves them) */
 #endif
+    s_scroll = 0;
+#ifdef SWOS_SDL_BUILD
+    if (getenv("SWOS_FILES_TEST_SCROLL"))   /* (the test's: the list opened scrolled) */
+        s_scroll = (uint16_t)atoi(getenv("SWOS_FILES_TEST_SCROLL"));
+#endif
     /* Set initial menu entry based on mode */
     if (_savingFile != 0) {
         if (_inputSaveFilename[0] != 0)
@@ -1717,6 +2057,10 @@ void SelectFilesInit(void)
     } else {
         if (_numMatchedFiles == 0)
             SetCurrentEntry(50);
+#ifdef SWOS_SDL_BUILD
+        else if (_numMatchedFiles > 8 && any_long_name())
+            SetCurrentEntry(1);         /* (two columns: the first file; the menu's 16 is the middle one's) */
+#endif
     }
 
     SelectFilesSort();
@@ -1780,13 +2124,14 @@ void SelectFilesSort(void)
     }
 #ifdef SWOS_SDL_BUILD
     if (files_by_date() && _numMatchedFiles > 1) {
-        enum { kMaxFiles = 64 };
+        enum { kMaxFiles = FILE_LIST_SLOTS };
         int64_t when[kMaxFiles];
         const int32_t n = _numMatchedFiles < kMaxFiles ? (int32_t)_numMatchedFiles : kMaxFiles;
         for (int32_t i = 0; i < n; i++) {
             char path[1024];
             struct stat st;
-            snprintf(path, sizeof path, "%s/%s", swos_save_dir(), (const char *)_foundFilesPtrTable[i] + 2);
+            if (!ReplayFiles_Path((const char *)_foundFilesPtrTable[i], path, sizeof path, 0))
+                snprintf(path, sizeof path, "%s/%s", swos_save_dir(), (const char *)_foundFilesPtrTable[i]);
             when[i] = stat(path, &st) == 0 ? (int64_t)st.st_mtime : 0;
         }
         for (int32_t i = 1; i < n; i++) {   /* (insertion: stable, the names' order kept on a tie) */
@@ -1819,3 +2164,14 @@ void SelectFilesSortOnSelect(void)
     DrawMenu();
 #endif
 }
+
+#ifdef SWOS_SDL_BUILD
+void FileIo_RescanList(void)
+{
+    if (scan_list() != 0)
+        return;
+    SelectFilesSort();
+    SelectFilesOnReturn();
+    DrawMenu();
+}
+#endif

@@ -814,11 +814,35 @@ next_player:
  * Career and careerLoadedFlag==0, also adds career team scorers.
  * d0 = statIndex passed through to AddTeamScorersToHighestScorersTable
  * ================================================================ */
+/* A world career's league list counts only that league's clubs. The selection also holds the
+ * clubs of a European tie (appended for it), and a world's club comes from the pool with its OWN
+ * league's goals in goalStats[0] -- Ararat-Armenia's Armenian goals topped the Irish list
+ * (RAZORUNITED.CAR, a Champions League qualifier). 96/97's opponents came fresh from their
+ * team files, so their league goals were none and the original never needed this. */
+extern uint8_t *_diyTeamsBufferPtr;
+extern uint16_t _diyNumberOfTeams;
+extern uint16_t _diyCompetitionType;
+
+static int32_t ScorersLeagueOnly(int16_t statIndex)
+{
+    return statIndex == 0 && _gameType == GAME_TYPE_CAREER && World_Current() != WORLD_9697 &&
+           _diyCompetitionType == 0 && _diyTeamsBufferPtr && _diyNumberOfTeams;
+}
+
+static int32_t ScorersInLeague(uint16_t teamId)
+{
+    for (uint16_t i = 0; i < _diyNumberOfTeams; i++)
+        if (BE_READ_U16(_diyTeamsBufferPtr + i * 2) == teamId)
+            return 1;
+    return 0;
+}
+
 static void PopulateHighestScorersTableFromSelectedTeams(int16_t statIndex)
 {
     TeamFileEx *teamsPtr = _selectedTeams;
     uint16_t numTeams = _numSelectedTeams;
     uint16_t careerTeamNum;
+    const int32_t leagueOnly = ScorersLeagueOnly(statIndex);
 
 #ifdef SWOS_DEBUG_AUTOSKIP
     SWOS_AUTOSKIP_LOG("[bug2-scorers]   PopulateFromSelectedTeams statIdx=%d numSelectedTeams=%u",
@@ -834,7 +858,7 @@ static void PopulateHighestScorersTableFromSelectedTeams(int16_t statIndex)
     {
         uint16_t pid = PACK_BE_U16(teamsPtr->team.countryNumber,
                                    teamsPtr->team.teamOrdinal);
-        if (pid != careerTeamNum)
+        if (pid != careerTeamNum && (!leagueOnly || ScorersInLeague(pid)))
         {
             AddTeamScorersToHighestScorersTable(statIndex, (uint8_t *)teamsPtr);
         }
