@@ -101,6 +101,34 @@ Later, you can open the setup again from the Start menu: **OpenSWOS → OpenSWOS
    click **Make Game Data**, which makes it from your copy of the game and starts the game, or
    opens the setup so you can choose. Go to [step 4](#4-run-openswos-setup) for the setup.
 
+**Missing a wired joypad on macOS?** If macOS sees your 8BitDo Ultimate 2C Wired
+but OpenSWOS does not, hold **B** while plugging it in (solid light). Quit OpenSWOS,
+then run this in Terminal for one session:
+
+```sh
+SDL_JOYSTICK_MFI=0 /Applications/SWOS.app/Contents/MacOS/SWOS
+```
+
+This disables SDL2's Apple Game Controller backend for all pads in that session.
+The 8BitDo can then open as a raw joystick. Other pads may change names or player
+order, so check **Settings → Controls**. Launch normally to restore the default backend.
+
+If the Xbox pad then appears as **Steam Virtual Gamepad** and only its left
+stick moves up and down backwards, leave **STICK** on **NORMAL**. **FLIP U/D**
+also reverses the D-pad. Check the Xbox GUID in the "opened as" line of
+`~/Library/Application Support/SWOS/SWOS.log`. Only for the exact GUID below,
+quit the game and add this single line to `gamecontrollerdb.txt` in that same
+folder (create a plain text file if needed, or back up an existing file first):
+
+```text
+0300e12f5e0400008e02000014010000,Steam Virtual Gamepad,a:b0,b:b1,back:b9,dpdown:b12,dpleft:b13,dpright:b14,dpup:b11,leftshoulder:b4,leftstick:b6,lefttrigger:a2,leftx:a0,lefty:a1~,rightshoulder:b5,rightstick:b7,righttrigger:a5,rightx:a3,righty:a4,start:b8,x:b2,y:b3,platform:Mac OS X,
+```
+
+This changes only the left stick's vertical axis (`lefty:a1~`) in the tested
+SDL 2.30.12 mapping. Restart with the Terminal command above and check both
+the stick and D-pad in team selection. To undo the mapping, remove the line
+or restore the backup and restart. The file persists across launches.
+
 ### Linux
 
 1. Unzip **`SWOS-portable.zip`** into a folder of its own, e.g. `~/Games/OpenSWOS`.
