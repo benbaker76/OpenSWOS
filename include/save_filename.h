@@ -41,6 +41,15 @@
 #define SAVE_LIST_SKIP        "1918"
 #endif
 
+/* The files the SAVE / LOAD screens can list: the menu shows 45 at a time (3 columns of 15); SDL
+ * scrolls the rest with the red arrows (the owner, 2026-12-04; SWOS 2020's scrollUp/scrollDown), the
+ * Amiga lists the original's 45. */
+#ifdef SWOS_SDL_BUILD
+#define FILE_LIST_SLOTS       SAVE_LIST_MAX
+#else
+#define FILE_LIST_SLOTS       45
+#endif
+
 /* The original's: a name of more than this is shown in the SDL build's two wider columns. */
 #define SAVE_FILENAME_SHORT   8
 

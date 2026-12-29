@@ -4735,6 +4735,8 @@ done:
     ShowInsertDisk2Dialog(_saveFileTitle);
 }
 
+void FileIo_ListCompetitions(int32_t on);   /* (file_io.h) */
+
 /* LoadOldCompetitionMenu — load competition from disk (SWOS2.s line 68524) */
 __attribute__((used, externally_visible))
 void LoadOldCompetitionMenu(void)
@@ -4749,8 +4751,13 @@ void LoadOldCompetitionMenu(void)
         return;
     }
 
-    if (GetFilenameAndExtension(0, _aLoadOldCompeti, _aLoadOldCompeti) != 0)
-        goto fail;
+    FileIo_ListCompetitions(1);         /* (its competitions alone: file_io.c) */
+    {
+        const int16_t none = GetFilenameAndExtension(0, _aLoadOldCompeti, _aLoadOldCompeti);
+        FileIo_ListCompetitions(0);
+        if (none != 0)
+            goto fail;
+    }
 
     {
         int16_t result;

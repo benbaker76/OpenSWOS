@@ -256,6 +256,7 @@ extern void ImportTacticsInit(void);
 extern void ImportTacticsSelectTactics(void);
 extern void ImportTeamsMenu(void);
 extern void JmpShowHighlights(void);
+extern void HighlightsMatchReplays(void);
 extern void _JobOffer(void);
 extern void JobOffersAfterDrawCommon(void);
 extern void JobOffersCommon(void);
@@ -340,6 +341,10 @@ extern void SelectFilenameToSaveAndExit(void);
 extern void SelectFilesInit(void);
 extern void SelectFilesInputSaveFilenameOnSelect(void);
 extern void SelectFilesOnReturn(void);
+extern void SelectFilesOnDraw(void);
+extern void SelectFilesFilterOnSelect(void);
+extern void SelectFilesScrollUp(void);
+extern void SelectFilesScrollDown(void);
 extern void SelectGoals(void);
 extern void SelectLeaguesCommon(void);
 extern void SelectNationalTeam25AfterDraw(void);
@@ -607,6 +612,7 @@ extern char _aTransfers[];
 extern char _aType[];
 extern char _aUndo[];
 extern char _aUniform[];
+extern char _aMatchReplays[];
 extern char _aUseMatchTeam[];
 extern char _aV[];
 extern char _aViewCompetitio[];
@@ -4215,7 +4221,7 @@ Menu_EditTeams _editTeamsMenu = {
         }
     },
     {
-        { 12, 0, 10, 8 },    /* (x 12, not 11: a two-digit number clear of the face card -- Playa, 2026-11-22) */
+        { 12, 0, 10, 8 },
         { MENU_CMD_NUMBER, 0x0, 0 },
         MENU_CMD_END
     },
@@ -5831,7 +5837,7 @@ Menu_ManagementRecord _managementRecordMenu = {
             { MENU_CMD_SPRITE_FG, 0 },
             MENU_CMD_END
         },
-        {   /* (two more trophies: one a competition won, 2026-11-27) */
+        {
             { -104, -122, 20, 12 },
             { MENU_CMD_SPRITE_FG, 0 },
             MENU_CMD_END
@@ -6759,7 +6765,7 @@ Menu_ChooseTeams _chooseTeamsMenu = {
     MENU_MARK_END_MENU
 };
 Menu_SelectFiles _selectFilesMenu = {
-    { SelectFilesInit, SelectFilesOnReturn, 0, 16 },
+    { SelectFilesInit, SelectFilesOnReturn, SelectFilesOnDraw, 16 },
     { 2, 0, 300, 15 },
     { MENU_CMD_COLORS, 0x17 },
     { MENU_CMD_TEXT_PTR, 0x0, 0 },
@@ -7010,6 +7016,31 @@ Menu_SelectFiles _selectFilesMenu = {
     { MENU_CMD_COLORS, 0xD },
     { MENU_CMD_TEXT_NO_PTR, 0x0 },
     { MENU_CMD_ONSELECT_FIRE, SelectFilesSortOnSelect },
+    MENU_CMD_END,
+    { 0, 0, 8, 14 },
+    { MENU_CMD_INVISIBLE },
+    { MENU_CMD_NAV, -1, -1, -1, -1 },
+    { MENU_CMD_COLORS, 0x0 },
+    { MENU_CMD_SPRITE_FG, 183 },
+    { MENU_CMD_ONSELECT_FIRE, SelectFilesScrollUp },
+    MENU_CMD_END,
+    { 0, 0, 8, 14 },
+    { MENU_CMD_INVISIBLE },
+    { MENU_CMD_NAV, -1, -1, -1, -1 },
+    { MENU_CMD_COLORS, 0x0 },
+    { MENU_CMD_SPRITE_FG, 184 },
+    { MENU_CMD_ONSELECT_FIRE, SelectFilesScrollDown },
+    MENU_CMD_END,
+    { 138, -92, 0, 8 },
+    { MENU_CMD_INVISIBLE },
+    { MENU_CMD_TEXT_NO_PTR, 0x4000 },
+    MENU_CMD_END,
+    { 140, -92, 110, 8 },
+    { MENU_CMD_INVISIBLE },
+    { MENU_CMD_NAV, -1, -1, 30, 50 },
+    { MENU_CMD_COLORS, 0xD },
+    { MENU_CMD_TEXT_NO_PTR, 0x0 },
+    { MENU_CMD_ONSELECT_FIRE, SelectFilesFilterOnSelect },
     MENU_CMD_END,
     MENU_MARK_END_MENU
 };
@@ -10591,7 +10622,7 @@ Menu_Highlights _highlightsMenu = {
     },
     {
         { 82, 120, -116, 15 },
-        { MENU_CMD_NAV, -1, -1, 2, 4 },
+        { MENU_CMD_NAV, -1, -1, 2, 5 },
         { MENU_CMD_COLORS, 0xE },
         { MENU_CMD_TEXT_PTR, 0x0, _aSaveHighlights },
         { MENU_CMD_ONSELECT_FIRE, SaveHighlightsMenu },
@@ -10599,10 +10630,18 @@ Menu_Highlights _highlightsMenu = {
     },
     {
         { 102, -71, 100, 15 },
-        { MENU_CMD_NAV, -1, -1, 3, -1 },
+        { MENU_CMD_NAV, -1, -1, 5, -1 },
         { MENU_CMD_COLORS, 0xC },
         { MENU_CMD_TEXT_PTR, 0x0, _aExit },
         { MENU_CMD_ONSELECT_FIRE, ExitHighlights },
+        MENU_CMD_END
+    },
+    {
+        { 82, -106, -116, 15 },
+        { MENU_CMD_NAV, -1, -1, 3, 4 },
+        { MENU_CMD_COLORS, 0xE },
+        { MENU_CMD_TEXT_PTR, 0x0, _aMatchReplays },
+        { MENU_CMD_ONSELECT_FIRE, HighlightsMatchReplays },
         MENU_CMD_END
     },
     MENU_MARK_END_MENU

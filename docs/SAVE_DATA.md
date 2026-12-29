@@ -54,6 +54,44 @@ shortened with "..."; past 30 files the three columns again, shortened. The SAVE
 box is wide enough for 38. `SWOS_FILES_TEST=load|save` opens the screen from the main menu (with
 `SWOS_PRESENT_CAPTURE`, a picture of it).
 
+## Match replays (SDL, from SWOS United 1.0C, 2026-12-29)
+
+A dated replay a match ([replays] auto_save) is a file a match, about 1 MB, so they have folders of
+their own (`src/replay_files.c`, `include/replay_files.h`):
+
+```
+save/LATEST.SRP  LIVE.SRP  SPEEDRUN.*   the game's own, where they always were
+save/replays/2026-12/<name>.SRP         every other .SRP and .RPL, by month
+save/replays/replays.idx                the index
+```
+
+- **By name.** `ReplayFiles_Path` turns a bare name into its path: the save folder, the month its
+  name starts with (`26-1216-...`), then every folder in `replays/`. `resolve_path_for` (resload.c)
+  and `replay_v2.c` ask it, so the old lists, DELETE FILE and `--view-replay=<name>` find a replay
+  wherever it is. A new one is written to its month's folder; when that cannot be made, to `save/`.
+- **The old ones** in `save/` are moved when MATCH REPLAYS is opened, by the name's month, else the
+  file's date; never over a file of that name. So is one a player copies into `save/`. One copied
+  into `replays/`, or a folder in it of any name (one level), stays there and is listed.
+- **The index** is a text line a file: path, size, date, then what the list shows (`ReplayFacts`:
+  players, teams, competition, score, time, kind), read once from the head of the file
+  (`ReplayV2_ReadFacts`: META, PLYR; a .RPL's head and name). The files are what counts: on
+  each opening the folders are listed, a file whose size or date differs is read again, one that is
+  gone loses its line. Missing, cut short or another version's: made anew.
+- **A little at a time** (`ReplayFiles_Begin` / `Step` / `End`): moving and reading thousands takes
+  seconds the first time, so the screen does it frame by frame with a count, and EXIT leaves it: what
+  was moved and read is kept, the next opening goes on from there.
+- **Sizes and times** come with the folder's list on Windows (`src/replay_dir.c`): asked for file by
+  file, 1200 replays took over eleven seconds the first time after the computer was started. Elsewhere
+  each file is asked, a little at a time too.
+- **MATCH REPLAYS** (`src/replays_menu.c`; HIGHLIGHTS' last button): what the match was, the players
+  (offline: the teams), score, day; SEARCH by player, team or competition, by kind and gameplay
+  style, or by a player picked from the list of those met; FILTER under the list while the cursor is
+  on no row (on one, that match in full), the list following as it is typed; DELETE, then the row to
+  delete (it asks first; DONE ends it). LATEST.SRP is left out while its dated copy is there.
+  `SWOS_FILES_TEST=matches SWOS_REPLAYS_FAKE=list|norow|opponent|delete|few|empty|busy|search|filter`
+  shows it with replays made up.
+- LOAD HIGHLIGHTS lists `.HIL` files alone since then: the replays have this screen.
+
 ## Format migration / read-support policy
 
 Two classes of save format, handled differently as we move to the structured

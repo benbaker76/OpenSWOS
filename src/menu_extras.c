@@ -10,6 +10,7 @@
  *                                 from its top left -- each colour the nearest in the palette on
  *                                 screen (mapped again when it changes: a menu fades in); black /
  *                                 magenta (255, 0, 255) transparent. Drawn every menu frame.
+ *   "flat": true                  (an entry) its box is the colour alone, without the frame
  *
  * The packed format has no room for them, so the loader (menu_load_json.c) gives them here as it
  * builds, filed under the menu's final packed bytes: the pointer ShowMenu is given and
@@ -33,6 +34,7 @@ typedef struct {
     char    *description;
     char    *imagePath;
     int32_t  imageX, imageY;    /* its place in the box (-1: centred) */
+    int32_t  flat;              /* "flat": its box the colour alone, without the frame */
     uint32_t *rgb;              /* the image, 0xRRGGBB, 0xFF000000 transparent; NULL until drawn */
     uint8_t *pixels;            /* ... as palette indices (0xFF transparent), for `paletteHash` */
     uint32_t paletteHash;
@@ -94,6 +96,14 @@ void MenuExtras_Entry(int32_t ordinal, const char *description, const char *imag
     }
 }
 
+void MenuExtras_EntryFlat(int32_t ordinal, int32_t on)
+{
+    if (!on || ordinal < 0 || ordinal >= kMaxEntries)
+        return;
+    s_pending.entry[ordinal].flat = 1;
+    s_pendingAny = 1;
+}
+
 /* The menu was built into `menu` (its final place): what was pending is its. */
 void MenuExtras_Commit(const uint8_t *menu)
 {
@@ -135,6 +145,20 @@ static MenuExtras *current(void)
         if ((uintptr_t)s_menus[i].menu == _currentMenuPtr)
             return &s_menus[i];
     return NULL;
+}
+
+/* The code's say on whether entry `ordinal` of the current menu, one with extras, is drawn flat. */
+void MenuExtras_SetFlat(int32_t ordinal, int32_t on)
+{
+    MenuExtras *m = current();
+    if (m && ordinal >= 0 && ordinal < kMaxEntries)
+        m->entry[ordinal].flat = on != 0;
+}
+
+int32_t MenuExtras_Flat(const MenuEntry *ent)
+{
+    const MenuExtras *m = current();
+    return m && ent->ordinal < kMaxEntries && m->entry[ent->ordinal].flat;
 }
 
 /* An entry's image, changed while its menu is up (ModApi_SetMenuImage): loaded at its next draw. */

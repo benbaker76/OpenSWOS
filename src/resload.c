@@ -13,6 +13,7 @@
  * ============================================================ */
 #include "mods.h"         /* the enabled mods: a read looks in them first (both targets) */
 #include "save_filename.h"   /* the save folder's listing: SAVE_LIST_* */
+#include "replay_files.h" /* the match replays' folders */
 
 #ifdef SWOS_SDL_BUILD
 
@@ -77,6 +78,8 @@ static void resolve_path_for(const uint8_t *amiga_name, char *out, size_t out_sz
     const char *colon = strchr(src, ':');
     if (colon) src = colon + 1;
 
+    if (ReplayFiles_Path(src, out, out_sz, write))      /* (a match replay: in its month's folder) */
+        return;
     /* A bare save-extension name (FOO.HIL) maps into the save/ dir. A name that
      * already carries a directory (e.g. the arcade attract reels under
      * grafs_arcade/attract_mode/) is taken relative to bin/ exactly as written. */
@@ -222,9 +225,13 @@ static uint32_t fs_delete(const char *path)
 typedef struct {
     char    name[256];
     int64_t when;
+    int32_t replay;                     /* in a replays' folder, not in the save folder itself */
 } ListedFile;
 
 static int32_t (*s_listWanted)(const char *name);
+static uint32_t s_listFound;            /* the last listing's files, before SAVE_LIST_MAX */
+
+uint32_t Resload_ListFound(void) { return s_listFound; }
 
 void Resload_ListWanted(int32_t (*wanted)(const char *name))
 {
@@ -239,43 +246,60 @@ static int newest_first(const void *a, const void *b)
     return strcmp(x->name, y->name);
 }
 
-/* `*out`: the files (the caller's to free), at most SAVE_LIST_MAX; their number. */
-static uint32_t fs_listdir(const char *dirpath, ListedFile **out)
+typedef struct { ListedFile *files; uint32_t n, room; } Listing;
+
+static void list_folder(const char *dirpath, Listing *l, int32_t replaysOnly)
 {
-    *out = NULL;
     DIR *d = opendir(dirpath);
     if (!d) {
         fprintf(stderr, "[fs_listdir] opendir(%s) failed: errno=%d (%s)\n",
                 dirpath, errno, strerror(errno));
-        return 0;
+        return;
     }
 
     struct dirent *de;
-    ListedFile *files = NULL;
-    uint32_t n = 0, room = 0;
 
     while ((errno = 0, de = readdir(d)) != NULL) {
         if (de->d_name[0] == '.') continue;
-        if (strlen(de->d_name) >= sizeof files->name) continue;
+        if (strlen(de->d_name) >= sizeof l->files->name) continue;
+        if (replaysOnly && !ReplayFiles_IsKept(de->d_name)) continue;
         if (s_listWanted && !s_listWanted(de->d_name)) continue;
-        if (n == room) {
-            const uint32_t more = room ? room * 2 : SAVE_LIST_MAX;
-            ListedFile *grown = realloc(files, (size_t)more * sizeof *files);
+        if (l->n == l->room) {
+            const uint32_t more = l->room ? l->room * 2 : SAVE_LIST_MAX;
+            ListedFile *grown = realloc(l->files, (size_t)more * sizeof *grown);
             if (!grown) break;
-            files = grown;
-            room = more;
+            l->files = grown;
+            l->room = more;
         }
-        snprintf(files[n].name, sizeof files[n].name, "%s", de->d_name);
-        files[n].when = 0;
-        ++n;
+        ListedFile *f = &l->files[l->n++];
+        snprintf(f->name, sizeof f->name, "%s", de->d_name);
+        f->when = 0;
+        f->replay = replaysOnly;
     }
     closedir(d);
+}
+
+static void list_replays(const char *dir, void *ctx) { list_folder(dir, (Listing *)ctx, 1); }
+
+/* `*out`: the files (the caller's to free), at most SAVE_LIST_MAX; their number. The match replays
+ * are listed with the save folder's, from their months' folders (replay_files.c). */
+static uint32_t fs_listdir(const char *dirpath, ListedFile **out)
+{
+    Listing l = { NULL, 0, 0 };
+    *out = NULL;
+    s_listFound = 0;
+    list_folder(dirpath, &l, 0);
+    ReplayFiles_EachFolder(list_replays, &l);
+    ListedFile *files = l.files;
+    uint32_t n = l.n;
+    s_listFound = n;
 
     if (n > SAVE_LIST_MAX) {
         for (uint32_t i = 0; i < n; ++i) {
             char path[1024];
             struct stat st;
-            snprintf(path, sizeof path, "%s/%s", dirpath, files[i].name);
+            if (!files[i].replay || !ReplayFiles_Path(files[i].name, path, sizeof path, 0))
+                snprintf(path, sizeof path, "%s/%s", dirpath, files[i].name);
             if (stat(path, &st) == 0)
                 files[i].when = (int64_t)st.st_mtime;
         }
@@ -361,6 +385,13 @@ int32_t Resload_SaveFileAt(const char *path, const uint8_t *src, uint32_t n)
         swos_save_commit();
     }
     return put ? 0 : -1;
+}
+
+/* Files under the save folder made, moved or deleted by other code: the same. */
+void Resload_SavesChanged(void)
+{
+    wasm_persist_saves();
+    swos_save_commit();
 }
 
 static uint32_t rob_delete(uint8_t *name)

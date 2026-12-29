@@ -60,6 +60,13 @@ void InputTextDeleteCharAtCursor(uint8_t *pos);
  */
 uint16_t InputTextFilterKey(void);
 
+/* SDL: while a field is typed in, `fn` hears its text once the typing rests (120 ms) and the text is
+ * another than it last heard -- a list filtered as its filter is typed. NULL: nobody. It may draw the menu again: the field is then drawn with the cursor in it. */
+void InputText_OnTyped(void (*fn)(const char *text));
+/* SDL: such a field ends with a click beside it, as with ENTER; the click does nothing else.
+ * 1 when the last field ended so: the cursor is best left in the field. */
+int32_t InputText_EndedByClick(void);
+
 /* The last InputText was ended with TAB (committed, as ENTER): a form goes on to its next field. */
 int32_t InputText_EndedByTab(void);
 

@@ -226,6 +226,7 @@ extern void GiveFreeTransfer(void);
 extern void GlobalRetn(void);
 extern void GotJobOfferFinish(void);
 extern void GotJobOfferInit(void);
+extern void HighlightsMatchReplays(void);
 extern void HighlightsMenu(void);
 extern void HighlightsMenuInit(void);
 extern void HighlightsMenuOnReturn(void);
@@ -320,9 +321,13 @@ extern void SelTeamForTacticsExit(void);
 extern void SelTeamForTacticsInit(void);
 extern void SelectCopyTactics(void);
 extern void SelectFilenameToSaveAndExit(void);
+extern void SelectFilesFilterOnSelect(void);
 extern void SelectFilesInit(void);
 extern void SelectFilesInputSaveFilenameOnSelect(void);
+extern void SelectFilesOnDraw(void);
 extern void SelectFilesOnReturn(void);
+extern void SelectFilesScrollDown(void);
+extern void SelectFilesScrollUp(void);
 extern void SelectFilesSortOnSelect(void);
 extern void SelectGoals(void);
 extern void SelectLeaguesCommon(void);
@@ -521,6 +526,7 @@ extern char _aMakeImprovedOf[];
 extern char _aMakeOffer[];
 extern char _aManagementReco_0[];
 extern char _aMatch[];
+extern char _aMatchReplays[];
 extern char _aMemoFromTheClu[];
 extern char _aMenuMusic[];
 extern char _aModRow[];
@@ -942,6 +948,7 @@ const MenuSymbol _menuSymbols[] = {
     { "GlobalRetn", (void*)GlobalRetn, SYM_FUNC },
     { "GotJobOfferFinish", (void*)GotJobOfferFinish, SYM_FUNC },
     { "GotJobOfferInit", (void*)GotJobOfferInit, SYM_FUNC },
+    { "HighlightsMatchReplays", (void*)HighlightsMatchReplays, SYM_FUNC },
     { "HighlightsMenu", (void*)HighlightsMenu, SYM_FUNC },
     { "HighlightsMenuInit", (void*)HighlightsMenuInit, SYM_FUNC },
     { "HighlightsMenuOnReturn", (void*)HighlightsMenuOnReturn, SYM_FUNC },
@@ -1036,9 +1043,13 @@ const MenuSymbol _menuSymbols[] = {
     { "SelTeamForTacticsInit", (void*)SelTeamForTacticsInit, SYM_FUNC },
     { "SelectCopyTactics", (void*)SelectCopyTactics, SYM_FUNC },
     { "SelectFilenameToSaveAndExit", (void*)SelectFilenameToSaveAndExit, SYM_FUNC },
+    { "SelectFilesFilterOnSelect", (void*)SelectFilesFilterOnSelect, SYM_FUNC },
     { "SelectFilesInit", (void*)SelectFilesInit, SYM_FUNC },
     { "SelectFilesInputSaveFilenameOnSelect", (void*)SelectFilesInputSaveFilenameOnSelect, SYM_FUNC },
+    { "SelectFilesOnDraw", (void*)SelectFilesOnDraw, SYM_FUNC },
     { "SelectFilesOnReturn", (void*)SelectFilesOnReturn, SYM_FUNC },
+    { "SelectFilesScrollDown", (void*)SelectFilesScrollDown, SYM_FUNC },
+    { "SelectFilesScrollUp", (void*)SelectFilesScrollUp, SYM_FUNC },
     { "SelectFilesSortOnSelect", (void*)SelectFilesSortOnSelect, SYM_FUNC },
     { "SelectGoals", (void*)SelectGoals, SYM_FUNC },
     { "SelectLeaguesCommon", (void*)SelectLeaguesCommon, SYM_FUNC },
@@ -1234,6 +1245,7 @@ const MenuSymbol _menuSymbols[] = {
     { "_aMakeOffer", (void*)_aMakeOffer, SYM_STRING },
     { "_aManagementReco_0", (void*)_aManagementReco_0, SYM_STRING },
     { "_aMatch", (void*)_aMatch, SYM_STRING },
+    { "_aMatchReplays", (void*)_aMatchReplays, SYM_STRING },
     { "_aMemoFromTheClu", (void*)_aMemoFromTheClu, SYM_STRING },
     { "_aMenuMusic", (void*)_aMenuMusic, SYM_STRING },
     { "_aModRow", (void*)_aModRow, SYM_STRING },

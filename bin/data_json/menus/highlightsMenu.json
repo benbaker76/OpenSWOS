@@ -108,7 +108,7 @@
           "left": -1,
           "right": -1,
           "up": 2,
-          "down": 4
+          "down": 5
         },
         {
           "op": "colors",
@@ -139,7 +139,7 @@
           "op": "nav",
           "left": -1,
           "right": -1,
-          "up": 3,
+          "up": 5,
           "down": -1
         },
         {
@@ -155,6 +155,38 @@
         {
           "op": "onselect_fire",
           "func": "ExitHighlights"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "coords": {
+        "x": 82,
+        "y": -106,
+        "w": -116,
+        "h": 15
+      },
+      "commands": [
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": 3,
+          "down": 4
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 14
+        },
+        {
+          "op": "text",
+          "flags": "0x0",
+          "str": "_aMatchReplays"
+        },
+        {
+          "op": "onselect_fire",
+          "func": "HighlightsMatchReplays"
         }
       ]
     }
