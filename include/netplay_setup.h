@@ -32,6 +32,10 @@ int32_t  NetplaySetup_Encode(uint8_t *out, uint32_t cap);
 /* Adopt a peer's. 0 on success; non-zero leaves this machine's setup alone. */
 int32_t  NetplaySetup_Apply(const uint8_t *in, uint32_t len);
 
+/* InitTeams for the match of the last setup applied: as a friendly's, but a second leg's
+ * players keep the injuries and sendings-off the first left on them (version 7). */
+void     NetplaySetup_InitTeams(void);
+
 /* The setup carries how a draw is settled -- extra time, penalties, a second leg and
  * the first leg's score (the lobby's cup rules). The friendly init clears those, so
  * the setup's are put back from inside it: Arm(1) just before InitAndPlayGame and the

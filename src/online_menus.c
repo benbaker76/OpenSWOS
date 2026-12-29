@@ -147,6 +147,15 @@ static int32_t lobby_pick_team(const TeamFileEx *team)
         ShowErrorMenu((uint8_t *)notDatabase);
         return 0;
     }
+    {   /* Picked fit: only a first leg played here leaves injuries and cards on it (a team of the
+         * career's or the season's could bring its own). */
+        static TeamFileEx copy;
+        int32_t i;
+        copy = *team;
+        for (i = 0; i < (int32_t)(sizeof copy.players / sizeof copy.players[0]); i++)
+            copy.players[i].cardsInjuries = 0;
+        team = &copy;
+    }
     s_picked.valid = 1;
     s_picked.country = team->team.countryNumber;
     s_picked.ordinal = team->team.teamOrdinal;

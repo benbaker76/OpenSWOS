@@ -1025,7 +1025,10 @@ through `playerIndex` (a substitution moves him in the match's order, not the te
 stays for the second leg (`YOUR TEAM STAYS FOR THE SECOND LEG`), and an eleven with a player
 sent off or injured worse than a knock cannot be confirmed (PLAY MATCH's CONFIRM is not there:
 `g_playMatchStartRefused`), nor ready up (`REPLACE YOUR INJURED OR SENT OFF PLAYERS`), nor start
-(`NetplayLobby_LegBlocked`). Cleared after the second leg. Test knob, on BOTH games:
+(`NetplayLobby_LegBlocked`). The setup carries them with the teams, and `NetplaySetup_InitTeams`
+keeps them over the match's own team init, which until `NETPLAY_COMPAT` 28 took them off again
+(SWOS United's issue 55); a recording from before setup version 7 replays without them. Cleared after the
+second leg. Test knob, on BOTH games:
 `SWOS_LOBBY_TEST_LEG=<side 1|2>:<player file index>:<status>,...` after the first leg.
 
 ### Chat in a match (`src/match_chat.c`, `src/chat_font.c`)

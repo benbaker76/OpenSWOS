@@ -37,7 +37,6 @@
 
 #include "game_types.h"
 #include "image_cmd.h"          /* ProcessImageCommandStream */
-#include "match_sim.h"          /* InitTeams */
 #include "netplay_match.h"
 #include "netplay_setup.h"
 #include "test_rules.h"
@@ -247,7 +246,7 @@ void SrpResim_Run(void)
     /* As the live test and the replay rig do: the front end was skipped, so the menu
      * sprites the stadium line-up draws were never extracted. */
     ProcessImageCommandStream(_menuBGImageCmdStream, _menuImageStreamBaseEnd);
-    InitTeams();
+    NetplaySetup_InitTeams();       /* (a second leg's injuries and sendings-off stay, as live) */
     ReplayRec_Suppress(1);          /* a re-simulation is not a match to keep */
     /* Played before the netplay step owned the clocks: two ticks a frame, as then. */
     if (!(s_rec.rules & P2P_RULE_ONE_TICK)) {

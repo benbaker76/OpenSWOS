@@ -1617,7 +1617,6 @@ int32_t NetplayLobby_Start(void)
 
 int32_t NetplayLobby_ApplyMatch(void)
 {
-    extern void InitTeams(void);
     int32_t rc;
 
     if (s_lobby.state != LOBBY_KICKOFF && s_lobby.state != LOBBY_CLOSED)
@@ -1657,7 +1656,7 @@ int32_t NetplayLobby_ApplyMatch(void)
     if (rc != 0)
         return rc;
     NetplayMatch_SetPacketKey(s_lobby.packetKey);
-    InitTeams();            /* as the friendly menu does before PlayFriendly (ChooseTeamsMenu) */
+    NetplaySetup_InitTeams();       /* as the friendly menu does before PlayFriendly (ChooseTeamsMenu) */
     NetplaySetup_ArmTieRules(1);    /* the friendly init clears them; it takes these back */
     return 0;
 }
