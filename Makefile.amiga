@@ -114,6 +114,7 @@ SDL_ONLY_SRCS := \
     credits_menu.c        \
     platform_sdl.c        \
     platform_timer.c      \
+    win_launch.c          \
     replay_test.c         \
     replay_v2.c           \
     replay_files.c        \

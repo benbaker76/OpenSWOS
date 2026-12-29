@@ -627,6 +627,7 @@ static int mods_reload_test(PlatformInitOptions *o)
 #if (defined(__unix__) || defined(__APPLE__) || defined(__CYGWIN__)) && !defined(__EMSCRIPTEN__) && \
     !defined(SWOS_WASM_BUILD) && !defined(SWOS_ANDROID_BUILD) && !defined(SWOS_IOS_BUILD) && !defined(SWOS_SWITCH_BUILD)
 #include <spawn.h>
+#include "win_launch.h"
 #if defined(__APPLE__)
 #include <mach-o/dyld.h>
 #endif
@@ -656,7 +657,13 @@ int32_t Main_Relaunch(void)
         return 0;
     setenv("SWOS_SKIP_INTRO", "1", 1);
     s_selfArgv[0] = s_selfPath;
+#if defined(__CYGWIN__)
+    /* (Windows' own CreateProcess: Cygwin's posix_spawn opened a console window beside the game) */
+    pid = (pid_t)WinLaunch(s_selfArgv);
+    if (!pid) {
+#else
     if (posix_spawn(&pid, s_selfPath, NULL, NULL, s_selfArgv, environ) != 0) {
+#endif
         fprintf(stderr, "[mods] could not start %s again\n", s_selfPath);
         return 0;
     }
