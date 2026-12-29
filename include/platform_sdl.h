@@ -214,6 +214,7 @@ typedef struct {
      * (SWOS 2020 port, agent A; src/input_sdl.c, src/settings_menus.c, src/match_chat.c) ---- */
     char                   pad_pref[2][48];      /* [input] pad1/pad2: auto | keyboard | none | <guid>[#n] */
     int                    auto_detect_pads;     /* [input] auto_detect_pads (1) */
+    int                    pads_in_background;   /* [input] pads_in_background (0) */
     char                   pad_config[512];      /* [input] pad_config: per pad GUID, fire/bench/cut-offs */
     int                    shoulder_buttons_off; /* [input] shoulder_buttons: 1 = off, as SWOS 2020's default */
     int                    call_bench;           /* [input] call_bench_p1: player 1's CALL BENCH -- 0 both, 1 taps, 2 button */

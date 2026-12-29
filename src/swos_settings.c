@@ -89,6 +89,8 @@ static int handler_swos2020_controls(PlatformInitOptions *opts, const char *sect
             snprintf(opts->pad_pref[name[3] - '1'], sizeof opts->pad_pref[0], "%s", value);
         else if (eqi(name, "auto_detect_pads") && parse_bool(value, &b))
             opts->auto_detect_pads = b;
+        else if (eqi(name, "pads_in_background") && parse_bool(value, &b))
+            opts->pads_in_background = b;
         else if (eqi(name, "pad_config"))
             snprintf(opts->pad_config, sizeof opts->pad_config, "%s", value);
         else if (eqi(name, "shoulder_buttons"))
@@ -728,6 +730,9 @@ static int settings_build(const PlatformInitOptions *opts, IniEntry *items, char
         "; auto_detect_pads: true | false. A pad plugged in later goes to a free auto player;\n"
         "; false: it waits until SELECT JOYPAD gives it to one.",
         opts->auto_detect_pads ? "true" : "false" };
+    SETTING(n) = (IniEntry){ "input", "pads_in_background",
+        "; pads_in_background: true | false. The pads play on while another window has the keyboard.",
+        opts->pads_in_background ? "true" : "false" };
     SETTING(n) = (IniEntry){ "input", "pad_config",
         "; pad_config: CONTROLLER SETUP's, per pad GUID: guid:fire:bench:x+:x-:y+:y- separated by ;\n"
         "; (a button number, -1 the default; a stick cut-off in percent, 0 = stick_deadzone).",

@@ -94,6 +94,8 @@ extern int         InputSDL_PadPressPoll(int only, int *dev, int *button);
 extern void        InputSDL_GivePlayerDevice(int p, int d);
 extern int         InputSDL_AutoDetect(void);
 extern void        InputSDL_SetAutoDetect(int on);
+extern int         InputSDL_PadsInBackground(void);
+extern void        InputSDL_SetPadsInBackground(int on);
 extern int         InputSDL_ShouldersOff(void);
 extern void        InputSDL_SetShouldersOff(int on);
 extern int         InputSDL_CallBench(int player);
@@ -995,6 +997,16 @@ static void loadpause_change(int32_t dir)
     save();
 }
 
+/* JOYPADS IN BACKGROUND: here and not on CONTROLS, which has CALL BENCH twice. */
+static void bgpads_show(char *o, int32_t c) { snprintf(o, (size_t)c, "%s", on_off(InputSDL_PadsInBackground())); }
+static void bgpads_change(int32_t dir)
+{
+    (void)dir;
+    InputSDL_SetPadsInBackground(!InputSDL_PadsInBackground());
+    note("ON: JOYPADS STILL WORK WHILE YOU USE ANOTHER WINDOW");
+    save();
+}
+
 static const Row k_gameplayRows[] = {
     { "GAME STYLE",              style_show,    style_change },
     { "AUTO SAVE REPLAYS",       autosave_show, autosave_change },
@@ -1006,6 +1018,7 @@ static const Row k_gameplayRows[] = {
     { "SKIP INTRO",              intro_show,    intro_change },
     { "INTRO PICTURES",          reels_show,    reels_change },
     { "PRE-MATCH PAUSE",         loadpause_show, loadpause_change },
+    { "JOYPADS IN BACKGROUND",   bgpads_show,   bgpads_change },
 };
 static const Page k_gameplayPage = { "GAMEPLAY OPTIONS", k_gameplayRows, (int32_t)(sizeof k_gameplayRows / sizeof k_gameplayRows[0]) };
 _Static_assert(sizeof k_gameplayRows / sizeof k_gameplayRows[0] <= kRows, "a settings page holds kRows rows at most");

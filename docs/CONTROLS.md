@@ -104,6 +104,7 @@ with red labels, player 2's with purple ones, the rows for both grey:
 | CONTROLLER SETUP | `pad_config` | SWOS 2020's joypadConfig.mnu, imported as it is (`openswos/joypadConfigMenu`): NAME, GUID, ID, BUTTONS, AXES, POWER, RAW X/Y, OpenSWOS's STICK row (below), the pad's FIRE and BENCH buttons (press one; ESC leaves it, BACKSPACE the default), the four stick CUT-OFFs (fire on the value +5%, the +/- boxes 1%) and the cut-off box lit as the stick moves |
 | KEYBOARD KEYS | `key_*` | the keys screen (§1) |
 | AUTO-DETECT JOYPADS | `auto_detect_pads` | on (default): a pad plugged in later goes to a free AUTO player; off: it waits until SELECT JOYPAD |
+| JOYPADS IN BACKGROUND (on GAMEPLAY: CONTROLS is full) | `pads_in_background` | off (default); on: the pads play on while another window has the focus -- a chat beside the match; the keyboard goes to that window |
 | DISABLE SHOULDER BUTTONS | `shoulder_buttons` | on (default, `off` in the file): the shoulders, paddles and stick clicks can be no FIRE or BENCH |
 | CALL BENCH (under each player) | `call_bench_p1`, `call_bench_p2` | how that player calls his bench in every match he plays -- offline and online, in any gameplay style: `both` (default): the second fire button or three taps (the PC's way); `taps`: three taps alone, the button calls nothing (the Amiga's); `button`: the button alone, his taps are not counted. An older `call_bench` (one for both) counts for a player without his own key |
 | STICK DEAD ZONE | `stick_deadzone` | the radius every cut-off defaults to |

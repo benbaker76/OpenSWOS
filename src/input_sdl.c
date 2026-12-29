@@ -724,6 +724,19 @@ void InputSDL_SetPlayerPref(int p, const char *pref)
 
 int  InputSDL_AutoDetect(void)          { return s_autoDetect; }
 void InputSDL_SetAutoDetect(int on)     { s_autoDetect = on != 0; }
+
+/* JOYPADS IN BACKGROUND: SDL drops the pads' presses while none of the game's windows has the
+ * focus, unless this hint is set (it takes a change at once). The keyboard is the other window's
+ * either way. */
+static int s_padsInBackground;
+int  InputSDL_PadsInBackground(void)    { return s_padsInBackground; }
+void InputSDL_SetPadsInBackground(int on)
+{
+    if (s_padsInBackground == (on != 0))
+        return;
+    s_padsInBackground = on != 0;
+    SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, on ? "1" : "0");
+}
 int  InputSDL_ShouldersOff(void)        { return s_shouldersOff; }
 void InputSDL_SetShouldersOff(int on)   { s_shouldersOff = on != 0; }
 /* CALL BENCH, each player's own (player 1, 2): how he calls his bench in every match he plays. */
@@ -1164,6 +1177,7 @@ void InputSDL_Configure(const PlatformInitOptions *o)
     if (SDL_strcasecmp(s_pref[1], "keyboard") == 0)
         snprintf(s_pref[1], sizeof s_pref[1], "none");          /* (and player 2 never has it) */
     s_autoDetect = o->auto_detect_pads != 0;
+    InputSDL_SetPadsInBackground(o->pads_in_background);
     s_shouldersOff = o->shoulder_buttons_off != 0;
     InputSDL_SetCallBench(1, o->call_bench);
     InputSDL_SetCallBench(2, o->call_bench_p2);
@@ -1176,6 +1190,7 @@ void InputSDL_StoreConfig(PlatformInitOptions *o)
     for (int p = 0; p < INPUTSDL_NUM_PADS; p++)
         snprintf(o->pad_pref[p], sizeof o->pad_pref[p], "%s", s_pref[p][0] ? s_pref[p] : "auto");
     o->auto_detect_pads = s_autoDetect;
+    o->pads_in_background = s_padsInBackground;
     o->shoulder_buttons_off = s_shouldersOff;
     o->call_bench = s_callBench[0];
     o->call_bench_p2 = s_callBench[1];
