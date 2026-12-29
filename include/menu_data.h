@@ -1301,6 +1301,9 @@ typedef struct Menu_Career
    * number moves (entries 12, 13). */
   MenuEntry_Byte_Colors_TextPtr careerYearsLabel;
   MenuEntry_Byte_Nav_Colors_TextPtr_OnSelect careerYears;
+  /* CURRENCY: the career's money sign (CurrencyToggle); SDL only, as CAREER YEARS */
+  MenuEntry_Byte_Colors_TextPtr currencyLabel;
+  MenuEntry_Byte_Nav_Colors_TextPtr_OnSelect currency;
   MenuMark markEndMenu;
 } Menu_Career;
 #pragma pack(pop)
@@ -1647,6 +1650,14 @@ typedef struct Menu_ClubBusiness
   MenuCmd_TextNoPtr entry24_text;
   MenuCmd_OnSelect entry24_onSelect;
   MenuCommand entry24_end;
+  /* CURRENCY (ClubBusinessCurrencySwitch; SDL only) */
+  MenuCoords16 entry25_rc;
+  MenuCmd_Invisible entry25_invisible;
+  MenuCmd_Nav entry25_nav;
+  MenuCmd_Colors entry25_colors;
+  MenuCmd_TextNoPtr entry25_text;
+  MenuCmd_OnSelect entry25_onSelect;
+  MenuCommand entry25_end;
   MenuMark markEndMenu;
 } Menu_ClubBusiness;
 #pragma pack(pop)

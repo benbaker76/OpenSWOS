@@ -290,6 +290,24 @@ void CareerYearsToggle(MenuEntry *entry)
     CallDrawMenuItem(entry);
 }
 
+/* CURRENCY: the new career's money sign (string_utils.c Currency_Career), entries 14 (the label) and
+ * 15 (the toggle) under CAREER YEARS; SDL only, as they are. */
+char _aCurrency[] = "CURRENCY";
+char _careerCurrencyText[2];
+
+void CareerCurrency_SetField(void)
+{
+    _careerCurrencyText[0] = (char)Currency_Career();
+}
+
+__attribute__((used, externally_visible))
+void CurrencyToggle(MenuEntry *entry)
+{
+    Currency_NextCareer();
+    CareerCurrency_SetField();
+    CallDrawMenuItem(entry);
+}
+
 /* ================================================================
  * Chunk 148: ChooseTeamAndStartCareer, LoadLiverpool
  * ================================================================ */

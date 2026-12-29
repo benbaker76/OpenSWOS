@@ -301,7 +301,7 @@
           "op": "nav",
           "left": -1,
           "right": -1,
-          "up": 13,
+          "up": 15,
           "down": 11
         },
         {
@@ -387,7 +387,7 @@
           "left": -1,
           "right": -1,
           "up": 9,
-          "down": 10
+          "down": 15
         },
         {
           "op": "colors",
@@ -402,6 +402,59 @@
         {
           "op": "onselect_fire",
           "func": "CareerYearsToggle"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "coords": {
+        "x": 30,
+        "y": -111,
+        "w": 120,
+        "h": 11
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 9
+        },
+        {
+          "op": "text",
+          "flags": "0x0",
+          "str": "_aCurrency"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "coords": {
+        "x": -102,
+        "y": -111,
+        "w": 40,
+        "h": 11
+      },
+      "commands": [
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": 13,
+          "down": 10
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 11
+        },
+        {
+          "op": "text",
+          "flags": "0x0",
+          "str": "_careerCurrencyText"
+        },
+        {
+          "op": "onselect_fire",
+          "func": "CurrencyToggle"
         }
       ]
     }

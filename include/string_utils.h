@@ -26,6 +26,12 @@ void GetBankBalance(uint8_t *dst);
 void PrepareMenuForFadeIn(void);
 /* Select the money symbol: dollar!=0 -> '$', else the default '£'. */
 void Currency_SetDollar(int dollar);
+enum { CURRENCY_POUND = 0x9C, CURRENCY_DOLLAR = 0x24, CURRENCY_EURO = 0x9D };
+uint8_t     Currency_Career(void);                  /* a career's sign (string_utils.c) */
+void        Currency_SetCareer(uint8_t sym);        /* 0: the default */
+void        Currency_NextCareer(void);
+const char *Currency_CareerName(void);              /* the save's "currency" */
+void        Currency_SetCareerName(const char *name);
 void Currency_Apply(void);      /* the sign again for the world now played (World_Set) */
 
 #endif

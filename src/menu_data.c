@@ -93,12 +93,14 @@ extern void ChooseTeamsMenu(void);
 extern void ChooseTeamsPlayGame(void);
 extern void ChooseTeamsPlayMatchSelected(void);
 extern void ClubBusinessInit(void);
+extern void ClubBusinessCurrencySwitch(void);
 extern void ClubBusinessFfpSwitch(void);
 extern void ClubBusinessUefaPrizesSwitch(void);
 extern void ClubBusinessMenu(void);
 extern void ClubTeams(void);
 extern void CoachOrPlayerCoach(void);
 extern void CareerYearsToggle(void);
+extern void CurrencyToggle(void);
 extern void CompetitionInfo(void);
 extern void CompetitionStatsInit(void);
 extern void CompetitionStatsWinners(void);
@@ -722,6 +724,8 @@ extern char* _skillFilterStringTable[];
 extern char _managerNameBuffer[];
 extern char _managerSexBuffer[];
 extern char _careerYearsText[];
+extern char _aCurrency[];
+extern char _careerCurrencyText[];
 extern char _managerSurnameBuffer[];
 extern char _offsetCoachOrPlayer[];
 extern char _saveFileTitle[];
@@ -5354,7 +5358,7 @@ Menu_Career _careerMenu = {
     },
     {
         { 102, -91, 100, 15 },
-        { MENU_CMD_NAV, -1, -1, 13, 11 },
+        { MENU_CMD_NAV, -1, -1, 15, 11 },
         { MENU_CMD_COLORS, 0xE },
         { MENU_CMD_TEXT_PTR, 0x0, _aChooseTeam },
         { MENU_CMD_ONSELECT_FIRE, ChooseTeamAndStartCareer },
@@ -5376,10 +5380,24 @@ Menu_Career _careerMenu = {
     },
     {
         { -102, 125, 40, 11 },
-        { MENU_CMD_NAV, -1, -1, 9, 10 },
+        { MENU_CMD_NAV, -1, -1, 9, 15 },
         { MENU_CMD_COLORS, 0xB },
         { MENU_CMD_TEXT_PTR, 0x0, _careerYearsText },
         { MENU_CMD_ONSELECT_FIRE, CareerYearsToggle },
+        MENU_CMD_END
+    },
+    {
+        { 30, -111, 120, 11 },
+        { MENU_CMD_COLORS, 0x9 },
+        { MENU_CMD_TEXT_PTR, 0x0, _aCurrency },
+        MENU_CMD_END
+    },
+    {
+        { -102, -111, 40, 11 },
+        { MENU_CMD_NAV, -1, -1, 13, 10 },
+        { MENU_CMD_COLORS, 0xB },
+        { MENU_CMD_TEXT_PTR, 0x0, _careerCurrencyText },
+        { MENU_CMD_ONSELECT_FIRE, CurrencyToggle },
         MENU_CMD_END
     },
     MENU_MARK_END_MENU
@@ -9828,6 +9846,13 @@ Menu_ClubBusiness _clubBusinessMenu = {
     { MENU_CMD_COLORS, 0xC },
     { MENU_CMD_TEXT_NO_PTR, 0x0 },
     { MENU_CMD_ONSELECT_FIRE, ClubBusinessUefaPrizesSwitch },
+    MENU_CMD_END,
+    { 204, 143, 96, 15 },
+    { MENU_CMD_INVISIBLE },
+    { MENU_CMD_NAV, 1, -1, -1, -1 },
+    { MENU_CMD_COLORS, 0xC },
+    { MENU_CMD_TEXT_NO_PTR, 0x0 },
+    { MENU_CMD_ONSELECT_FIRE, ClubBusinessCurrencySwitch },
     MENU_CMD_END,
     MENU_MARK_END_MENU
 };

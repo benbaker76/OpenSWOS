@@ -23,6 +23,7 @@
 #include "mjson.h"
 #include "game_types.h"
 #include "endian_helpers.h"
+#include "string_utils.h"      /* Currency_CareerName */
 #include "career_params.h"     /* "career_years" (CAREER YEARS), the season rows a save writes */
 #include "world.h"             /* "world" in career and competition saves */
 #include "world_finance.h"     /* "uefa_prizes" in a world's career saves */
@@ -7224,6 +7225,10 @@ int16_t SaveJson_WriteCareer(uint8_t *filename)
      * and so does a 20-year career's (the golden career test's). */
     if (_careerParams.num_seasons != 20)
         mjson_printf(json_out_emit, &out, "%Q:%d,\n  ", "career_years", (int)_careerParams.num_seasons);
+    /* The career's money sign (string_utils.c): "pound", "dollar" or "euro", always written -- who
+     * loads it may have another default. The sign only: the amounts are the
+     * world's own money whatever it says. */
+    mjson_printf(json_out_emit, &out, "%Q:%Q,\n  ", "currency", Currency_CareerName());
     /* *Copy struct text[2] pointers are template-static — see
      * restore_comp_copy_text_ptrs_from_template — so they're NOT
      * encoded in the save. They get restored from each careerContests
@@ -8188,6 +8193,13 @@ static void apply_semantic_load(const char *src, int src_size)
            (CAREER_MAX_TRANSFER_LIST - CAREER_ORIG_TRANSFER_LIST) * sizeof(uint16_t));
     load_scalar_table(src, src_size, "career_scalars", s_career_scalars);
     PROF_END(scalars, "career-load");
+
+    {   /* the career's money sign (none in the save: the default, as before it was kept) */
+        char cur[12] = "";
+        if (mjson_get_string(src, src_size, "$.currency", cur, (int)sizeof cur) <= 0)
+            cur[0] = 0;
+        Currency_SetCareerName(cur);
+    }
 
     /* CAREER YEARS: the career's own length (20 when the save does not say: all saves before it,
      * and every 20-year career). Never shorter than the season it is in: a save from when the

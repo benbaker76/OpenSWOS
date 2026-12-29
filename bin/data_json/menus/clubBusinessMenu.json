@@ -497,6 +497,40 @@
           "func": "ClubBusinessUefaPrizesSwitch"
         }
       ]
+    },
+    {
+      "kind": "entry",
+      "coords": {
+        "x": 204,
+        "y": 143,
+        "w": 96,
+        "h": 15
+      },
+      "commands": [
+        {
+          "op": "invisible"
+        },
+        {
+          "op": "nav",
+          "left": 1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 12
+        },
+        {
+          "op": "text_no_ptr",
+          "flags": "0x0"
+        },
+        {
+          "op": "onselect_fire",
+          "func": "ClubBusinessCurrencySwitch"
+        }
+      ]
     }
   ]
 }

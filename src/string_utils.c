@@ -27,7 +27,7 @@ static uint8_t s_currencyChosen = 0x9C;                       /* the player's (S
  * pound as the euro -- the amounts as they are, the sign alone (the SWOS 96/97 Mod 4.1's
  * tools/euro.py, option A) -- unless the world mod's setting "euro" is off. A player who chose
  * the dollar keeps it. 96/97 (and a SWOS_WORLDS=0 build) keeps the pound. */
-static uint8_t currency_for_world(void)
+static uint8_t currency_default(void)
 {
 #if SWOS_WORLDS
     if (s_currencyChosen == 0x9C && World_FirstYear() >= 2002) {
@@ -45,10 +45,53 @@ static uint8_t currency_for_world(void)
     return s_currencyChosen;
 }
 
+/* A career's own sign (from SWOS United, Playa 2026-12-28): the club managed decides it, not where
+ * the player lives. Chosen on the new career's screen (CURRENCY, menus.c) or on the bank statement
+ * (career_status.c), and kept in the career's save ("currency"), so a shared career shows its own.
+ * The sign alone: the amounts are never converted, and a save's stay in its world's own money (pounds
+ * in 96/97, euros in World 2026-27) whatever the sign. 0: not chosen -- the default above
+ * (SWOS.ini's, or a euro world's). In force while a career is played (_gameType); friendlies and
+ * competitions show the default. The Amiga shows the pound and carries the choice through its saves. */
+static uint8_t s_careerSym;
+
+uint8_t Currency_Career(void) { return s_careerSym ? s_careerSym : currency_default(); }
+
+void Currency_SetCareer(uint8_t sym)
+{
+    s_careerSym = sym == CURRENCY_POUND || sym == CURRENCY_DOLLAR || sym == CURRENCY_EURO ? sym : 0;
+    Currency_Apply();
+}
+
+/* fire on either CURRENCY: $ -> EURO -> POUND -> $ */
+void Currency_NextCareer(void)
+{
+    const uint8_t now = Currency_Career();
+    Currency_SetCareer(now == CURRENCY_DOLLAR ? CURRENCY_EURO : now == CURRENCY_EURO ? CURRENCY_POUND
+                                                                                    : CURRENCY_DOLLAR);
+}
+
+/* A save's word for it, and back (none: the default) -- SWOS United's words too. */
+const char *Currency_CareerName(void)
+{
+    const uint8_t sym = Currency_Career();
+    return sym == CURRENCY_DOLLAR ? "dollar" : sym == CURRENCY_EURO ? "euro" : "pound";
+}
+
+void Currency_SetCareerName(const char *name)
+{
+    Currency_SetCareer(!name ? 0 : name[0] == 'd' ? CURRENCY_DOLLAR : name[0] == 'e' ? CURRENCY_EURO
+                                 : name[0] == 'p' ? CURRENCY_POUND : 0);
+}
+
 void Currency_Apply(void)
 {
     extern char _a1k[], _a0m[], _a01m[];
-    const uint8_t sym = currency_for_world();
+#ifdef SWOS_SDL_BUILD
+    extern uint16_t _gameType;
+    const uint8_t sym = _gameType == 4 /* GAME_TYPE_CAREER */ ? Currency_Career() : currency_default();
+#else
+    const uint8_t sym = currency_default();
+#endif
     _aPound[0] = sym;
     _a1k[0] = _a0m[0] = _a01m[0] = (char)sym;
 }

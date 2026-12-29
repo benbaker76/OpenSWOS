@@ -5646,8 +5646,12 @@ void CareerMenuFinish(void)
     {   /* CAREER YEARS (12/13, career_init.c CareerYearsToggle): SDL only -- hidden on the Amiga,
          * its careers 20 seasons, START CAREER AS straight to CHOOSE TEAM again */
         extern void CareerYears_SetField(void);
+        extern void CareerCurrency_SetField(void);  /* (CURRENCY, 14/15: the same) */
         CareerYears_SetField();
+        CareerCurrency_SetField();
 #ifndef SWOS_SDL_BUILD
+        _menuEntries[14].isInvisible = 1;
+        _menuEntries[15].isInvisible = 1;
         _menuEntries[12].isInvisible = 1;
         _menuEntries[13].isInvisible = 1;
         _menuEntries[9].downEntry = 10;
@@ -5685,6 +5689,7 @@ void CareerMenuInit(void)
     SetDefaultNameAndSurname();
     /* (a new career's length: career_params.json's, not a career loaded before it) */
     _careerParams.num_seasons = _careerYearsDefault;
+    { extern void Currency_SetCareer(uint8_t sym); Currency_SetCareer(0); }     /* (and its money sign) */
     CareerMenuFinish();
 }
 

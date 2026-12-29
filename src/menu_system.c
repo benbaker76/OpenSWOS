@@ -2107,6 +2107,15 @@ void MenuProc(void)
      * as they each return and re-activate on the way out. */
     extern void Platform_CheckQuitRequest(void);
     Platform_CheckQuitRequest();
+    {   /* the money sign when the game type changed: a career's own, else the default */
+        extern uint16_t _gameType;
+        extern void Currency_Apply(void);
+        static int32_t s_gameTypeSeen = -1;
+        if ((int32_t)_gameType != s_gameTypeSeen) {
+            s_gameTypeSeen = (int32_t)_gameType;
+            Currency_Apply();
+        }
+    }
 #endif
 
     /* Drop the season-end skip latch the moment the chain ends, so the

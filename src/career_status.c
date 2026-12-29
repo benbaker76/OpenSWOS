@@ -3163,6 +3163,15 @@ static char s_ffpOn[] = "FFP: ON", s_ffpOff[] = "FFP: OFF";
 static char s_upOn[] = "UEFA PRIZES: ON", s_upOff[] = "UEFA PRIZES: OFF";
 
 /* A switch's text and colour: ON green, OFF red (Playa, 2026-11-16; CONTINUE keeps its brown). */
+#ifdef SWOS_SDL_BUILD
+static void clubBusinessCurrencyText(MenuEntry *e)
+{
+    static char text[] = "CURRENCY: ?";
+    text[sizeof text - 2] = (char)Currency_Career();
+    e->fg = (uintptr_t)text;
+}
+#endif
+
 static void clubBusinessSwitch(MenuEntry *e, int32_t on, char *onText, char *offText)
 {
     e->fg = (uintptr_t)(on ? onText : offText);
@@ -3211,6 +3220,16 @@ static void clubBusinessWorldRows(void)
         clubBusinessSwitch(sw, !g_uefaPrize.off, s_upOn, s_upOff);
         _menuEntries[1].leftEntry = 24;
     }
+#ifdef SWOS_SDL_BUILD
+    {   /* CURRENCY, right of CONTINUE: the career's money sign (string_utils.c), at any time */
+        MenuEntry *sw = &_menuEntries[25];
+        sw->isInvisible = 0;
+        sw->y = _menuEntries[1].y;
+        sw->dwHeight = _menuEntries[1].dwHeight;
+        clubBusinessCurrencyText(sw);
+        _menuEntries[1].rightEntry = 25;
+    }
+#endif
 }
 
 /* Fire on the switches: the rule / the prizes on or off for this career (saved with it). Redrawn
@@ -3230,6 +3249,27 @@ void ClubBusinessUefaPrizesSwitch(void)
     g_uefaPrize.off ^= 1;
     clubBusinessSwitch(&_menuEntries[24], !g_uefaPrize.off, s_upOn, s_upOff);
     CallDrawMenuItem(&_menuEntries[24]);
+}
+
+/* Fire on CURRENCY: the next sign, and the statement's amounts with it (their text is made already). */
+__attribute__((used, externally_visible))
+void ClubBusinessCurrencySwitch(void)
+{
+#ifdef SWOS_SDL_BUILD
+    const uint8_t was = Currency_Career();
+    int32_t i;
+    Currency_NextCareer();
+    clubBusinessCurrencyText(&_menuEntries[25]);
+    for (i = 12; i <= 22; i++) {
+        uint8_t *c = (uint8_t *)_menuEntries[i].fg;
+        if (_menuEntries[i].isInvisible || !c)
+            continue;
+        for (; *c; c++)
+            if (*c == was)
+                *c = Currency_Career();
+    }
+    DrawMenu();             /* (all of it: a row with no box of its own is not cleared by CallDrawMenuItem) */
+#endif
 }
 
 /* ================================================================

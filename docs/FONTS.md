@@ -113,6 +113,16 @@ patches the leading byte of every money format string (`aPound`, `a1k`, `a0m`, `
 A world of the euro's years (World 2026-27) shows `pound` as the euro (`Currency_Apply`, the world
 mod's setting `euro`; docs/WORLD_2026_27.md), on the Amiga too.
 
+**A career has its own sign** (2026-12-29, from SWOS United): CURRENCY on the new career's screen
+(`CurrencyToggle`, career_init.c; entries 14 / 15 of `careerMenu`) and, at any time, on the bank
+statement (`ClubBusinessCurrencySwitch`, career_status.c; entry 25 of `clubBusinessMenu`): dollar,
+euro, pound. It starts on the default above. The career save always carries it (`"currency"`:
+`pound` / `dollar` / `euro`, SWOS United's key and words); a save without it shows the default. In
+force while a career is played (`Currency_Apply`, run again when `_gameType` changes); friendlies and
+competitions show the default. **The sign only: no amount is converted, and a save's amounts are its
+world's own money** -- pounds in 96/97, euros in World 2026-27 -- so an exchange rate would start
+from that. SDL only: the Amiga has no button and shows the default, but keeps a save's choice.
+
 The supported languages (`en/de/es/fr/it/nl`) need only these three: `£` (UK English),
 `$` (US English), and `€` for the five Eurozone languages (de/es/it/fr/nl). No other
 currency glyph is required — the Swiss franc is the only near-miss and it's written `CHF`,
