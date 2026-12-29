@@ -1413,7 +1413,7 @@ static void chat_arrows(void)
     const int32_t high = !up->isInvisible ? MpGameSetupMenu_scrollUp : !down->isInvisible ? MpGameSetupMenu_scrollDown : line;
     const int32_t low  = !down->isInvisible ? MpGameSetupMenu_scrollDown : high;
     entry_at(MpGameSetupMenu_gameLength1)->leftEntry  = entry_at(MpGameSetupMenu_pitchType1)->leftEntry   = (int8_t)high;
-    entry_at(MpGameSetupMenu_minSubs1)->leftEntry     = entry_at(MpGameSetupMenu_kickOffBack1)->leftEntry = (int8_t)low;
+    entry_at(MpGameSetupMenu_minSubs1)->leftEntry     = entry_at(MpGameSetupMenu_ggpoFrameDelayDec)->leftEntry = (int8_t)low;
     if ((menu->selectedEntry == up && up->isInvisible) || (menu->selectedEntry == down && down->isInvisible))
         menu->selectedEntry = entry_at(high);
 }
