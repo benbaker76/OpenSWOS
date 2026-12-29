@@ -22,7 +22,9 @@
 typedef struct GfxTexture GfxTexture;
 
 typedef enum { GFX_SPACE_PICTURE, GFX_SPACE_OUTPUT } GfxSpace;
-typedef enum { GFX_BLEND_NONE, GFX_BLEND_ALPHA, GFX_BLEND_MOD } GfxBlend;
+typedef enum { GFX_BLEND_NONE, GFX_BLEND_ALPHA, GFX_BLEND_MOD,
+               GFX_BLEND_SUB    /* what is there less the colour, at least 0 (Gfx_CanSubtract) */
+} GfxBlend;
 
 /* A vertex: exactly SDL_Vertex's layout (position, colour, texture coordinate), so a caller of
  * SDL_RenderGeometry passes its array as it is. */
@@ -44,6 +46,7 @@ void    Gfx_DestroyTexture(GfxTexture *t);
 
 void    Gfx_SetBlend(GfxBlend blend);           /* for the draws that follow (ALPHA at a frame's start) */
 GfxBlend Gfx_Blend(void);
+int32_t Gfx_CanSubtract(GfxTexture *t);         /* GFX_BLEND_SUB draws `t` here (not with every SDL renderer) */
 
 /* `src` NULL: the whole texture; `dst` NULL: the whole space. */
 void    Gfx_DrawTexture(GfxTexture *t, const SDL_Rect *src, const SDL_FRect *dst);

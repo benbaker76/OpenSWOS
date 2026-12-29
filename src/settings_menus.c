@@ -1119,6 +1119,17 @@ static void reskits_change(int32_t d)         { mod_setting_change("display2020"
 static void resband_show(char *o, int32_t c)  { mod_setting_show("display2020", "band", "smooth", o, c); }
 static void resband_change(int32_t d)         { mod_setting_change("display2020", "band", "smooth", k_bands, 3, d); }
 static void board_show(char *o, int32_t c)    { mod_setting_show("scoreboard", "corner", "top-left", o, c); }
+static const char *const k_clocks[2] = { "compact", "full" };
+static const char *const k_clockNames[2] = { "players", "teams" };
+static void clock_show(char *o, int32_t c)    { mod_setting_show("scoreboard", "clock", "compact", o, c); }
+static void clock_change(int32_t d)           { mod_setting_change("scoreboard", "clock", "compact", k_clocks, 2, d); }
+static void names_show(char *o, int32_t c)    { mod_setting_show("scoreboard", "names", "players", o, c); }
+static void names_change(int32_t d)
+{
+    mod_setting_change("scoreboard", "names", "players", k_clockNames, 2, d);
+    if (Mods_IsOn("scoreboard") && strcmp(ModApi_Setting("scoreboard", "clock", "compact"), "full") != 0)
+        note("ONLY THE FULL SCORE CLOCK HAS NAMES");
+}
 static void board_change(int32_t d)           { mod_setting_change("scoreboard", "corner", "top-left", k_corners, 4, d); }
 
 static const Row k_displayRows[] = {
@@ -1130,6 +1141,8 @@ static const Row k_displayRows[] = {
     { "KITS ON THE RESULT", reskits_show,  reskits_change },
     { "RESULT BAND",        resband_show,  resband_change },
     { "SCOREBOARD",         board_show,    board_change },
+    { "SCORE CLOCK",        clock_show,    clock_change },
+    { "NAMES ONLINE",       names_show,    names_change },
     { "MOUSE POINTER",      pointer_show,  pointer_change },     /* (from CONTROLS: it has CALL BENCH twice) */
 };
 static const Page k_displayPage = { "DISPLAY OPTIONS", k_displayRows, (int32_t)(sizeof k_displayRows / sizeof k_displayRows[0]) };

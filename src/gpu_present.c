@@ -45,7 +45,7 @@ static struct {
     SDL_Window   *window;
     SDL_GLContext ctx;
     int           vsync;
-    sg_pipeline   world, hud, batch[3];
+    sg_pipeline   world, hud, batch[4];       /* (batch: by GfxBlend) */
     sg_sampler    nearest, linear;
     sg_image      index, argb, hudImage, palette;
     sg_view       indexView, argbView, hudView, paletteView;
@@ -181,6 +181,13 @@ static sg_pipeline make_pipeline(sg_shader shd, int strip, GfxBlend blend, int p
         b->dst_factor_rgb = SG_BLENDFACTOR_ZERO;
         b->src_factor_alpha = SG_BLENDFACTOR_ZERO;
         b->dst_factor_alpha = SG_BLENDFACTOR_ONE;
+    } else if (blend == GFX_BLEND_SUB) {                /* dst = dst - src * its alpha */
+        b->enabled = true;
+        b->src_factor_rgb = SG_BLENDFACTOR_SRC_ALPHA;
+        b->dst_factor_rgb = SG_BLENDFACTOR_ONE;
+        b->op_rgb = SG_BLENDOP_REVERSE_SUBTRACT;
+        b->src_factor_alpha = SG_BLENDFACTOR_ZERO;
+        b->dst_factor_alpha = SG_BLENDFACTOR_ONE;
     }
     return sg_make_pipeline(&d);
 }
@@ -275,7 +282,7 @@ int32_t GpuPresent_Init(SDL_Window *window, int vsync)
     const sg_shader batch = sg_make_shader(batch_shader_desc(be));
     G.world = make_pipeline(present, 1, GFX_BLEND_NONE, 0, 0, "present-world");
     G.hud = make_pipeline(present, 1, GFX_BLEND_NONE, 1, 0, "present-hud");
-    for (int b = 0; b < 3; b++)
+    for (int b = 0; b < 4; b++)
         G.batch[b] = make_pipeline(batch, 0, (GfxBlend)b, 0, 1, "batch");
 
     sg_sampler_desc s;

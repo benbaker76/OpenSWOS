@@ -1,16 +1,34 @@
 {
  "uuid": "5ad3974a-73e9-572c-ab93-93690f5f2e4b",
  "id": "scoreboard",
- "name": "New scoreboard",
- "version": "1.0",
- "author": "OpenSWOS (SWOS 2020's --new-scoreboard)",
- "about": "The clock, the score and both kits always up in a corner of the match.",
+ "name": "Scoreboard",
+ "version": "1.1",
+ "author": "OpenSWOS (SWOS 2020's --new-scoreboard), SWOS United (the full score clock)",
+ "about": "The clock, the score and both kits always up in a corner of the match, in a small box or with the names; whole-match replays show the same.",
  "targets": [
   "sdl"
  ],
  "changes": "cosmetic",
  "default": false,
  "settings": [
+  {
+   "key": "clock",
+   "label": "Score clock",
+   "choices": [
+    "compact",
+    "full"
+   ],
+   "default": "compact"
+  },
+  {
+   "key": "names",
+   "label": "Names on the full clock online",
+   "choices": [
+    "players",
+    "teams"
+   ],
+   "default": "players"
+  },
   {
    "key": "corner",
    "label": "Corner",

@@ -38,6 +38,9 @@ GfxBlend Gfx_Blend(void) { return s_blend; }
 
 static SDL_BlendMode sdl_blend(GfxBlend b)
 {
+    if (b == GFX_BLEND_SUB)
+        return SDL_ComposeCustomBlendMode(SDL_BLENDFACTOR_SRC_ALPHA, SDL_BLENDFACTOR_ONE, SDL_BLENDOPERATION_REV_SUBTRACT,
+                                          SDL_BLENDFACTOR_ZERO, SDL_BLENDFACTOR_ONE, SDL_BLENDOPERATION_ADD);
     return b == GFX_BLEND_NONE ? SDL_BLENDMODE_NONE : b == GFX_BLEND_MOD ? SDL_BLENDMODE_MOD : SDL_BLENDMODE_BLEND;
 }
 
@@ -182,6 +185,11 @@ void Gfx_DestroyTexture(GfxTexture *t)
     if (t->sdl)
         SDL_DestroyTexture(t->sdl);
     free(t);
+}
+
+int32_t Gfx_CanSubtract(GfxTexture *t)
+{
+    return t && (t->gpu || (t->sdl && SDL_SetTextureBlendMode(t->sdl, sdl_blend(GFX_BLEND_SUB)) == 0));
 }
 
 /* ---- drawing ---- */

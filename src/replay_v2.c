@@ -1834,6 +1834,15 @@ EMSCRIPTEN_KEEPALIVE int32_t ReplayV2_PlayerTickRate(void) { return s_play.loade
 EMSCRIPTEN_KEEPALIVE int32_t ReplayV2_PlayerPaused(void)   { return s_player.paused; }
 /* The minute on the clock of the frame last drawn (highlight.c draws it beside the score). */
 int32_t ReplayV2_FrameMinute(void) { return s_play.loaded ? (int32_t)s_frameMinute : -1; }
+/* The first leg's goals in a second leg's recording (the frames' goals are SWOS's totals, which
+ * have them in): the first frame's, from the kick-off. 0-0 for any other match. */
+void ReplayV2_FirstLeg(int16_t goals[2])
+{
+    const uint8_t *h = s_play.loaded && s_play.frameCount ? s_play.frms + s_play.offsets[0] : NULL;
+    const int32_t kickOff = h && BE_READ_U16(h + 16) == 0;      /* (not a piece of a match) */
+    goals[0] = kickOff ? (int16_t)BE_READ_U16(h + 10) : 0;
+    goals[1] = kickOff ? (int16_t)BE_READ_U16(h + 12) : 0;
+}
 /* The frame on screen: the one last drawn. */
 EMSCRIPTEN_KEEPALIVE int32_t ReplayV2_PlayerFrame(void)
 {
