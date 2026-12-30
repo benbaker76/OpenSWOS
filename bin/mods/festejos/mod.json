@@ -1,0 +1,51 @@
+{
+ "uuid": "f43d2f31-20a9-48b2-bc0b-c86aff7e9e68",
+ "id": "festejos",
+ "name": "Goal celebrations",
+ "version": "1.9",
+ "author": "gabmartini",
+ "about": "They celebrate a goal by what it was worth, and the keeper sends the ball back.",
+ "targets": [
+  "sdl"
+ ],
+ "changes": "cosmetic",
+ "default": false,
+ "settings": [
+  {
+   "key": "celebrations",
+   "label": "Celebrations",
+   "choices": [
+    "on",
+    "off"
+   ],
+   "default": "on"
+  },
+  {
+   "key": "ball",
+   "label": "Goalkeeper returns the ball",
+   "choices": [
+    "on",
+    "off"
+   ],
+   "default": "on"
+  },
+  {
+   "key": "camera",
+   "label": "Camera with the big goals",
+   "choices": [
+    "on",
+    "off"
+   ],
+   "default": "on"
+  },
+  {
+   "key": "wait",
+   "label": "Kick-off waits for them",
+   "choices": [
+    "on",
+    "off"
+   ],
+   "default": "on"
+  }
+ ]
+}

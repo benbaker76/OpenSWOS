@@ -17,6 +17,7 @@
  * ready the ball is simply there.
  */
 #ifdef SWOS_SDL_BUILD
+#include "festejos.h"
 #include "matchday_ballboys.h"
 #include "mod_api.h"
 #include "display.h"
@@ -177,7 +178,7 @@ int32_t BallBoys_At(int32_t i, float *x, float *y, int32_t *moving)
 
 int32_t BallBoys_HideBall(void)
 {
-    if (!playing() || !s_re.on)
+    if (!playing() || !s_re.on || Festejos_HasBall())           /* (the celebrations' own) */
         return 0;
     return s_re.set ? !s_re.placed : s_out.got;
 }
@@ -765,6 +766,13 @@ static void draw_boy(Boy *b)
         draw_ball(SPR_BALL_STILL, b->x + kHold[b->dir] + (bent ? kHold[b->dir] / 2 : 0), b->y, bent ? 0.0f : 1.0f, 0);
     }
     s_count.drawn++;
+}
+
+/* (out of the frame, but the 3D view would show it: the ball somebody has) */
+void BallBoys_Outside(const Sprite *spr)
+{
+    if (playing() && ModApi_PitchTilted() && (spr == &_ballSprite || spr->imageIndex == SPR_BALL_SHADOW) && BallBoys_HideBall())
+        View3D_Instead(NULL, 0, 0, 0, 0, 0);
 }
 
 /* Among the sprites, back to front: the balls on the ground before any of them, each boy before the

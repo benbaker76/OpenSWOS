@@ -279,6 +279,12 @@ static int32_t md_sprite(const Sprite *spr, const SpriteGraphics *gfx, int16_t *
     return BallBoys_Sprite(spr, gfx, x);
 }
 
+static void md_outside(const Sprite *spr, const SpriteGraphics *gfx, int16_t x, int16_t y)
+{
+    (void)gfx; (void)x; (void)y;
+    BallBoys_Outside(spr);
+}
+
 /* ---- each frame ---- */
 static void move(void)
 {
@@ -966,6 +972,7 @@ const ModDef ModDef_matchday = {
     .matchEvent = md_event,
     .spritesBegin = md_begin,
     .spriteDraw = md_sprite,
+    .spriteOutside = md_outside,
     .spritesEnd = md_end,
 };
 #endif

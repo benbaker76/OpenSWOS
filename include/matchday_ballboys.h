@@ -9,6 +9,7 @@ void BallBoys_SetsRaw(void);            /* playerSetsRaw: the players' frames th
 void BallBoys_Start(int32_t on);        /* a match starts: at their places, or none */
 void BallBoys_Begin(void);              /* spritesBegin: their moves for the frames played since */
 int32_t BallBoys_Sprite(const Sprite *spr, const SpriteGraphics *gfx, int16_t *x);  /* spriteDraw */
+void BallBoys_Outside(const Sprite *spr);      /* spriteOutside */
 void BallBoys_End(void);                /* spritesEnd: those nearer the camera than everyone */
 void BallBoys_Counts(int32_t *drawn, int32_t *given, int32_t *fetched);     /* (the test) */
 

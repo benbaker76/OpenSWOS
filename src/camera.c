@@ -65,9 +65,22 @@ static int32_t viewOriginX16(int32_t width)
     return x;
 }
 
+/* The picture's own way (camera.h): a mod's, for the frame whose pitch is being drawn. */
+static struct { int32_t on, x16, y16; } s_picture, s_pictureNext;
+
+void Render_LookAt(int32_t x16, int32_t y16)
+{
+    const int32_t maxX = (0x2A0 - _screen_width) << 16, maxY = (880 - _screen_height) << 16;
+    s_pictureNext.on = 1;
+    s_pictureNext.x16 = x16 < 0 || maxX <= 0 ? 0 : x16 > maxX ? maxX : x16;
+    s_pictureNext.y16 = y16 < 0 || maxY <= 0 ? 0 : y16 > maxY ? maxY : y16;
+}
+
+int32_t Render_GameCameraX16(void) { return viewOriginX16(_screen_width); }
+
 int32_t Render_CameraX16(void)
 {
-    return viewOriginX16(_screen_width);
+    return s_picture.on ? s_picture.x16 : Render_GameCameraX16();
 }
 
 int16_t Render_CameraX(void)
@@ -98,9 +111,11 @@ static int32_t viewOriginY16(int32_t height)
     return y;
 }
 
+int32_t Render_GameCameraY16(void) { return viewOriginY16(_screen_height); }
+
 int32_t Render_CameraY16(void)
 {
-    return viewOriginY16(_screen_height);
+    return s_picture.on ? s_picture.y16 : Render_GameCameraY16();
 }
 
 int16_t Render_CameraY(void)
@@ -272,6 +287,10 @@ void ScrollToCurrent(void)
 {
     _cameraCoordinatesValid = 1;
 #ifdef SWOS_SDL_BUILD
+    /* One frame at a time: not asked for again (a replay, the match over), the game's own. */
+    s_picture = s_pictureNext;
+    s_picture.on &= !s_inCameraPan;
+    s_pictureNext.on = 0;
     /* SDL: incremental scroll blits are no-ops (see scroll_blit.c).
      * Instead, redraw the whole visible pitch from the chunky tile
      * bank each call — matches swos-port-c's whole-screen chunky

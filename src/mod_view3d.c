@@ -171,19 +171,19 @@ static int32_t view_advert(const SpriteGraphics *g, int32_t x, int32_t y)
 }
 
 /* A player with what the other mods draw on him (the hair mod: playerDrawn), in a picture of his own. */
-static int32_t view_player(const struct Sprite *s, const SpriteGraphics *g, float gx, float gy, float left,
+static int32_t view_player(const struct Sprite *s, const SpriteGraphics *g, const SpriteGraphics *his, float gx, float gy, float left,
                            float top, float key, int32_t shadow)
 {
     enum { M = 8, W = 64, H = 64 };
     static uint8_t own[W * H];
-    const int32_t stride = g->wquads * 16;
+    const int32_t stride = g->wquads * 16, off = g->centerX - his->centerX;     /* (a pose's picture is wider than the frame under it) */
     if (!g->sprData || g->pixWidth <= 0 || g->nlines <= 0 || g->pixWidth > W - 2 * M || g->nlines > H - 2 * M)
         return view_add(g, gx, gy, left, top, key, shadow);
     memset(own, 0, sizeof own);
     for (int32_t y = 0; y < g->nlines; y++)
         memcpy(own + (y + M) * W + M, g->sprData + y * stride, (size_t)g->pixWidth);
     ModApi_LendFrame(own, W, W, H);
-    ModHooks_PlayerDrawn(s, g, M, M);
+    ModHooks_PlayerDrawn(s, his, (int16_t)(M + off), M);
     ModApi_LendFrame(NULL, 0, 0, 0);
     const SpriteGraphics with = { .sprData = own, .pixWidth = (int16_t)(g->pixWidth + 2 * M),
                                   .nlines = (int16_t)(g->nlines + 2 * M), .wquads = W / 16 };
@@ -191,7 +191,7 @@ static int32_t view_player(const struct Sprite *s, const SpriteGraphics *g, floa
         return 0;
     const Item *it = &s_cur->item[s_cur->n - 1];
     if (Mods_IsOn("turf") && !ModApi_InReplay())
-        Turf_Mud(s, g, s_cur->mud + (it->ay + M) * ATLAS_W + it->ax + M, ATLAS_W);
+        Turf_Mud(s, his, s_cur->mud + (it->ay + M) * ATLAS_W + it->ax + M + off, ATLAS_W);
     return 1;
 }
 
@@ -210,6 +210,18 @@ void View3D_Figure(const struct SpriteGraphics *g, float x, float y, float z, in
     (void)view_add(g, x, y, (float)-g->centerX, (float)-g->centerY - z, y, shadow && long_shadows());
 }
 
+void View3D_Man(const struct Sprite *s, const struct SpriteGraphics *g, float x, float y, float z, float key,
+                int32_t shadow, const struct SpriteGraphics *his)
+{
+    const float left = (float)-g->centerX, top = (float)-g->centerY - z;
+    if (!s_cur)
+        return;
+    if (his)
+        (void)view_player(s, g, his, x, y, left, top, key, shadow && long_shadows());
+    else
+        (void)view_add(g, x, y, left, top, key, shadow && long_shadows());
+}
+
 static int32_t view_sprite(const struct Sprite *s, const struct SpriteGraphics *g, int16_t *x, int16_t *y)
 {
     extern int _menu_draw_x_offset;
@@ -222,7 +234,7 @@ static int32_t view_sprite(const struct Sprite *s, const struct SpriteGraphics *
     const float left = (float)-g->centerX, top = (float)-g->centerY - z;
     const float gx = (float)(*x + _menu_draw_x_offset + s_cur->camX) - left, gy = (float)(*y + s_cur->camY) - top;
     if (s->teamNumber == 1 || s->teamNumber == 2)
-        return view_player(s, g, gx, gy, left, top, (float)s->y.s.i, s->playerOrdinal != 1 && long_shadows());
+        return view_player(s, g, g, gx, gy, left, top, (float)s->y.s.i, s->playerOrdinal != 1 && long_shadows());
     return view_add(g, gx, gy, left, top, (float)s->y.s.i, 0);
 }
 

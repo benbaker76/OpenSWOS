@@ -26,6 +26,7 @@
  * the match had few tackles), PASS when tackles and kicks threw up bits that flew and landed, and the scars were drawn.
  */
 #ifdef SWOS_SDL_BUILD
+#include "festejos.h"
 #include "mod_api.h"
 #include "game_types.h"
 #include "display.h"
@@ -276,7 +277,8 @@ static void wear_step(void)
             const Sprite *m = spr[i];
             if (!m || !m->visible)
                 continue;
-            const float wx = (float)m->x.raw / 65536.0f, wy = (float)m->y.raw / 65536.0f;
+            float wx = (float)m->x.raw / 65536.0f, wy = (float)m->y.raw / 65536.0f;
+            Festejos_Feet(m, &wx, &wy);
             const int32_t st = m->playerState;
             if (s_wearRate > 0.0f)
                 wear_add(wx, wy, s_wearRate * (st == PL_TACKLING ? 0.012f : m->isMoving ? 0.0016f : 0.00025f));
@@ -396,6 +398,11 @@ static void draw_mud(int32_t lw, int32_t lh)
             if (FreeKick_Where)
                 FreeKick_Where(m, &mx, &my);
             const SpriteGraphics *g = m->imageIndex > 0 ? PlayerLooks_Graphics(m, ((SpriteGraphics **)_spriteGraphicsPtr)[m->imageIndex]) : NULL;
+            int32_t dir;
+            if (Festejos_Where(m, &mx, &my)) {
+                g = Festejos_Frame(m, &dir);
+                my += (float)m->z.raw / 65536.0f;
+            }
             if (!g || !g->sprData)
                 continue;
             ModApi_LightFromWorld(mx, my - (float)m->z.raw / 65536.0f, &px, &py);

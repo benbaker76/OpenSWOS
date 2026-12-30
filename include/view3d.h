@@ -21,4 +21,10 @@ void View3D_Dot(float x, float y, float z, float w, float h, const uint8_t rgba[
  * painted in its picture, colour 8, is left out). */
 void View3D_Figure(const struct SpriteGraphics *g, float x, float y, float z, int32_t shadow);
 
+/* One of the match's men somewhere else than the game has him: `g` his picture, `his` the
+ * frame of the game's under it, for what the other mods put on him (hair, mud); NULL, nothing. `key`: where he is among the others, back to front. */
+struct Sprite;
+void View3D_Man(const struct Sprite *s, const struct SpriteGraphics *g, float x, float y, float z, float key,
+                int32_t shadow, const struct SpriteGraphics *his);
+
 #endif

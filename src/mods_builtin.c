@@ -38,6 +38,7 @@ extern const ModDef ModDef_view3d;      /* src/mod_view3d.c (SDL: a match from a
 extern const ModDef ModDef_turf;        /* src/mod_turf.c (SDL: turf flies, the pitch wears, mud; gabmartini's) */
 extern const ModDef ModDef_hinchada;    /* src/mod_hinchada.c (SDL: the supporters behind the goals; gabmartini's) */
 extern const ModDef ModDef_matchday;    /* src/mod_matchday.c (SDL: flares, paper, ball boys; gabmartini's) */
+extern const ModDef ModDef_festejos;    /* src/mod_festejos.c (SDL: the goal celebrations; gabmartini's) */
 extern const ModDef ModDef_goalnet;     /* src/mod_goalnet.c (SDL: the goals' nets, thread by thread; gabmartini's) */
 extern const ModDef ModDef_floodlights; /* src/mod_floodlights.c (SDL: the time of day, its light and shadows; gabmartini's) */
 
@@ -62,6 +63,7 @@ extern const ModDef ModDef_floodlights; /* src/mod_floodlights.c (SDL: the time 
 
 const ModDef *const g_builtinMods[] = {
     MOD_SDL(ModDef_view3d)              /* (first: the picture itself, under the others' drawing) */
+    MOD_SDL(ModDef_festejos)            /* (before all that draw by the men: it takes them out from where the game has them) */
     MOD_SDL(ModDef_floodlights)
     MOD_SDL(ModDef_goalnet)
     MOD_SDL(ModDef_turf)

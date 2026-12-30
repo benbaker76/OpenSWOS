@@ -21,6 +21,8 @@
 
 #ifdef SWOS_SDL_BUILD
 
+#include "festejos.h"
+#include "game_types.h"
 #include "mod_api.h"
 #include "weather_fog.h"
 #include "weather_wind.h"
@@ -29,6 +31,8 @@
 #include <string.h>
 
 /* ---- mud ---- */
+
+extern Sprite **_team1SpritesTable, **_team2SpritesTable;
 
 enum {
     kMaxPrints  = 4096,
@@ -187,7 +191,10 @@ static void mud_update_live(void)
             w->have = 0;
             continue;
         }
-        walk(&s_live, w, players[i].x, players[i].y);
+        float x = players[i].x, y = players[i].y;   /* (or where the goal celebrations show him) */
+        const Sprite *s = (players[i].team ? _team2SpritesTable : _team1SpritesTable)[players[i].index];
+        Festejos_Feet(s, &x, &y);
+        walk(&s_live, w, (int16_t)x, (int16_t)y);
     }
 }
 

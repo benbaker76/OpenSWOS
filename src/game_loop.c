@@ -659,6 +659,7 @@ GameFrameResult GameLoop_Frame(void)
     {   /* the match waits, its picture goes on (src/picture_hold.c): before the clock is
          * read, whose tick is the next frame's */
         extern int32_t PictureHold_Frame(void);
+        extern int32_t g_frameHeld;
         g_frameHeld = 0;
         if (PictureHold_Frame()) {
             GetKey();
@@ -806,12 +807,12 @@ GameFrameResult GameLoop_Frame(void)
      * playback camera. Identity at 336 and on the Amiga, where max == pan. */
     SaveCoordinatesForHighlights((int16_t)0xFFFF,
 #ifdef SWOS_SDL_BUILD
-                                 (uint16_t)Render_CameraX(),
+                                 (uint16_t)(Render_GameCameraX16() >> 16),     /* (never a mod's way: Render_LookAt) */
 #else
                                  _cameraX.s.i,
 #endif
 #ifdef SWOS_SDL_BUILD
-                                 (uint16_t)Render_CameraY());
+                                 (uint16_t)(Render_GameCameraY16() >> 16));
 #else
                                  _cameraY.s.i);
 #endif

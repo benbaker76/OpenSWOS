@@ -286,7 +286,12 @@ void _Int3TimerHandler(void)
      * of stats at f3039, and 8000 frames later the ball glanced a goalpost:
      * `((tick & 0x1F) << 4) - 0x100` gave us -208 against the reference's -192,
      * one step of the tick apart. */
+#ifdef SWOS_SDL_BUILD
+    extern int32_t g_frameHeld;         /* (the match waits for its picture, src/picture_hold.c: as paused) */
+    if (_paused == 0 && !g_frameHeld && (_gDosGameplay || _showingUserStats == 0))
+#else
     if (_paused == 0 && (_gDosGameplay || _showingUserStats == 0))
+#endif
     {
 #ifdef SWOS_SDL_BUILD
         { extern int ReplayTest_OwnsGameTick(void); extern int32_t NetplayMatch_OwnsClock(void);

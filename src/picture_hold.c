@@ -21,7 +21,7 @@
 
 extern uint16_t _frameCount, _playGame, _replayState, _goIntoHighlightsLoop, _showingUserStats, _inSubstitutesMenu;
 extern volatile uint16_t _paused;
-extern int32_t g_frameHeld;
+int32_t g_frameHeld;            /* this pass is a wait: the match's clock stands still, as while paused (src/interrupts.c) */
 extern void ScrollToCurrent(void), DrawSprites(void), DrawBenchAndSubsMenu(void);
 extern void ModHooks_PitchDrawn(void), ModHooks_MatchDrawn(void), Platform_DrawVolumes(void);
 
