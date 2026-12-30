@@ -9,6 +9,7 @@
 #include "game_types.h"
 #include "mod_api.h"
 #include "mods.h"
+#include "light_layer.h"
 
 #include "mjson.h"
 
@@ -22,6 +23,80 @@ extern const ModDef *const g_builtinMods[];
 extern void ModApi_NotePresent(void);       /* src/mod_api.c: what ModApi_InReplay counts by */
 extern void ModApi_NoteReplayFrame(void);
 extern int32_t ModMatch_Quiet(void);        /* src/mod_match.c: a re-simulated frame */
+
+/* ---- SWOS_MOD_PROFILE=1 (SDL): what each mod's hooks cost a frame in CPU time -- frameDrawn, spritesBegin,
+ * spriteDraw, spritesEnd, matchFrame, and the light layer's own work; at exit, per mod its average
+ * and worst frame in ms and the frame (ModApi_MatchFrames) of the worst, the worst whole frame. ---- */
+#ifdef SWOS_SDL_BUILD
+#include <SDL.h>
+#include <time.h>
+#define PROF_SLOTS 80                   /* (the mods, and the last: the light layer) */
+static uint64_t prof_now(void)       /* (the thread's CPU time, ns: what other load does not inflate) */
+{
+    struct timespec ts;
+    clock_gettime(CLOCK_THREAD_CPUTIME_ID, &ts);
+    return (uint64_t)ts.tv_sec * 1000000000u + (uint64_t)ts.tv_nsec;
+}
+static int32_t s_prof = -1;
+static uint64_t s_profNow[PROF_SLOTS], s_profSum[PROF_SLOTS], s_profMax[PROF_SLOTS], s_profAll, s_profAllMax;
+static uint32_t s_profAt[PROF_SLOTS], s_profAllAt, s_profFrames;
+static int32_t prof_on(void);
+static void prof_report(void)
+{
+    const double f = 1e-6;              /* (ns to ms) */
+    fprintf(stdout, "MOD PROFILE: %u frames; the worst frame %.2f ms (match frame %u), average %.2f ms\n",
+            (unsigned)s_profFrames, (double)s_profAllMax * f, (unsigned)s_profAllAt,
+            s_profFrames ? (double)s_profAll * f / s_profFrames : 0.0);
+    for (int32_t i = 0; i < PROF_SLOTS; i++) {
+        if (!s_profSum[i])
+            continue;
+        const char *name = i == PROF_SLOTS - 1 ? "(light layer)" : g_builtinMods[i]->slug;
+        fprintf(stdout, "  %-14s avg %6.3f ms  worst %6.2f ms (frame %u)\n", name,
+                (double)s_profSum[i] * f / (s_profFrames ? s_profFrames : 1), (double)s_profMax[i] * f, (unsigned)s_profAt[i]);
+    }
+}
+static int32_t prof_on(void)
+{
+    if (s_prof < 0) {
+        s_prof = getenv("SWOS_MOD_PROFILE") != NULL;
+        if (s_prof)
+            atexit(prof_report);
+    }
+    return s_prof;
+}
+static void prof_frame_end(void)        /* (at frameDrawn's end: this frame's costs into the sums) */
+{
+    uint64_t all = 0;
+    const uint32_t at = ModApi_MatchFrames();
+    for (int32_t i = 0; i < PROF_SLOTS; i++) {
+        s_profSum[i] += s_profNow[i];
+        all += s_profNow[i];
+        if (s_profNow[i] > s_profMax[i]) {
+            s_profMax[i] = s_profNow[i];
+            s_profAt[i] = at;
+        }
+        s_profNow[i] = 0;
+    }
+    s_profAll += all;
+    if (all > s_profAllMax) {
+        s_profAllMax = all;
+        s_profAllAt = at;
+    }
+    s_profFrames++;
+}
+#define TIMED(slot, call) do {                                                             \
+        if (prof_on()) {                                                                    \
+            const uint64_t t0_ = prof_now();                               \
+            call;                                                                           \
+            s_profNow[(slot)] += prof_now() - t0_;                         \
+        } else {                                                                            \
+            call;                                                                           \
+        }                                                                                   \
+    } while (0)
+#define MOD_SLOT() ((int32_t)(m_ - g_builtinMods) < PROF_SLOTS - 1 ? (int32_t)(m_ - g_builtinMods) : PROF_SLOTS - 2)
+#else
+#define TIMED(slot, call) call
+#endif
 
 /* every mod that is on, with that hook */
 #define EACH(hook)                                                                        \
@@ -144,7 +219,11 @@ void ModHooks_FrameDrawn(void)
 {
     ModApi_NotePresent();
     EACH(frameUnder) (*m_)->frameUnder();
-    EACH(frameDrawn) (*m_)->frameDrawn();
+    EACH(frameDrawn) TIMED(MOD_SLOT(), (*m_)->frameDrawn());
+#ifdef SWOS_SDL_BUILD
+    if (prof_on())
+        prof_frame_end();
+#endif
 }
 
 void ModHooks_PitchDrawn(void)
@@ -169,12 +248,24 @@ void ModHooks_PlayerDrawn(const Sprite *sprite, const SpriteGraphics *gfx, int16
 
 void ModHooks_SpritesBegin(void)
 {
-    EACH(spritesBegin) (*m_)->spritesBegin();
+#ifdef SWOS_SDL_BUILD
+    Light_FrameBegin();         /* (the light layer: blank, for the mods to light) */
+#endif
+    EACH(spritesBegin) TIMED(MOD_SLOT(), (*m_)->spritesBegin());
+#ifdef SWOS_SDL_BUILD
+    Light_GroundKeep();         /* (the pitch alone, for ModApi_LightGroundOnly) */
+#endif
 }
 
 void ModHooks_SpritesEnd(void)
 {
-    EACH(spritesEnd) (*m_)->spritesEnd();
+#ifdef SWOS_SDL_BUILD
+    Light_FrameOpen();          /* (a replay's frame has no spritesBegin: its layer opens here) */
+#endif
+    EACH(spritesEnd) TIMED(MOD_SLOT(), (*m_)->spritesEnd());
+#ifdef SWOS_SDL_BUILD
+    TIMED(PROF_SLOTS - 1, Light_FrameEnd());           /* (to the presenters) */
+#endif
 }
 
 /* The pitch-side adverts' strips (adverts.c: 113..136) on the training ground, which has no
@@ -192,9 +283,13 @@ static int32_t advert_on_training_ground(uint16_t image)
 int32_t ModHooks_SpriteDraw(const Sprite *sprite, const SpriteGraphics *gfx, int16_t *x, int16_t *y)
 {
     int32_t out = 0;
-    EACH(spriteDraw) out |= (*m_)->spriteDraw(sprite, gfx, x, y);
+    EACH(spriteDraw) TIMED(MOD_SLOT(), out |= (*m_)->spriteDraw(sprite, gfx, x, y));
     if (!out && sprite && advert_on_training_ground((uint16_t)sprite->imageIndex))
         out = 1;
+#ifdef SWOS_SDL_BUILD
+    if (!out && sprite)
+        Light_SpriteOver(sprite, gfx, *x, *y);
+#endif
     return out;
 }
 
@@ -219,6 +314,9 @@ void ModHooks_ReplayFrameBegin(int32_t first, int32_t fresh)
 {
     ModApi_NoteReplayFrame();
     EACH(replayFrameBegin) (*m_)->replayFrameBegin(first, fresh);
+#ifdef SWOS_SDL_BUILD
+    Light_GroundKeep();
+#endif
 }
 
 void ModHooks_ReplaySprite(uint16_t image, int16_t left, int16_t top)
@@ -274,7 +372,7 @@ void ModHooks_MatchFrame(void)
 {
     if (ModMatch_Quiet())
         return;
-    EACH(matchFrame) (*m_)->matchFrame();
+    EACH(matchFrame) TIMED(MOD_SLOT(), (*m_)->matchFrame());
 }
 
 void ModHooks_MatchEvent(const ModMatchEvent *event)

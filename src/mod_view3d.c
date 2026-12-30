@@ -24,6 +24,7 @@
 #include "platform_sdl.h"
 #include "mod_hooks.h"         /* ModHooks_PitchTiles */
 #include "pitch_walls.h"
+#include "floodlights.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -304,6 +305,20 @@ static float project(const Cam *k, float wx, float wy, float z, float *x, float 
     return f;
 }
 
+/* The light there (the floodlights mod's; white without it): what a picture's colours are times. */
+static int32_t s_lit;
+static SDL_Color light_at(float wx, float wy)
+{
+    float k[3] = { 1.0f, 1.0f, 1.0f };
+    if (s_lit)
+        Floodlights_LightAt(wx, wy, k);
+    return (SDL_Color){ (Uint8)(k[0] * 255.0f + 0.5f), (Uint8)(k[1] * 255.0f + 0.5f), (Uint8)(k[2] * 255.0f + 0.5f), 255 };
+}
+static SDL_Color times(SDL_Color a, SDL_Color b)
+{
+    return (SDL_Color){ (Uint8)(a.r * b.r / 255), (Uint8)(a.g * b.g / 255), (Uint8)(a.b * b.b / 255), a.a };
+}
+
 static uint32_t rgba_of(uint8_t index)
 {
     uint8_t p[4] = { 0, 0, 0, 255 };
@@ -363,9 +378,9 @@ static void strip_add(const Cam *k, const float a[3], const float b[3], float ua
         return;
     }
     project(k, a[0], a[1], a[2], &x, &y);
-    s->v[s->n * 2] = (GfxVertex){ { x, y }, c, { ua / PITCH_W, va / PITCH_H } };
+    s->v[s->n * 2] = (GfxVertex){ { x, y }, times(c, light_at(a[0], a[1])), { ua / PITCH_W, va / PITCH_H } };
     project(k, b[0], b[1], b[2], &x, &y);
-    s->v[s->n * 2 + 1] = (GfxVertex){ { x, y }, c, { ub / PITCH_W, vb / PITCH_H } };
+    s->v[s->n * 2 + 1] = (GfxVertex){ { x, y }, times(c, light_at(b[0], b[1])), { ub / PITCH_W, vb / PITCH_H } };
     if (s->n) {
         const int p = (s->n - 1) * 2;
         const int q[6] = { p, p + 1, p + 3, p, p + 3, p + 2 };
@@ -447,7 +462,7 @@ static void draw_wall(const Cam *k, const PitchWall *w, const Stood *s)
 
 /* The ground. `between`: once more, half seen, from halfway to the next row where a row of the
  * screen passes over most of a texel -- else the far lines, a pixel thick, come and go. */
-static void draw_ground(const Cam *k, int32_t rows, int32_t between)
+static void draw_ground(GfxTexture *tex, const Cam *k, int32_t rows, int32_t between)
 {
     static GfxVertex v[4096 * 2];
     static int idx[4096 * 6];
@@ -478,7 +493,27 @@ static void draw_ground(const Cam *k, int32_t rows, int32_t between)
         n++;
     }
     if (ni)
-        Gfx_Geometry(s_pitchTex, v, n * 2, idx, ni);
+        Gfx_Geometry(tex, v, n * 2, idx, ni);
+}
+
+/* The floodlights mod's light over the ground: a small picture of it, smooth between its points,
+ * laid down as the pitch is, that the pitch is multiplied by. */
+static void light_ground(const Cam *k, int32_t rows)
+{
+    enum { CELL = 4, W = PITCH_W / CELL, H = PITCH_H / CELL };
+    static GfxTexture *tex;
+    static uint32_t px[W * H];
+    if (!tex && !(tex = Gfx_CreateTexture(W, H, 1)))
+        return;
+    for (int32_t y = 0; y < H; y++)
+        for (int32_t x = 0; x < W; x++) {
+            const SDL_Color c = light_at(((float)x + 0.5f) * CELL, ((float)y + 0.5f) * CELL);
+            const uint8_t b[4] = { c.r, c.g, c.b, 255 };
+            memcpy(&px[y * W + x], b, 4);
+        }
+    Gfx_UpdateTexture(tex, px, W * 4);
+    Gfx_SetBlend(GFX_BLEND_MOD);
+    draw_ground(tex, k, rows, 0);
 }
 
 /* The walls not drawn yet whose foot is above y (a side wall: all along it, so at once). */
@@ -530,6 +565,7 @@ static void view_present(void)
                     .x0 = px, .y0 = py,
                     .camX = (float)v->camX + (float)v->w / 2.0f, .camY = (float)v->camY + (float)v->h / 2.0f };
 
+    s_lit = Floodlights_Lit();
     Gfx_SetBlend(GFX_BLEND_NONE);
     PitchWall wall[MAX_WALLS];
     const int32_t walls = SDL_strcasecmp(ModApi_Setting(SLUG, "walls", "on"), "off") != 0 ? the_walls(wall) : 0;
@@ -538,11 +574,14 @@ static void view_present(void)
         uint8_t g[4];
         memcpy(g, &s_rgba[(PITCH_H / 2 + 24) * PITCH_W + PITCH_W / 2], 4);
         Gfx_FillRect(&(SDL_FRect){ px, py, pw, ph },
-                     (SDL_Color){ (uint8_t)(g[0] / 5), (uint8_t)(g[1] / 5), (uint8_t)(g[2] / 5), 255 });
+                     times((SDL_Color){ (uint8_t)(g[0] / 5), (uint8_t)(g[1] / 5), (uint8_t)(g[2] / 5), 255 },
+                           light_at(0.0f, 0.0f)));
     }
-    draw_ground(&k, (int32_t)ph, 0);
+    draw_ground(s_pitchTex, &k, (int32_t)ph, 0);
     Gfx_SetBlend(GFX_BLEND_ALPHA);
-    draw_ground(&k, (int32_t)ph, 1);
+    draw_ground(s_pitchTex, &k, (int32_t)ph, 1);
+    if (s_lit)
+        light_ground(&k, (int32_t)ph);
     Gfx_SetBlend(GFX_BLEND_NONE);
     Stood stood[MAX_WALLS] = { { 0 } };
     stand_up(wall, walls, stood);
@@ -572,15 +611,20 @@ static void view_present(void)
             float p[4][2], x, y;
             if (pass == 0) {
                 if (!it->shadow) continue;
-                /* laid on the ground, away from a low sun at the near right */
-                const float lx = -0.95f, ly = -0.45f, foot = it->top + (float)it->h;
-                const float up = -it->top, dn = -foot;
+                /* laid on the ground, away from a low sun at the near right -- or from each of the
+                 * floodlights mod's lights */
+                float cast[5][3] = { { -0.95f, -0.45f, 90.0f / 255.0f } };
+                const int32_t casts = s_lit ? Floodlights_Shadows(it->gx, it->gy, cast) : 1;
+                const float foot = it->top + (float)it->h, up = -it->top, dn = -foot;
                 const float l = it->gx + it->left, r = l + (float)it->w;
+                for (int32_t c = 0; c < casts; c++) {
+                const float lx = cast[c][0], ly = cast[c][1];
                 project(&k, l + lx * up, it->gy + ly * up, 0, &p[0][0], &p[0][1]);
                 project(&k, r + lx * up, it->gy + ly * up, 0, &p[1][0], &p[1][1]);
                 project(&k, r + lx * dn, it->gy + ly * dn, 0, &p[2][0], &p[2][1]);
                 project(&k, l + lx * dn, it->gy + ly * dn, 0, &p[3][0], &p[3][1]);
-                quad(s_atlasTex, p, u0, v0, u1, v1, (SDL_Color){ 0, 0, 0, 90 });
+                quad(s_atlasTex, p, u0, v0, u1, v1, (SDL_Color){ 0, 0, 0, (Uint8)(cast[c][2] * 255.0f + 0.5f) });
+                }
                 continue;
             }
             if (it->flat) {
@@ -589,7 +633,7 @@ static void view_present(void)
                 project(&k, l + (float)it->w, t, 0, &p[1][0], &p[1][1]);
                 project(&k, l + (float)it->w, t + (float)it->h, 0, &p[2][0], &p[2][1]);
                 project(&k, l, t + (float)it->h, 0, &p[3][0], &p[3][1]);
-                quad(s_atlasTex, p, u0, v0, u1, v1, (SDL_Color){ 255, 255, 255, 255 });
+                quad(s_atlasTex, p, u0, v0, u1, v1, light_at(it->gx, it->gy));
                 continue;
             }
             const float f = project(&k, it->gx, it->gy, 0, &x, &y) * k.scale;
@@ -597,7 +641,7 @@ static void view_present(void)
             const float r = l + (float)it->w * f, b = t + (float)it->h * f;
             p[0][0] = l, p[0][1] = t, p[1][0] = r, p[1][1] = t;
             p[2][0] = r, p[2][1] = b, p[3][0] = l, p[3][1] = b;
-            quad(s_atlasTex, p, u0, v0, u1, v1, (SDL_Color){ 255, 255, 255, 255 });
+            quad(s_atlasTex, p, u0, v0, u1, v1, light_at(it->gx, it->gy));
         }
 
     draw_walls(&k, wall, stood, walls, &wallDone, 1e6f);

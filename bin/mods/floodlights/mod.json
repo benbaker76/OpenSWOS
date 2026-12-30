@@ -1,0 +1,69 @@
+{
+ "uuid": "6f1d177e-d824-5f2c-b9b0-5251ecc64d8f",
+ "id": "floodlights",
+ "name": "Floodlights",
+ "version": "1.5",
+ "author": "gabmartini",
+ "about": "The time of day: sun and long shadows, sunset, or night under four floodlights.",
+ "targets": [
+  "sdl"
+ ],
+ "changes": "cosmetic",
+ "default": false,
+ "settings": [
+  {
+   "key": "style",
+   "label": "Style",
+   "choices": [
+    "pixel",
+    "smooth"
+   ],
+   "default": "pixel"
+  },
+  {
+   "key": "time",
+   "label": "Time",
+   "choices": [
+    "night",
+    "day",
+    "sunset",
+    "cycle",
+    "random"
+   ],
+   "default": "random"
+  },
+  {
+   "key": "shadows",
+   "label": "Shadows",
+   "choices": [
+    "light",
+    "normal",
+    "dark"
+   ],
+   "default": "normal"
+  },
+  {
+   "key": "stands",
+   "label": "Stand shadows",
+   "choices": [
+    "on",
+    "off"
+   ],
+   "default": "on"
+  },
+  {
+   "key": "stadium",
+   "label": "Stadium",
+   "choices": [
+    "classic",
+    "sansiro",
+    "maracana",
+    "bombonera",
+    "wembley",
+    "azteca",
+    "random"
+   ],
+   "default": "random"
+  }
+ ]
+}

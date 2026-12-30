@@ -81,6 +81,11 @@ static uint8_t  s_kickedOff;
 static uint8_t  s_firstTaker;           /* (shootoutOnly: the first taker put on the centre spot) */
 static uint8_t  s_endTold;              /* this kick-off's end told the mods */
 static int32_t  s_testHooks;            /* SWOS_MOD_MATCH_TEST=hooks: PR #3's H1-H7, G6 */
+#ifdef SWOS_SDL_BUILD
+extern int32_t Sandbox_Setup(const char *scene, ModMatchSetup *setup);   /* src/mod_sandbox.c */
+extern void Sandbox_Frame(uint32_t frame);
+#endif
+static const char *s_sandbox;          /* SWOS_MOD_MATCH_TEST=sandbox:<scene> */
 static int32_t  s_testTraining;         /* SWOS_MOD_MATCH_TEST=training (ModMatch_SelfTest) */
 static const Sprite *s_headerBy;        /* the last header: who (ModMatch_Header), when */
 static uint32_t      s_headerAt;
@@ -1340,6 +1345,10 @@ void ModMatch_Frame(void)
     }
     if (s_testHooks && s_mm.active && s_frames == 3000)
         ModApi_FinalWhistle(-1);
+#ifdef SWOS_SDL_BUILD
+    if (s_sandbox && s_mm.active)
+        Sandbox_Frame(s_frames);
+#endif
     if (s_testTraining && s_mm.active && s_frames >= 3000)
         ModApi_EndMatch();                  /* (the training test: a minute of play, then ended) */
     if (s_mm.active && s_mm.endNow) {       /* (the extra-time rule, ModMatch_Event) */
@@ -1582,6 +1591,8 @@ void ModMatch_SelfTest(void)
     s_testShootout = strcmp(how, "shootout") == 0 || strcmp(how, "order") == 0;
     s_testTraining = strcmp(how, "training") == 0;
     s_testHooks = strcmp(how, "hooks") == 0;
+    if (strncmp(how, "sandbox:", 8) == 0)
+        s_sandbox = how + 8;
     play_test_match(1);
 }
 
@@ -1606,6 +1617,10 @@ static void play_test_match(int32_t thenQuit)
     setup.replayMenu = 0;
     setup.autoReplays = 0;
     setup.name = "mod match test";
+#ifdef SWOS_SDL_BUILD
+    if (s_sandbox)
+        Sandbox_Setup(s_sandbox, &setup);
+#endif
     if (s_testTraining) {                   /* training's rules: the clock at 0, lines out, ended by us */
         setup.clockStopped = setup.noCards = setup.noInjuries = 1;
         setup.score[0] = setup.score[1] = 0;

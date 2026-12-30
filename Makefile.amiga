@@ -53,6 +53,7 @@ SDL_ONLY_SRCS := \
     mod_player.c          \
     match_chat.c          \
     gpu_present.c         \
+    light_layer.c         \
     sokol_impl.c          \
     sokol_impl_d3d11.c    \
     assets_check.c        \

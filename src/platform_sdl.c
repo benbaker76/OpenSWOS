@@ -17,6 +17,7 @@
 #include "swos_settings.h"  /* Settings_Save: the volume keys' */
 #include "text_render.h"    /* DrawMenuText: their readout */      /* ModHooks_FrameDrawn: the built-in mods' drawing */
 #include "gfx.h"            /* the overlays' drawing, on either presenter */
+#include "light_layer.h"
 #include "gpu_present.h"    /* the GPU presenter ([video] renderer = gpu: docs/RENDERING.md) */
 #include "match_chat.h"     /* chatting in an online match: its keys first, its box over the picture */
 #include "crt_effects.h"   /* CRT mask / vignette / curved corners */
@@ -2343,9 +2344,32 @@ static int read_presented(uint8_t *px, int ow, int oh)
     return rc;
 }
 
+/* One presented frame to a file, at the next present (the sandbox: src/mod_sandbox.c). */
+static char s_capture_to[512];
+void Platform_CapturePresentTo(const char *path)
+{
+    snprintf(s_capture_to, sizeof s_capture_to, "%s", path);
+}
+
+static void capture_one_to(void)
+{
+    int ow = 0, oh = 0;
+    if (s_gpu)
+        GpuPresent_OutputSize(&ow, &oh);
+    else if (SDL_GetRendererOutputSize(s_renderer, &ow, &oh) != 0)
+        ow = 0;
+    uint8_t *px = ow > 0 && oh > 0 ? (uint8_t *)malloc((size_t)ow * oh * 4) : NULL;
+    if (px && read_presented(px, ow, oh) == 0)
+        stbi_write_png(s_capture_to, ow, oh, 4, px, ow * 4);
+    free(px);
+    s_capture_to[0] = '\0';
+}
+
 static void capture_presented_frame(void)
 {
     static int mod, count, presented;
+    if (s_capture_to[0])
+        capture_one_to();
     if (s_present_capture <= 0 || count >= 60) return;
     /* SWOS_PRESENT_CAPTURE_FROM=F: start at the F-th presented frame, so the 60 files
      * can be spent late in a run (after a match, say) rather than on the boot. */
@@ -2757,6 +2781,58 @@ static void present_hud_strip(SDL_Texture *tex, int n)
     SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_NONE);
 }
 
+/* The light layer (include/light_layer.h) over the world, under the HUD: its shade multiplied
+ * (SDL_BLENDMODE_MOD), its glow added (_ADD), at the world's place `d` (NULL: the target). */
+static SDL_Texture *s_light_tex[2];
+static int s_light_w, s_light_h;
+static uint32_t s_light_serial[2];
+
+static void draw_light(const SDL_FRect *d, float qx, float qy)
+{
+    const uint32_t *shade, *glow;
+    int32_t w, h;
+    uint32_t serial;
+    Light_Lock();
+    if (!Light_Get(&shade, &glow, &w, &h, &serial)) {
+        Light_Unlock();
+        return;
+    }
+    if (s_light_w != w || s_light_h != h || !s_light_tex[0]) {
+        for (int i = 0; i < 2; i++) {
+            if (s_light_tex[i]) SDL_DestroyTexture(s_light_tex[i]);
+            s_light_tex[i] = SDL_CreateTexture(s_renderer, SDL_PIXELFORMAT_ARGB8888,
+                                               SDL_TEXTUREACCESS_STREAMING, w, h);
+            if (s_light_tex[i])
+                SDL_SetTextureBlendMode(s_light_tex[i], i ? SDL_BLENDMODE_ADD : SDL_BLENDMODE_MOD);
+            s_light_serial[i] = serial - 1;
+        }
+        s_light_w = w;
+        s_light_h = h;
+    }
+    const uint32_t *src[2] = { shade, glow };
+    for (int i = 0; i < 2; i++)
+        if (src[i] && s_light_tex[i] && s_light_serial[i] != serial) {
+            SDL_UpdateTexture(s_light_tex[i], NULL, src[i], w * 4);
+            s_light_serial[i] = serial;
+        }
+    Light_Unlock();
+    for (int i = 0; i < 2; i++)
+        if (src[i] && s_light_tex[i]) {
+            if (!d) {
+                SDL_RenderCopy(s_renderer, s_light_tex[i], NULL, NULL);
+                continue;
+            }
+            SDL_RenderCopyF(s_renderer, s_light_tex[i], NULL, d);
+            /* the scroll's slivers, as the world's (draw_world_and_hud): at night they stood out */
+            if (qx > 0.0f)
+                SDL_RenderCopyF(s_renderer, s_light_tex[i], &(SDL_Rect){ w - 1, 0, 1, h },
+                                &(SDL_FRect){ d->x + d->w, d->y, qx, d->h + qy });
+            if (qy > 0.0f)
+                SDL_RenderCopyF(s_renderer, s_light_tex[i], &(SDL_Rect){ 0, h - 1, w, 1 },
+                                &(SDL_FRect){ d->x, d->y + d->h, d->w, qy });
+        }
+}
+
 /* Draw the world -- shifted by the sub-pixel remainder -- and then the HUD on
  * top of it, unshifted, into whatever is currently the render target.
  *
@@ -2775,9 +2851,11 @@ static void draw_world_and_hud(SDL_Texture *tex, int n, float qx, float qy)
     if (qx == 0.0f && qy == 0.0f) {
         if (n == 1) {
             SDL_RenderCopy(s_renderer, tex, &worldSrc, NULL);   /* unchanged fast path */
+            draw_light(NULL, 0.0f, 0.0f);
         } else {
             SDL_FRect d = { 0.0f, 0.0f, w, h };
             SDL_RenderCopyF(s_renderer, tex, &worldSrc, &d);
+            draw_light(&d, 0.0f, 0.0f);
         }
         present_hud_strip(tex, n);
         return;
@@ -2798,6 +2876,7 @@ static void draw_world_and_hud(SDL_Texture *tex, int n, float qx, float qy)
         SDL_FRect d   = { -qx, h - qy, w + qx, qy };
         SDL_RenderCopyF(s_renderer, tex, &src, &d);
     }
+    draw_light(&dst, qx, qy);           /* (shifted with the world) */
 
     /* The HUD goes on LAST and UNSHIFTED -- the whole point of the layer. */
     present_hud_strip(tex, n);
@@ -2947,12 +3026,21 @@ static void present_frame_copy(SDL_Texture *tex)
  * screenshot_frame_release. */
 static uint32_t *screenshot_frame_with_hud(uint32_t *fb)
 {
-    if (!hud_layer_pending()) return fb;
+    const uint32_t *ls, *lg;
+    int32_t lw, lh;
+    uint32_t lserial;
+    Light_Lock();
+    const int lit = Light_Get(&ls, &lg, &lw, &lh, &lserial);
+    Light_Unlock();
+    if (!hud_layer_pending() && !lit) return fb;
     /* Only the visible frame, not the scratch strip below it. */
     size_t n = (size_t)_screen_width * _screen_height;
     uint32_t *tmp = (uint32_t *)SDL_malloc(n * 4);
     if (!tmp) return fb;                       /* capture without the HUD */
     SDL_memcpy(tmp, fb, n * 4);
+    if (lit)                                    /* the light layer, on the world (under the HUD) */
+        Light_ApplyToArgb(tmp, _screen_width, _screen_height, _screen_width);
+    if (!hud_layer_pending()) return tmp;
     for (int y = s_hud_y0; y < s_hud_y1; y++) {
         const uint8_t *src = s_hud_layer + (size_t)y * _screen_width;
         uint32_t      *dst = tmp + (size_t)y * _screen_width;
@@ -3086,7 +3174,15 @@ static void render_frame_gpu(int pump_full)
         f.backdropSerial = s_bdSerial;
     }
 
-    if ((f.index || f.argb) && GpuPresent_Begin(&f, NULL)) {
+    Light_Lock();                   /* (the light layer: the game thread may finish the next) */
+    {
+        int32_t lw, lh;
+        if (!Light_Get(&f.lightShade, &f.lightGlow, &lw, &lh, &f.lightSerial) || lw != f.w || lh != f.h)
+            f.lightShade = f.lightGlow = NULL;
+    }
+    const int32_t began = (f.index || f.argb) && GpuPresent_Begin(&f, NULL);
+    Light_Unlock();
+    if (began) {
         Gfx_BeginFrame();
         draw_overlays();
         Gfx_EndFrame();
