@@ -3,13 +3,13 @@
  "id": "hinchada",
  "name": "Supporters",
  "version": "0.4",
- "author": "gabmartini+Anthropic",
- "about": "The supporters behind the goals, each end in its team's colours: they sing with their arms up, man by man; wave flags; hang banners with the team's name and a phrase in its country's language (phrases.txt); let streamers and a tifo down the stand; light their phones at night. In one of five orders for each end, a different one each match, as you come to see it; a goal sets one end off and silences the other. The Matchday mod lights the flares when they call for them. The picture only: the match is the same, online too.",
+ "author": "gabmartini",
+ "about": "The fans behind the goals sing, wave flags, hang banners and light their phones.",
  "targets": [
   "sdl"
  ],
  "changes": "cosmetic",
- "default": true,
+ "default": false,
  "settings": [
   {
    "key": "script",

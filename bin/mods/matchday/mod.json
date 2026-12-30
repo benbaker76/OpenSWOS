@@ -1,0 +1,78 @@
+{
+ "uuid": "f39e0895-a1f8-5c2e-a86c-0d077dfbf0f9",
+ "id": "matchday",
+ "name": "Matchday",
+ "version": "1.9",
+ "author": "gabmartini",
+ "about": "Flares and smoke in the stands, paper, confetti, camera flashes and ball boys.",
+ "targets": [
+  "sdl"
+ ],
+ "changes": "cosmetic",
+ "default": false,
+ "settings": [
+  {
+   "key": "style",
+   "label": "Style",
+   "choices": [
+    "pixel",
+    "smooth"
+   ],
+   "default": "pixel"
+  },
+  {
+   "key": "paper",
+   "label": "Paper streamers",
+   "choices": [
+    "on",
+    "off"
+   ],
+   "default": "on"
+  },
+  {
+   "key": "flares",
+   "label": "Flares",
+   "choices": [
+    "on",
+    "off"
+   ],
+   "default": "on"
+  },
+  {
+   "key": "flashes",
+   "label": "Camera flashes",
+   "choices": [
+    "on",
+    "off"
+   ],
+   "default": "on"
+  },
+  {
+   "key": "confetti",
+   "label": "Confetti",
+   "choices": [
+    "on",
+    "off"
+   ],
+   "default": "on"
+  },
+  {
+   "key": "breath",
+   "label": "Breath (frozen)",
+   "choices": [
+    "on",
+    "off"
+   ],
+   "default": "on"
+  },
+  {
+   "key": "ballboy",
+   "label": "Ball boys",
+   "choices": [
+    "on",
+    "off"
+   ],
+   "default": "on"
+  }
+ ]
+}

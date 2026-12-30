@@ -17,6 +17,9 @@
  * frame is drawn, before its sprites (spritesBegin: the engine draws its fans again after the pitch).
  * Its own random numbers; online too. Not on the training ground, a map or a bare pitch of another mod's.
  *
+ * Under the 3D view an end's canvas goes on the picture its stand is cut from (pitchTint), so all of it
+ * stands up with the stand, and the phones are dots on it.
+ *
  * SWOS_HINCHADA_TEST=1 (with SWOS_MOD_MATCH_TEST=1): the ball kept at one end, then the other, a goal
  * at each; PASS when all of it was drawn at both, the tifo was drawn back and the stairways were left alone.
  * SWOS_HINCHADA_SCRIPT, SWOS_HINCHADA_TEAMS=NAME,country,NAME,country: these; SWOS_SCREENSHOT_DIR: pictures.
@@ -28,6 +31,7 @@
 #include "game_types.h"
 #include "display.h"
 #include "platform_sdl.h"
+#include "view3d.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -112,10 +116,13 @@ typedef struct {
     uint16_t pix[BAND][WORLD_W];                    /* SET | palette entry; 0: the pitch as it is */
     uint8_t shade[BAND][WORLD_W];
     int32_t drawn;                                  /* its canvas is on this frame */
+    int32_t painted;                                /* ... or for the 3D view */
 } End;
 static End s_end[2];
 static int32_t s_on[LEVELS], s_phones, s_ready, s_wanted, s_test, s_halfTime;
 static struct { int32_t people[2], flags[2], banners[2], streamers[2], tifo[2], phones, stairs; } s_t;
+
+static int32_t s_x0, s_x1;                          /* the canvas' columns in the picture */
 
 static int32_t stairs(int32_t x0, int32_t x1) { return (x1 > 192 && x0 < 208) || (x1 > 464 && x0 < 480); }
 
@@ -179,10 +186,10 @@ static void part_pair(int32_t p)
 
 static void draw_people(End *e)
 {
-    const int32_t camX = Render_CameraX(), first = camX > 0 ? camX / TILE : 0;
+    const int32_t first = s_x0 / TILE;
     const float share = e->level[PEOPLE];
     for (int32_t r = e->top ? 1 : 51; r < (e->top ? 4 : 55); r++)
-        for (int32_t c = first; c < COLS && c * TILE < camX + _screen_width; c++) {
+        for (int32_t c = first; c < COLS && c * TILE < s_x1; c++) {
             const uint8_t *tile = _s_pitchFullPtrs[r * COLS + c];
             const ptrdiff_t i = tile ? (tile - _pitchChunkyBuffer) / 256 : 0;
             if (i < 1 || i > FAN_TILES)
@@ -253,8 +260,6 @@ static float light_of(uint8_t c)
     ModApi_PaletteColour(c, &r, &g, &b);
     return 0.30f * (float)r + 0.59f * (float)g + 0.11f * (float)b;
 }
-
-static int32_t s_x0, s_x1;                          /* the canvas' columns in the picture */
 
 static inline void put(End *e, int32_t x, int32_t y, uint8_t c, float shade)
 {
@@ -408,6 +413,8 @@ static void draw_tifo(End *e)
 static int32_t in_picture(const End *e)             /* enough of it to be looked at */
 {
     const int32_t y = Render_CameraY();
+    if (ModApi_PitchTilted())                       /* (it sees further up the pitch) */
+        return e->top ? y < 150 : y + _screen_height > 838;
     return e->top ? y < 42 : y + _screen_height > 838;
 }
 
@@ -425,16 +432,20 @@ static inline uint8_t *frame_at(int32_t x, int32_t y)
 
 static void draw_ends(void)
 {
-    s_end[0].drawn = s_end[1].drawn = 0;
+    const int32_t tilted = ModApi_PitchTilted();
+    s_end[0].drawn = s_end[1].drawn = s_end[0].painted = s_end[1].painted = 0;
     if (!_frontbufferBasePtr || !here())
         return;
     const int32_t camX = Render_CameraX(), camY = Render_CameraY();
     for (int32_t n = 0; n < 2; n++) {
         End *e = &s_end[n];
-        if (camY >= e->y0 + BAND || camY + _screen_height <= e->y0)
+        if (tilted ? (e->top ? camY > 420 : camY + _screen_height < 760)
+                   : camY >= e->y0 + BAND || camY + _screen_height <= e->y0)
             continue;
         s_x0 = camX > 0 ? camX : 0;
         s_x1 = camX + _screen_width < WORLD_W ? camX + _screen_width : WORLD_W;
+        if (tilted)
+            s_x0 = 0, s_x1 = WORLD_W;
         if (s_x1 <= s_x0)
             continue;
         for (int32_t y = 0; y < BAND; y++) {
@@ -449,6 +460,10 @@ static void draw_ends(void)
         draw_tifo(e);
         for (int32_t i = 0; i < N_SLOTS; i++)
             draw_banner(e, &e->banner[i]);
+        if (tilted) {
+            e->painted = 1;
+            continue;
+        }
         for (int32_t y = 0; y < BAND; y++) {
             const int32_t sy = e->y0 + y - camY;
             if (sy < 0 || sy >= _screen_height || e->y0 + y >= 880)
@@ -461,10 +476,57 @@ static void draw_ends(void)
     }
 }
 
+/* a phone's place on its stand; 0: not lit now */
+static int32_t phone_at(const End *e, int32_t n, int32_t i, int32_t *x, int32_t *y)
+{
+    const int32_t tick = (int32_t)(ModApi_MatchFrames() / 20);
+    const uint32_t h = mix((uint32_t)i * 977u + (uint32_t)n);
+    *x = (int32_t)(h % WORLD_W);
+    *y = e->top ? 18 + (int32_t)(h >> 12) % 42 : 820 + (int32_t)(h >> 12) % 56;
+    return !((float)((h >> 20) & 255) / 256.0f >= e->phones || ((uint32_t)tick + h) % 9 == 0 || stairs(*x, *x + 1) ||
+             (e->top && *y > 30 && *y < 40));
+}
+
+/* the 3D view's: the canvases in true colour, folds and all */
+static void hi_tint(uint8_t *rgba, int32_t w, int32_t h)
+{
+    uint8_t pal[256][3];
+    if (w != WORLD_W || !(s_end[0].painted || s_end[1].painted))
+        return;
+    for (int32_t i = 0; i < 256; i++)
+        ModApi_PaletteColour((uint8_t)i, &pal[i][0], &pal[i][1], &pal[i][2]);
+    for (int32_t n = 0; n < 2; n++) {
+        const End *e = &s_end[n];
+        for (int32_t y = 0; e->painted && y < BAND && e->y0 + y < h; y++)
+            for (int32_t x = 0; x < WORLD_W; x++)
+                if (e->pix[y][x]) {
+                    uint8_t *p = rgba + ((size_t)(e->y0 + y) * WORLD_W + x) * 4;
+                    for (int32_t k = 0; k < 3; k++)
+                        p[k] = (uint8_t)(pal[e->pix[y][x] & 255][k] * e->shade[y][x] / 255);
+                }
+    }
+}
+
+static void phones_3d(void)
+{
+    static const uint8_t kCore[4] = { 240, 245, 255, 235 }, kGlow[4] = { 200, 215, 255, 90 };
+    for (int32_t n = 0; n < 2; n++)
+        for (int32_t i = 0, x, y; s_end[n].painted && s_end[n].phones >= 0.02f && i < 150; i++)
+            if (phone_at(&s_end[n], n, i, &x, &y)) {
+                View3D_Dot((float)x + 0.5f, (float)y + 0.5f, 1.0f, 5.0f, 5.0f, kGlow, DOT_PAINTED | DOT_GLOWS | DOT_PUFF);
+                View3D_Dot((float)x + 0.5f, (float)y + 0.5f, 1.0f, 1.0f, 1.0f, kCore, DOT_PAINTED | DOT_GLOWS);
+                s_t.phones++;
+            }
+}
+
 /* the folds, and the phones' lights: on the light layer, once the sprites are drawn */
 static void light_ends(void)
 {
     int32_t lw, lh;
+    if (ModApi_PitchTilted()) {
+        phones_3d();
+        return;
+    }
     if (!ModApi_LightSize(&lw, &lh))
         return;
     const int32_t camX = Render_CameraX(), camY = Render_CameraY();
@@ -485,12 +547,9 @@ static void light_ends(void)
         }
         if (e->phones < 0.02f)
             continue;
-        const int32_t tick = (int32_t)(ModApi_MatchFrames() / 20);
         for (int32_t i = 0; i < 150; i++) {
-            const uint32_t h = mix((uint32_t)i * 977u + (uint32_t)n);
-            const int32_t x = (int32_t)(h % WORLD_W), y = e->top ? 18 + (int32_t)(h >> 12) % 42 : 820 + (int32_t)(h >> 12) % 56;
-            if ((float)((h >> 20) & 255) / 256.0f >= e->phones || ((uint32_t)tick + h) % 9 == 0 || stairs(x, x + 1) ||
-                (e->top && y > 30 && y < 40))
+            int32_t x, y;
+            if (!phone_at(e, n, i, &x, &y))
                 continue;
             for (int32_t u = -1; u <= 1; u++) {
                 const float g = u ? 0.22f : 0.85f;
@@ -980,5 +1039,6 @@ const ModDef ModDef_hinchada = {
     .spritesBegin = draw_ends,
     .spritesEnd = light_ends,
     .replayFrameBegin = hi_replay,
+    .pitchTint = hi_tint,
 };
 #endif

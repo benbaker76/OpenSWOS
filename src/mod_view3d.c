@@ -79,7 +79,7 @@ typedef struct {                        /* one frame as the game drew it (it dra
     uint8_t atlas[ATLAS_W * ATLAS_H];
     uint8_t mud[ATLAS_W * ATLAS_H];     /* 1: mud there (the turf mod) */
     int32_t dots;
-    struct { float x, y, z, w, h; uint8_t rgba[4]; uint8_t glows; } dot[MAX_DOTS];
+    struct { float x, y, z, w, h; uint8_t rgba[4]; uint8_t flags; } dot[MAX_DOTS];
 } View;
 
 static View       s_view[2];
@@ -194,14 +194,19 @@ static int32_t view_player(const struct Sprite *s, const SpriteGraphics *g, floa
     return 1;
 }
 
-void View3D_Dot(float x, float y, float z, float w, float h, const uint8_t rgba[4], int32_t glows)
+void View3D_Dot(float x, float y, float z, float w, float h, const uint8_t rgba[4], int32_t flags)
 {
     if (!s_cur || s_cur->dots >= MAX_DOTS)
         return;
     const int32_t i = s_cur->dots++;
     s_cur->dot[i].x = x, s_cur->dot[i].y = y, s_cur->dot[i].z = z, s_cur->dot[i].w = w, s_cur->dot[i].h = h;
     memcpy(s_cur->dot[i].rgba, rgba, 4);
-    s_cur->dot[i].glows = (uint8_t)(glows != 0);
+    s_cur->dot[i].flags = (uint8_t)flags;
+}
+
+void View3D_Figure(const struct SpriteGraphics *g, float x, float y, float z, int32_t shadow)
+{
+    (void)view_add(g, x, y, (float)-g->centerX, (float)-g->centerY - z, y, shadow && long_shadows());
 }
 
 static int32_t view_sprite(const struct Sprite *s, const struct SpriteGraphics *g, int16_t *x, int16_t *y)
@@ -672,30 +677,62 @@ static int32_t goal_pieces(const Cam *k, GoalPiece *out)
 /* The dots the mods gave (View3D_Dot): those on the ground, or those over it from `*at` on that are no
  * nearer than `y` (they are in that order: sort_dots). */
 static int32_t s_dotOrder[MAX_DOTS];
-static const View *s_dotView;
+static struct { float x, y, z, key; } s_dotAt[MAX_DOTS];
 static int by_depth(const void *a, const void *b)
 {
-    const float x = s_dotView->dot[*(const int32_t *)a].y, y = s_dotView->dot[*(const int32_t *)b].y;
+    const float x = s_dotAt[*(const int32_t *)a].key, y = s_dotAt[*(const int32_t *)b].key;
     return x < y ? -1 : x > y;
 }
 
-static void sort_dots(const View *v)
+/* (one painted on a stand: where that stands, and drawn after the whole of it) */
+static void sort_dots(const View *v, const PitchWall *w, const Stood *s, int32_t walls)
 {
-    for (int32_t i = 0; i < v->dots; i++)
+    for (int32_t i = 0; i < v->dots; i++) {
+        const float x = v->dot[i].x, y = v->dot[i].y;
         s_dotOrder[i] = i;
-    s_dotView = v;
+        s_dotAt[i].x = x, s_dotAt[i].y = s_dotAt[i].key = y, s_dotAt[i].z = v->dot[i].z;
+        for (int32_t j = 0; (v->dot[i].flags & DOT_PAINTED) && j < walls; j++) {
+            if (!s[j].stand || is_side(&w[j]) || y < (float)w[j].y || y >= (float)(w[j].y + w[j].h) ||
+                x < (float)w[j].x || x >= (float)(w[j].x + w[j].w))
+                continue;
+            const float t = (y - (float)w[j].y) / (float)w[j].h;
+            int32_t foot = w[j].y + w[j].h;
+            s_dotAt[i].y = s[j].topY + t * (s[j].footY - s[j].topY);
+            s_dotAt[i].z += s[j].topZ + t * (s[j].footZ - s[j].topZ) + 0.01f;
+            for (int32_t m = 0; m < walls; m++)     /* (down to the lowest it stands on) */
+                for (int32_t u = 0; u < walls; u++)
+                    if (s[u].stand && w[u].y == foot && w[u].h > 0)
+                        foot = w[u].y + w[u].h;
+            s_dotAt[i].key = (float)foot + 0.5f;
+            break;
+        }
+    }
     qsort(s_dotOrder, (size_t)v->dots, sizeof s_dotOrder[0], by_depth);
 }
 
 static void draw_dots(const Cam *k, const View *v, int32_t ground, int32_t *at, float y)
 {
-    enum { AT_ONCE = 512 };
+    enum { AT_ONCE = 512, PUFF = 32 };
     static GfxVertex vx[AT_ONCE * 4];
     static int idx[AT_ONCE * 6];
+    static GfxTexture *puff;
+    GfxTexture *tex = NULL;
     int32_t q = 0;
-    for (; *at < v->dots && v->dot[s_dotOrder[*at]].y <= y; ++*at) {
+    if (!puff && (puff = Gfx_CreateTexture(PUFF, PUFF, 0)) != NULL) {
+        static uint8_t px[PUFF * PUFF][4];          /* four tones, one dithered into the next */
+        for (int32_t j = 0; j < PUFF * PUFF; j++) {
+            const float dx = ((float)(j % PUFF) + 0.5f) / (PUFF / 2) - 1.0f, dy = ((float)(j / PUFF) + 0.5f) / (PUFF / 2) - 1.0f;
+            const float d = 1.0f - sqrtf(dx * dx + dy * dy), full = d <= 0.0f ? 0.0f : d * d * (3.0f - 2.0f * d);
+            const int32_t tone = (int32_t)(full * 5.0f + (((j % PUFF) ^ (j / PUFF)) & 1 ? 0.7f : 0.3f));
+            memset(px[j], 255, 3);
+            px[j][3] = (uint8_t)(tone > 4 ? 255 : tone * 63);
+        }
+        Gfx_UpdateTexture(puff, px, PUFF * 4);
+    }
+    for (; *at < v->dots && s_dotAt[s_dotOrder[*at]].key <= y; ++*at) {
         const int32_t i = s_dotOrder[*at];
-        const float wx = v->dot[i].x, wy = v->dot[i].y, z = v->dot[i].z;
+        const float wx = s_dotAt[i].x, wy = s_dotAt[i].y, z = s_dotAt[i].z;
+        GfxTexture *const his = v->dot[i].flags & DOT_PUFF ? puff : NULL;
         if ((z <= 0.0f) != (ground != 0) || k->D - (wy - k->camY) * k->s - z * k->c < 0.3f * k->D)
             continue;
         float x, sy;
@@ -703,21 +740,26 @@ static void draw_dots(const Cam *k, const View *v, int32_t ground, int32_t *at, 
         const float hw = v->dot[i].w * f * 0.5f, hh = v->dot[i].h * f * 0.5f * (ground ? k->c : 1.0f);
         const uint8_t *c = v->dot[i].rgba;
         SDL_Color col = { c[0], c[1], c[2], c[3] };
-        if (!v->dot[i].glows)
+        if (q && his != tex) {
+            Gfx_Geometry(tex, vx, q * 4, idx, q * 6);
+            q = 0;
+        }
+        tex = his;
+        if (!(v->dot[i].flags & DOT_GLOWS))
             col = times(col, light_at(wx, wy));
         vx[q * 4]     = (GfxVertex){ { x - hw, sy - hh }, col, { 0, 0 } };
-        vx[q * 4 + 1] = (GfxVertex){ { x + hw, sy - hh }, col, { 0, 0 } };
-        vx[q * 4 + 2] = (GfxVertex){ { x + hw, sy + hh }, col, { 0, 0 } };
-        vx[q * 4 + 3] = (GfxVertex){ { x - hw, sy + hh }, col, { 0, 0 } };
+        vx[q * 4 + 1] = (GfxVertex){ { x + hw, sy - hh }, col, { 1, 0 } };
+        vx[q * 4 + 2] = (GfxVertex){ { x + hw, sy + hh }, col, { 1, 1 } };
+        vx[q * 4 + 3] = (GfxVertex){ { x - hw, sy + hh }, col, { 0, 1 } };
         const int b = q * 4, t[6] = { b, b + 1, b + 2, b, b + 2, b + 3 };
         memcpy(idx + q * 6, t, sizeof t);
         if (++q == AT_ONCE) {
-            Gfx_Geometry(NULL, vx, q * 4, idx, q * 6);
+            Gfx_Geometry(tex, vx, q * 4, idx, q * 6);
             q = 0;
         }
     }
     if (q)
-        Gfx_Geometry(NULL, vx, q * 4, idx, q * 6);
+        Gfx_Geometry(tex, vx, q * 4, idx, q * 6);
 }
 
 static void view_present(void)
@@ -810,7 +852,7 @@ static void view_present(void)
                 goal_shadow(&k, goal);
     }
     int32_t dotAt = 0;
-    sort_dots(v);
+    sort_dots(v, wall, stood, walls);
     draw_dots(&k, v, 1, &dotAt, 1e6f);
     dotAt = 0;
     for (int32_t pass = 0; pass < 2; pass++)
