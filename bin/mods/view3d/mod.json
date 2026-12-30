@@ -13,12 +13,19 @@
  "settings": [
   {
    "key": "angle",
-   "label": "Camera angle",
+   "label": "Camera angle (degrees)",
    "choices": [
+    "10",
+    "15",
     "20",
+    "25",
     "30",
+    "35",
     "40",
-    "50"
+    "45",
+    "50",
+    "55",
+    "60"
    ],
    "default": "40"
   },
