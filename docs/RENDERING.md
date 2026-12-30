@@ -179,7 +179,7 @@ palette table cannot do (256 colours have no darker twin for every green).
   ellipses skip whatever stands on the grass -- a puddle or a shadow is under the men, not over them.
 - **The 3D view.** Its tilted pitch covers this picture, layer and all, so the floodlights mod writes
   nothing then and the view asks it for the light instead (`include/floodlights.h`): a small map of
-  it over the ground, each figure in the light at his feet, one long shadow a light.
+  it over the ground, each figure in the light at his feet, one long shadow a light. Other mods: docs/MODS.md §39.
 - **No cost unlit.** The ground is kept (`Light_GroundKeep`) only while a mod has lit a frame lately.
 - Drawing only: nothing in it is match state, so online, replays and the rigs are untouched.
 - `SWOS_MOD_PROFILE=1` prints what each mod's drawing costs a frame; `SWOS_MOD_MATCH_TEST=sandbox:<scene>`
