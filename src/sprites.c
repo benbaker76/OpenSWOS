@@ -2192,7 +2192,13 @@ void DrawQueuedSprites(void)
          * recording's playback against. */
         if (a4->z.s.i < HUD_LAYER_Z_MIN) {
             extern void ReplayTrace_LiveSprite(int16_t ordinal, int16_t x, int16_t y);
-            ReplayTrace_LiveSprite(a0->ordinal, d1, d2);
+            /* (as the game's camera has it, which is what is recorded: a celebration's picture
+             * follows its man, Render_LookAt, and playback shows the match without it) */
+            const int16_t tx = (int16_t)(d1 + Render_CameraX() - (Render_GameCameraX16() >> 16));
+            const int16_t ty = (int16_t)(d2 + Render_CameraY() - (Render_GameCameraY16() >> 16));
+            if ((tx == d1 && ty == d2) ||
+                (tx < _screen_width && ty < _screen_height && tx > -a0->pixWidth && ty > -a0->nlines))
+                ReplayTrace_LiveSprite(a0->ordinal, tx, ty);
         }
 #endif
 
