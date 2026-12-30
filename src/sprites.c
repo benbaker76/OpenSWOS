@@ -2599,7 +2599,7 @@ void BuildSpriteBandAndGeneralRenderStacks(void)
         /* The cull is measured from the GAME camera, the placement from the
          * render origin; identical at 336 wide (display.h). */
         int16_t d1sim = a1->x.s.i - a0->centerX - _cameraX.s.i;
-        int16_t d1    = a1->x.s.i - a0->centerX - Render_CameraX();
+        int16_t d1    = a1->x.s.i - a0->centerX - (a1->z.s.i >= HUD_LAYER_Z_MIN ? Hud_CameraX() : Render_CameraX());
         /* Y the same: `onScreen` from the game camera, placement from the render origin
          * (identical unless the picture is taller than the view: camera.c). */
         int16_t d2sim = a1->y.s.i - a0->centerY - _cameraY.s.i - a1->z.s.i;

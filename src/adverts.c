@@ -423,7 +423,7 @@ skip_advance:
     spr->imageIndex = (int16_t)d0;
 
     /* Position relative to camera */
-    spr->x.s.i = Render_CameraX() + 0x12D;
+    spr->x.s.i = Hud_CameraX() + 0x12D;
     spr->y.s.i = _cameraY.s.i + 0x271E;
 
     if (_currentPlayerIndicatorPosition == 3)
