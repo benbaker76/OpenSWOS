@@ -467,6 +467,7 @@ static void put(uint8_t *fb, int w, int h, int x, int y, uint8_t c)
         fb[y * w + x] = c;
 }
 
+extern const SpriteGraphics *Festejos_Frame(const Sprite *s, int32_t *dir) __attribute__((weak));   /* (include/festejos.h) */
 void ModHair_PlayerDrawn(const Sprite *sprite, const SpriteGraphics *gfx, int16_t dstX, int16_t dstY)
 {
     if (!s_haveRaw || !sprite || !gfx || !_team1SpritesTable || !_team2SpritesTable)
@@ -520,7 +521,8 @@ void ModHair_PlayerDrawn(const Sprite *sprite, const SpriteGraphics *gfx, int16_
         }
 
     if (look.shape == SHAPE_PONYTAIL && s_hairTop[f] - s_centerY[f] <= -11) {
-        const int dir = sprite->direction & 7;
+        int32_t way = 0;
+        const int dir = Festejos_Frame && Festejos_Frame(sprite, &way) ? way : sprite->direction & 7;
         const uint8_t c = look_colour(face, &look, 9, 0);
         const int top = y0 + s_hairTop[f] + 1;
         if (dir == 0) {                                 /* away: down his back */

@@ -455,6 +455,16 @@ int16_t Render_CameraX(void);
 /* Same origin in 16.16 — the presenter's sub-pixel shift needs the fraction,
  * which under the scaled map is most of the per-frame motion. */
 int32_t Render_CameraX16(void);
+/* A mod's own way for the PICTURE (camera.c): the next frame is drawn from here, 16.16 of the pitch's
+ * pixels, kept inside the stadium. For that frame only, so asked for again every frame. The game's
+ * camera (_cameraX, _cameraY), what it decides and the replays' recording stay as they are.
+ * Render_GameCamera..: where the picture is without it. */
+void    Render_LookAt(int32_t x16, int32_t y16);
+int32_t Render_GameCameraX16(void);
+int32_t Render_GameCameraY16(void);
+/* What the HUD is placed and drawn against (sprites.c): the picture's origin without a mod's own way
+ * for it, so a sprite pinned to the screen is where it always is, whatever a mod looks at. */
+static inline int16_t Hud_CameraX(void) { return (int16_t)(Render_GameCameraX16() >> 16); }
 /* Sub-pixel scroll residual (16.16 fractions) — see camera.c. SDL-only; the
  * m68k build scrolls in whole pixels on real hardware and defines neither. */
 void    Render_PublishScrollSubpixel(void);
@@ -473,6 +483,7 @@ int32_t Render_CameraY16(void);
 int16_t Render_SimCameraYFromRender(int16_t renderY);
 #else
 #define Render_CameraX() (_cameraX.s.i)
+#define Hud_CameraX() Render_CameraX()
 #define Sim_DrawCameraX() (_cameraX.s.i)
 #define Sim_DrawCameraY() (_cameraY.s.i)
 #define Sim_DrawHeight()  (_sim_view_height)

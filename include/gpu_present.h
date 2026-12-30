@@ -53,6 +53,10 @@ typedef struct {
     int             argbScale;  /* `argb` is (w * argbScale) x (h * argbScale): a pixel filter's (0, 1: w x h).
                                  * Over a backdrop its alpha is kept (the picture shows where it is 0) */
     const uint8_t  *paletteAlpha;   /* 256 alphas for the palette over a backdrop (the menus' opacity), NULL solid */
+    /* the light layer (include/light_layer.h): w x h 0xAARRGGBB words, the world multiplied by
+     * `lightShade` and `lightGlow` added (NULL none), under the HUD; `lightSerial` changes with them */
+    const uint32_t *lightShade, *lightGlow;
+    uint32_t        lightSerial;
 } GpuFrame;
 
 /* Draws the picture; the overlays (gfx.h) can go on after it, until GpuPresent_End. A frame with

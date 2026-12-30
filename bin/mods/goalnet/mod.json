@@ -1,0 +1,27 @@
+{
+ "uuid": "4ea3dfd8-670e-4f34-aff3-988473f25105",
+ "id": "goalnet",
+ "name": "Goal Nets",
+ "version": "0.3",
+ "author": "gabmartini",
+ "about": "Goal nets of fine thread that give and swing where the ball hits them.",
+ "targets": [
+  "sdl"
+ ],
+ "changes": "cosmetic",
+ "default": false,
+ "settings": [
+  {
+   "key": "mesh",
+   "label": "Mesh",
+   "choices": [
+    "random",
+    "squares",
+    "diamonds",
+    "tight",
+    "honeycomb"
+   ],
+   "default": "random"
+  }
+ ]
+}

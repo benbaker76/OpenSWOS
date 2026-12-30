@@ -59,6 +59,13 @@ static float random01(int i, int salt)
     return (float)(value - floor(value));
 }
 
+/* v into 0..period, whatever its sign (the camera takes away from it) */
+static float wrap(double v, double period)
+{
+    const double r = fmod(v, period);
+    return (float)(r < 0 ? r + period : r);
+}
+
 static SDL_Color color(Uint8 r, Uint8 g, Uint8 b, float alpha)
 {
     const float a = alpha < 0.0f ? 0.0f : alpha > 1.0f ? 1.0f : alpha;
@@ -128,15 +135,20 @@ void PitchWeather_Draw(SDL_Renderer *renderer, const SDL_Rect *area, const Pitch
 
     s_quads = 0;
     if (weather->kind == PITCH_WEATHER_SNOW) {
-        const int count = (int)(120 * weather->intensity);
+        const int count = weather->noFlakes ? 0 : (int)(120 * weather->intensity);
         for (i = 0; i < count; i++) {
             const float radius = (1.2f + 1.8f * random01(i, 5)) * unit;
             /* bigger flakes are nearer, so they fall faster */
             const double speed = height * (0.07 + 0.08 * random01(i, 5));
-            const float y = (float)fmod(random01(i, 1) * height + seconds * speed, height + 6 * unit) - 3 * unit;
+            float y = (float)fmod(random01(i, 1) * height + seconds * speed, height + 6 * unit) - 3 * unit;
             const double sway = sin(seconds * (0.8 + random01(i, 6)) + random01(i, 7) * 6.28) * 10 * unit;
-            const float x = (float)fmod(random01(i, 2) * width + seconds * 6 * unit + sway + width, width);
-            const SDL_Color flake = color(255, 255, 255, 0.55f + 0.35f * random01(i, 4));
+            float x = (float)fmod(random01(i, 2) * width + seconds * 6 * unit + sway + width, width);
+            const SDL_Color flake = color(255, 255, 255, (0.55f + 0.35f * random01(i, 4)) * (1 - weather->fade));
+            if (weather->onGround) {
+                const double w = width + 6 * unit, h = height + 6 * unit;   /* (it comes and goes out of sight) */
+                x = wrap(random01(i, 2) * w + seconds * 6 * unit + sway - weather->cameraX, w) - 3 * unit;
+                y = wrap(random01(i, 1) * h + seconds * speed - weather->cameraY, h) - 3 * unit;
+            }
             /* a small diamond reads as a round flake at this size */
             const SDL_FPoint corners[4] = { { x, y - radius }, { x + radius, y }, { x, y + radius }, { x - radius, y } };
             add_quad(originX, originY, corners, flake, flake);
@@ -150,8 +162,13 @@ void PitchWeather_Draw(SDL_Renderer *renderer, const SDL_Rect *area, const Pitch
         const float normalX = 1 / sqrtf(1 + RAIN_SLANT * RAIN_SLANT), normalY = -RAIN_SLANT * normalX;
         for (i = 0; i < count; i++) {
             const double speed = fall * (0.8 + 0.4 * random01(i, 3));
-            const float y = (float)fmod(random01(i, 1) * height + seconds * speed, height + length);
-            const float x = (float)fmod(random01(i, 2) * width + seconds * speed * RAIN_SLANT, width);
+            float y = (float)fmod(random01(i, 1) * height + seconds * speed, height + length);
+            float x = (float)fmod(random01(i, 2) * width + seconds * speed * RAIN_SLANT, width);
+            if (weather->onGround) {
+                const double w = width + length, h = height + length;
+                x = wrap(random01(i, 2) * w + seconds * speed * RAIN_SLANT - weather->cameraX, w) - halfWidth;
+                y = wrap(random01(i, 1) * h + seconds * speed - weather->cameraY, h);
+            }
             const float tailX = x - length * RAIN_SLANT, tailY = y - length;
             const float alpha = style.alpha * (0.6f + 0.4f * random01(i, 4));
             const SDL_FPoint corners[4] = {

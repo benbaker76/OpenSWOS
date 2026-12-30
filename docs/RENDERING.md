@@ -150,3 +150,37 @@ mask / vignette / corners overlay (`[video] crt_mask` ...) is unchanged and work
 With the GPU presenter, F12, `SWOS_SCREENSHOT_INTERVAL` and `SWOS_DUMP_FRAMES` still convert the
 frame on the CPU, only on the frames they capture. `SWOS_PRESENT_CAPTURE` reads the drawable back
 (`glReadPixels`; on Metal and Direct3D 11, the copies described above).
+
+## The light layer
+
+`src/light_layer.c` (`include/light_layer.h`, SDL builds): a layer of light over the match's
+picture, for mods (`ModApi_Light*`, include/mod_api.h) -- shadows, floodlights, a day turning to
+night, a cloud passing. Two images the picture's size: SHADE, which the world is multiplied by
+(white = as it is), and GLOW, added to it (black = nothing), per channel so light can have a
+colour. Smooth, in true colour: no palette between the light and the screen, which is what a
+palette table cannot do (256 colours have no darker twin for every green).
+
+- **Where.** On the world only: drawn right after it with the same source rectangle (the sub-pixel
+  scroll) and scaling, and under the HUD. On the GPU presenter two draws of the present program
+  with a multiplying and an adding blend (`G.lightMul`, `G.lightAdd`) -- before a slang chain,
+  which takes the lit picture as its Original, so retrotv and the rest go on top; on SDL's
+  renderer two textures with `SDL_BLENDMODE_MOD` / `_ADD`. The captures (screenshots,
+  `SWOS_SCREENSHOT_INTERVAL`, frame dumps) get it on the CPU (`Light_ApplyToArgb`), so a test's PNG
+  is what the player saw. A pixel-filtered frame is lit too: the layer over it at its own size.
+- **When.** Mods write it while a frame's sprites are drawn: `ModHooks_SpritesBegin` blanks it,
+  `ModHooks_SpritesEnd` hands it to the presenters (a copy, under its own lock: the timer thread can
+  present meanwhile). A frame no mod lit is not lit -- nothing more is drawn, the picture is byte
+  for byte what it was. A replay's frame (.SRP, .HIL, the match's own) has no spritesBegin: its
+  layer opens at spritesEnd, so what a mod lights there (night, a sky) shows in replays too.
+- **Coordinates.** The picture's pixels: spriteDraw's x plus `_menu_draw_x_offset`;
+  `ModApi_LightFromWorld` turns a pitch point into them.
+- **The ground alone.** `Light_GroundKeep` keeps the pitch as drawn before a frame's first sprite, and
+  `Light_SpriteOver` marks each sprite's pixels; while `ModApi_LightGroundOnly(1)` is on, pixels and
+  ellipses skip whatever stands on the grass -- a puddle or a shadow is under the men, not over them.
+- **The 3D view.** Its tilted pitch covers this picture, layer and all, so the floodlights mod writes
+  nothing then and the view asks it for the light instead (`include/floodlights.h`): a small map of
+  it over the ground, each figure in the light at his feet, one long shadow a light. Other mods: docs/MODS.md §39.
+- **No cost unlit.** The ground is kept (`Light_GroundKeep`) only while a mod has lit a frame lately.
+- Drawing only: nothing in it is match state, so online, replays and the rigs are untouched.
+- `SWOS_MOD_PROFILE=1` prints what each mod's drawing costs a frame; `SWOS_MOD_MATCH_TEST=sandbox:<scene>`
+  (`src/mod_sandbox.c`) photographs one moment of a match.

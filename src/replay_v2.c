@@ -199,12 +199,18 @@ static void trace_frame(uint32_t frame)
 {
     extern int Render_ScrollSubpixel(uint16_t *fx, uint16_t *fy);
     uint16_t fx, fy;
-    Render_ScrollSubpixel(&fx, &fy);
+    const int32_t shown = Render_ScrollSubpixel(&fx, &fy);
+    const int32_t gx = Render_GameCameraX16(), gy = Render_GameCameraY16();
     /* "view": the pitch's draw origin and the presenter's sub-pixel shift, as published
-     * by the last ScrollToCurrent -- the picture under the sprites. */
+     * by the last ScrollToCurrent -- the picture under the sprites. While a mod has the
+     * picture look elsewhere (Render_LookAt), the game's own: that is what is recorded. */
+    if (shown && (Render_CameraX16() != gx || Render_CameraY16() != gy)) {
+        fx = (uint16_t)((uint32_t)gx & 0xFFFFu);
+        fy = (uint16_t)((uint32_t)gy & 0xFFFFu);
+    }
     if (trace_file())
         fprintf(s_trace, "frame %u sprites %u hash %016llx view %d %d %u %u%s\n", frame,
-                s_traceCount, (unsigned long long)s_traceHash, Render_CameraX(), Render_CameraY(),
+                s_traceCount, (unsigned long long)s_traceHash, (int)(gx >> 16), (int)(gy >> 16),
                 fx, fy, s_traceClamped ? " clamped" : "");
     s_traceClamped = 0;
     s_traceCount = 0;
@@ -2457,11 +2463,11 @@ void ReplayV2_DrawFrame(void)
             int16_t blitX = (int16_t)(sx - _menu_draw_x_offset);
             /* (a mod's own drawing of it in its place: the frame's column is sx) */
             extern int32_t ModHooks_ReplaySpriteDraw(uint16_t, int16_t, int16_t, int16_t, int16_t);
+            if (s_trace)        /* (before the mods, as the live match's: ReplayTrace_LiveSprite) */
+                trace_sprite(g->ordinal, (int16_t)(blitX + _menu_draw_x_offset), sy);
             if (ModHooks_ReplaySpriteDraw(image, (int16_t)BE_READ_U16(sp + 2), (int16_t)BE_READ_U16(sp + 4), sx, sy))
                 continue;
             DarkenRectangle(image, blitX, sy);
-            if (s_trace)
-                trace_sprite(g->ordinal, (int16_t)(blitX + _menu_draw_x_offset), sy);
         }
     }
 

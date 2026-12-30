@@ -1,0 +1,91 @@
+# What the supporters' banners say.
+#
+# [who] then a line each. Who: country numbers (a team's own country), =NAME for one team as the game
+# writes it (a club or a national team), * for everybody else; commas between. =SPAIN:ESPANA gives the
+# team the name its own people write. A % in a line is the team's name.
+# Capitals A-Z, digits and . ' ! - only; up to 24 letters. The banners also carry the team's name by itself.
+#
+# Your own lines: a phrases.txt like this one in the player's folder, moddata/hinchada/ -- read first,
+# and a team or country in it goes by it alone.
+
+# Argentina, Uruguay
+[43, 71, =ARGENTINA, =URUGUAY]
+DE LA CUNA AL CAJON
+DE TODA LA VIDA
+SIEMPRE ACA
+LA BANDA
+VAMOS %
+DALE %
+
+# Spanish: Spain, Bolivia, Chile, Colombia, Ecuador, El Salvador, Mexico, Paraguay, Peru, Venezuela
+[35, 45, 48, 49, 50, 51, 60, 64, 65, 77, =SPAIN:ESPANA, =BOLIVIA, =CHILE, =COLOMBIA, =ECUADOR, =MEXICO, =PARAGUAY, =PERU, =VENEZUELA]
+SIEMPRE CONTIGO
+SIEMPRE FIELES
+HASTA EL FINAL
+UN SOLO CORAZON
+VAMOS %
+
+# Portuguese: Portugal, Brazil
+[29, 46, =PORTUGAL, =BRAZIL:BRASIL]
+ATE MORRER
+SEMPRE CONTIGO
+PARA SEMPRE
+VAMOS %
+
+# English: England, Ireland, Northern Ireland, Scotland, Wales, Australia, New Zealand, South Africa, USA
+[8, 18, 26, 33, 40, 44, 62, 69, 73, =ENGLAND, =REP. IRELAND, =NORTHERN IRELAND, =SCOTLAND, =WALES, =AUSTRALIA, =NEW ZEALAND, =SOUTH AFRICA, =USA, =UNITED STATES]
+TILL I DIE
+KEEP THE FAITH
+HOME AND AWAY
+LOUD AND PROUD
+COME ON %
+
+# Italian: Italy, San Marino
+[20, 32, =ITALY:ITALIA, =SAN MARINO]
+SOLO PER TE
+PER SEMPRE
+SEMPRE CON VOI
+FORZA %
+
+# French
+[13, =FRANCE]
+TOUJOURS LA
+POUR LA VIE
+FIERS ET FIDELES
+ALLEZ %
+
+# German: Germany, Austria
+[14, 1, =GERMANY:DEUTSCHLAND, =AUSTRIA:OESTERREICH]
+EIN LEBEN LANG
+IMMER DABEI
+FUER IMMER
+AUF GEHTS %
+
+# Dutch
+[25, =HOLLAND]
+ALTIJD TROUW
+VOOR ALTIJD
+HUP %
+
+# Polish
+[28, =POLAND:POLSKA]
+ZAWSZE Z WAMI
+ZAWSZE WIERNI
+NA ZAWSZE
+
+# Turkish
+[38, =TURKEY:TURKIYE]
+HER ZAMAN SENINLE
+SENINLE
+HER ZAMAN
+
+# Sweden, Norway
+[36, =SWEDEN:SVERIGE]
+HEJA %
+[27, =NORWAY:NORGE]
+HEIA %
+
+# Everybody else: what is read anywhere
+[*]
+ULTRAS
+OLE OLE OLE

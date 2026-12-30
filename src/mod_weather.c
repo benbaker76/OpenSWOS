@@ -21,12 +21,19 @@
 
 #ifdef SWOS_SDL_BUILD
 
+#include "festejos.h"
+#include "game_types.h"
 #include "mod_api.h"
+#include "weather_fog.h"
+#include "weather_snow.h"
+#include "weather_wind.h"
 
 #include <stdlib.h>      /* abs */
 #include <string.h>
 
 /* ---- mud ---- */
+
+extern Sprite **_team1SpritesTable, **_team2SpritesTable;
 
 enum {
     kMaxPrints  = 4096,
@@ -185,7 +192,10 @@ static void mud_update_live(void)
             w->have = 0;
             continue;
         }
-        walk(&s_live, w, players[i].x, players[i].y);
+        float x = players[i].x, y = players[i].y;   /* (or where the goal celebrations show him) */
+        const Sprite *s = (players[i].team ? _team2SpritesTable : _team1SpritesTable)[players[i].index];
+        Festejos_Feet(s, &x, &y);
+        walk(&s_live, w, (int16_t)x, (int16_t)y);
     }
 }
 
@@ -379,6 +389,8 @@ void ModWeather_ReplayFrameBegin(int32_t first, int32_t fresh)
 void ModWeather_ReplaySprite(uint16_t image, int16_t left, int16_t top)
 {
     int16_t x, y;
+    if (image >= 1065 && image <= 1068)         /* (the ball: its pictures) */
+        WeatherFog_ReplayBall((float)left, (float)top);
     if (s_collectedCount < kMaxWalkers && ModApi_ReplayPlayerFeet(image, left, top, &x, &y)) {
         s_collected[s_collectedCount][0] = x;
         s_collected[s_collectedCount][1] = y;
@@ -388,9 +400,31 @@ void ModWeather_ReplaySprite(uint16_t image, int16_t left, int16_t top)
 
 /* ---- the weather ---- */
 
+/* (the wind and the snow first: the fog lies over them) */
+static void what_blows(void)
+{
+    float rgb[3];
+    WeatherWind_SpritesEnd(WeatherFog_Shown(rgb));
+    WeatherSnow_SpritesEnd();
+    WeatherFog_SpritesEnd();
+}
+static void weather_init(void) { WeatherFog_Init(); WeatherWind_Init(); WeatherSnow_Init(); }
+static void weather_start(void) { WeatherFog_MatchStart(); WeatherWind_MatchStart(); WeatherSnow_MatchStart(); }
+static void weather_match_frame(void) { WeatherFog_MatchFrame(); WeatherWind_MatchFrame(); WeatherSnow_MatchFrame(); }
+
 #if SDL_VERSION_ATLEAST(2, 0, 18)
 #include "gfx.h"
+#include "platform_sdl.h"       /* Platform_HudLayerBuffer */
 #include "../third_party/pitch_weather/pitch_weather.h"
+
+extern int Render_ScrollSubpixel(uint16_t *fx, uint16_t *fy);     /* (src/camera.c) */
+
+/* The camera of the frame last drawn: the drops fall over the pitch, so they go with it as it scrolls
+ * (fixed to the screen they were a pane of glass before the match, sliding over it). Taken when the
+ * frame is drawn: the game may be at the next one by the time this one is shown. */
+static int16_t s_camX, s_camY;
+
+static void weather_camera(void) { ModApi_Camera(&s_camX, &s_camY); what_blows(); }
 
 static void weather_draw(void)
 {
@@ -403,14 +437,29 @@ static void weather_draw(void)
         s_rainIntensity = 0;
         return;
     }
-    const PitchWeather weather = PitchWeather_ForPitchType(ModApi_PitchType(), (float)ModApi_MatchMinute(), seed);
+    PitchWeather weather = PitchWeather_ForPitchType(ModApi_PitchType(), (float)ModApi_MatchMinute(), seed);
     s_rainKind = weather.kind == PITCH_WEATHER_SNOW ? 0 : ModApi_PitchType();
     s_rainIntensity = weather.intensity;
+    if (SDL_strcasecmp(ModApi_Setting("weather", "falls", "pitch"), "screen") != 0) {
+        uint16_t fx = 0, fy = 0;
+        if (Platform_HudLayerBuffer())          /* (the sub-pixel scroll is on: the pitch is shown so far on) */
+            Render_ScrollSubpixel(&fx, &fy);
+        weather.onGround = 1;
+        weather.cameraX = s_camX + fx / 65536.0;
+        weather.cameraY = s_camY + fy / 65536.0;
+    }
+    if (SDL_strcasecmp(ModApi_Setting("weather", "snow", "soft"), "full") != 0)
+        weather.fade = 0.4f;
+    if (weather.kind == PITCH_WEATHER_SNOW) {
+        WeatherSnow_Intensity(weather.intensity);
+        weather.noFlakes = WeatherSnow_OnPitch();   /* (src/weather_snow.c has them, on the pitch) */
+    }
     SDL_Rect area = { 0, 0, 0, 0 };
     Gfx_SpaceSize(&area.w, &area.h);            /* (the picture's: gfx.h) */
     PitchWeather_Draw(NULL, &area, &weather, ModApi_Ticks() / 1000.0);
 }
 #else
+static void weather_camera(void) { what_blows(); }
 static void weather_draw(void) {}    /* (an SDL without RenderGeometry) */
 #endif
 
@@ -422,7 +471,11 @@ void ModWeather_FrameDrawn(void)
 
 const ModDef ModDef_weather = {
     .slug = "weather",
+    .init = weather_init,
+    .matchStart = weather_start,
+    .matchFrame = weather_match_frame,
     .frameDrawn = ModWeather_FrameDrawn,
+    .spritesEnd = weather_camera,
     .pitchDrawn = ModWeather_PitchDrawn,
     .pitchPaint = ModWeather_PitchPaint,
     .replayFrameBegin = ModWeather_ReplayFrameBegin,

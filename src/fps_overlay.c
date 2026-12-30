@@ -40,8 +40,13 @@ static uint64_t s_mStart, s_mSec;
 static uint32_t s_mFrames, s_mSecFrames;
 static int32_t  s_mSlowest;
 
+void FpsOverlay_MatchEnd(void);
+
 void FpsOverlay_MatchStart(void)
 {
+    static int32_t told;
+    if (!told++)
+        atexit(FpsOverlay_MatchEnd);    /* (a test that ends the game says it too) */
     s_mOn = 1;
     s_mStart = s_mSec = SDL_GetPerformanceCounter();
     s_mFrames = s_mSecFrames = 0;

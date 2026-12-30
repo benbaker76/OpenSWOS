@@ -35,6 +35,12 @@ extern const ModDef ModDef_dosvideos;   /* src/mod_dosvideos.c (SDL: the PC game
 extern const ModDef ModDef_moon;        /* src/mod_moon.c (SDL: the Moon demo's planets, physics and pitch) */
 
 extern const ModDef ModDef_view3d;      /* src/mod_view3d.c (SDL: a match from a tilted camera) */
+extern const ModDef ModDef_turf;        /* src/mod_turf.c (SDL: turf flies, the pitch wears, mud; gabmartini's) */
+extern const ModDef ModDef_hinchada;    /* src/mod_hinchada.c (SDL: the supporters behind the goals; gabmartini's) */
+extern const ModDef ModDef_matchday;    /* src/mod_matchday.c (SDL: flares, paper, ball boys; gabmartini's) */
+extern const ModDef ModDef_festejos;    /* src/mod_festejos.c (SDL: the goal celebrations; gabmartini's) */
+extern const ModDef ModDef_goalnet;     /* src/mod_goalnet.c (SDL: the goals' nets, thread by thread; gabmartini's) */
+extern const ModDef ModDef_floodlights; /* src/mod_floodlights.c (SDL: the time of day, its light and shadows; gabmartini's) */
 
 #if defined(__has_include)
 #if __has_include("fork_mods.inc")
@@ -57,6 +63,12 @@ extern const ModDef ModDef_view3d;      /* src/mod_view3d.c (SDL: a match from a
 
 const ModDef *const g_builtinMods[] = {
     MOD_SDL(ModDef_view3d)              /* (first: the picture itself, under the others' drawing) */
+    MOD_SDL(ModDef_festejos)            /* (before all that draw by the men: it takes them out from where the game has them) */
+    MOD_SDL(ModDef_floodlights)
+    MOD_SDL(ModDef_goalnet)
+    MOD_SDL(ModDef_turf)
+    MOD_SDL(ModDef_hinchada)
+    MOD_SDL(ModDef_matchday)
     MOD_SDL(ModDef_weather)
     MOD_SDL(ModDef_hair)
     MOD_AMIGA(ModDef_practice)

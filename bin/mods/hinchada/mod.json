@@ -1,0 +1,91 @@
+{
+ "uuid": "b1b4a0c2-6d3f-4f0e-9a57-2c8e5d7f3a16",
+ "id": "hinchada",
+ "name": "Supporters",
+ "version": "0.4",
+ "author": "gabmartini",
+ "about": "The fans behind the goals sing, wave flags, hang banners and light their phones.",
+ "targets": [
+  "sdl"
+ ],
+ "changes": "cosmetic",
+ "default": false,
+ "settings": [
+  {
+   "key": "script",
+   "label": "Order of the show",
+   "choices": [
+    "random",
+    "classic",
+    "flares",
+    "slow",
+    "short",
+    "hot"
+   ],
+   "default": "random"
+  },
+  {
+   "key": "colours",
+   "label": "Colours of",
+   "choices": [
+    "first",
+    "match"
+   ],
+   "default": "first"
+  },
+  {
+   "key": "people",
+   "label": "Singing",
+   "choices": [
+    "on",
+    "off"
+   ],
+   "default": "on"
+  },
+  {
+   "key": "flags",
+   "label": "Flags",
+   "choices": [
+    "on",
+    "off"
+   ],
+   "default": "on"
+  },
+  {
+   "key": "banners",
+   "label": "Banners",
+   "choices": [
+    "on",
+    "off"
+   ],
+   "default": "on"
+  },
+  {
+   "key": "streamers",
+   "label": "Streamers",
+   "choices": [
+    "on",
+    "off"
+   ],
+   "default": "on"
+  },
+  {
+   "key": "tifo",
+   "label": "Tifo",
+   "choices": [
+    "on",
+    "off"
+   ],
+   "default": "on"
+  },
+  {
+   "key": "phones",
+   "label": "Phones at night",
+   "choices": [
+    "on",
+    "off"
+   ],
+   "default": "on"
+  }
+ ]
+}

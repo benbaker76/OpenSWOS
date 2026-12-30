@@ -15,6 +15,11 @@ typedef enum { PITCH_WEATHER_NONE, PITCH_WEATHER_DRIZZLE, PITCH_WEATHER_RAIN, PI
 typedef struct {
     PitchWeatherKind kind;
     float intensity;        /* 0..1, how much is falling right now */
+    /* OpenSWOS: (0s, as ForPitchType leaves them: drawn as ever) */
+    int onGround;           /* falls over the ground, not the screen: it moves with it under the camera */
+    double cameraX, cameraY;    /* ... the ground's point at area's corner, in area's pixels */
+    float fade;             /* 0..1: how much fainter the snow's flakes */
+    int noFlakes;           /* the snow's tint alone */
 } PitchWeather;
 
 /* The weather for a SWOS-style pitch type: 0 frozen (snow), 1 muddy (heavy rain), 2 wet (rain),

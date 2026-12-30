@@ -40,12 +40,15 @@ struct GpuTex {
     int      w, h, linear;
 };
 
+/* (the presenter's own blend, past gfx.h's: the light layer's glow) */
+#define BLEND_ADD ((GfxBlend)4)
+
 static struct {
     int           up;
     SDL_Window   *window;
     SDL_GLContext ctx;
     int           vsync;
-    sg_pipeline   world, hud, batch[4];       /* (batch: by GfxBlend) */
+    sg_pipeline   world, hud, batch[4], lightMul, lightAdd;   /* (batch: by GfxBlend) */
     sg_sampler    nearest, linear;
     sg_image      index, argb, hudImage, palette;
     sg_view       indexView, argbView, hudView, paletteView;
@@ -69,6 +72,10 @@ static struct {
      * its passes onto the screen (crt_resolve) before anything in the window's space */
     int           toOff;                /* 2: this frame's picture space is going into Original */
     GpuTex       *backdrop;             /* the menus' true-colour backdrop (GpuFrame.backdrop) */
+    sg_image      lightShade, lightGlow;    /* the light layer (GpuFrame.lightShade) */
+    sg_view       lightShadeView, lightGlowView;
+    int           lightW, lightH;
+    uint32_t      lightSerial, lightGlowSerial;
     uint32_t      backdropSerial;
     uint32_t      frames;
 } G;
@@ -175,6 +182,12 @@ static sg_pipeline make_pipeline(sg_shader shd, int strip, GfxBlend blend, int p
         b->dst_factor_rgb = SG_BLENDFACTOR_ONE_MINUS_SRC_ALPHA;
         b->src_factor_alpha = SG_BLENDFACTOR_ONE;
         b->dst_factor_alpha = SG_BLENDFACTOR_ONE_MINUS_SRC_ALPHA;
+    } else if (blend == BLEND_ADD) {                    /* the light layer's glow: dst = src + dst */
+        b->enabled = true;
+        b->src_factor_rgb = SG_BLENDFACTOR_ONE;
+        b->dst_factor_rgb = SG_BLENDFACTOR_ONE;
+        b->src_factor_alpha = SG_BLENDFACTOR_ZERO;
+        b->dst_factor_alpha = SG_BLENDFACTOR_ONE;
     } else if (blend == GFX_BLEND_MOD) {                /* SDL_BLENDMODE_MOD: dst = src * dst */
         b->enabled = true;
         b->src_factor_rgb = SG_BLENDFACTOR_DST_COLOR;
@@ -284,6 +297,8 @@ int32_t GpuPresent_Init(SDL_Window *window, int vsync)
     G.hud = make_pipeline(present, 1, GFX_BLEND_NONE, 1, 0, "present-hud");
     for (int b = 0; b < 4; b++)
         G.batch[b] = make_pipeline(batch, 0, (GfxBlend)b, 0, 1, "batch");
+    G.lightMul = make_pipeline(present, 1, GFX_BLEND_MOD, 0, 0, "light-shade");
+    G.lightAdd = make_pipeline(present, 1, BLEND_ADD, 0, 0, "light-glow");
 
     sg_sampler_desc s;
     memset(&s, 0, sizeof s);
@@ -447,6 +462,40 @@ static int ensure_images(int w, int h, int k)
     return G.stage != NULL;
 }
 
+/* The light layer's images (include/light_layer.h): made at the picture's size, sent when the
+ * layer changed. */
+static void upload_light(const GpuFrame *f)
+{
+    if (G.lightW != f->w || G.lightH != f->h || !G.lightShade.id) {
+        if (G.lightShade.id) {
+            sg_destroy_view(G.lightShadeView); sg_destroy_image(G.lightShade);
+            sg_destroy_view(G.lightGlowView);  sg_destroy_image(G.lightGlow);
+        }
+        G.lightShade = make_image(f->w, f->h, SG_PIXELFORMAT_RGBA8, "light-shade");
+        G.lightGlow = make_image(f->w, f->h, SG_PIXELFORMAT_RGBA8, "light-glow");
+        G.lightShadeView = make_view(G.lightShade);
+        G.lightGlowView = make_view(G.lightGlow);
+        G.lightW = f->w;
+        G.lightH = f->h;
+        G.lightSerial = G.lightGlowSerial = f->lightSerial - 1;
+    }
+    sg_image_data d;
+    if (G.lightSerial != f->lightSerial) {
+        memset(&d, 0, sizeof d);
+        d.mip_levels[0].ptr = f->lightShade;
+        d.mip_levels[0].size = (size_t)f->w * f->h * 4;
+        sg_update_image(G.lightShade, &d);
+        G.lightSerial = f->lightSerial;
+    }
+    if (f->lightGlow && G.lightGlowSerial != f->lightSerial) {
+        memset(&d, 0, sizeof d);
+        d.mip_levels[0].ptr = f->lightGlow;
+        d.mip_levels[0].size = (size_t)f->w * f->h * 4;
+        sg_update_image(G.lightGlow, &d);
+        G.lightGlowSerial = f->lightSerial;
+    }
+}
+
 static void upload_r8(sg_image img, const uint8_t *src, int pitch, int w, int h)
 {
     for (int y = 0; y < h; y++)
@@ -578,6 +627,8 @@ int32_t GpuPresent_Begin(const GpuFrame *f, const uint8_t clear[3])
         }
         if (f->hud)
             upload_r8(G.hudImage, f->hud, f->hudPitch, f->w, f->h);
+        if (f->lightShade)
+            upload_light(f);
     }
 
     s_clear[0] = clear ? clear[0] / 255.0f : 0.0f;
@@ -706,6 +757,18 @@ int32_t GpuPresent_Begin(const GpuFrame *f, const uint8_t clear[3])
     draw_picture(s_key > 0.0f ? G.hud : G.world, f->argb ? G.argbView : G.indexView, world, n, 0,
                  f->argb != NULL);
     s_texK = 1.0f;
+    if (f->lightShade && G.lightShade.id) {
+        /* the light layer: the world times its shade, plus its glow -- the same source rectangle
+         * (the sub-pixel scroll) and scaling, under the HUD and into a slang chain's Original */
+        const float key = s_key;
+        const float k = (float)fk;      /* (a filtered frame's pixels are fk to the layer's one) */
+        const float lit[4] = { world[0] / k, world[1] / k, world[2] / k, world[3] / k };
+        s_key = 0.0f;
+        draw_picture(G.lightMul, G.lightShadeView, lit, n * k, 0, 1);
+        if (f->lightGlow)
+            draw_picture(G.lightAdd, G.lightGlowView, lit, n * k, 0, 1);
+        s_key = key;
+    }
     if (f->hud) {
         const float flat[4] = { 0.0f, 0.0f, (float)f->w, (float)f->h };
         draw_picture(G.hud, G.hudView, flat, nHud, 1, 0);

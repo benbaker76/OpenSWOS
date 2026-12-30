@@ -2171,7 +2171,15 @@ void DrawQueuedSprites(void)
          * 2026-11-14). The whole-match .SRP keeps the looks (16-bit numbers: replay_v2.c). */
         if (a4->teamNumber != 0) {
             int16_t d0 = a0->ordinal;
+#ifdef SWOS_SDL_BUILD
+            /* (from the game's camera, whatever way a mod has the picture look: Render_LookAt) */
+            const int16_t gx = (int16_t)(d1 + Render_CameraX() - (Render_GameCameraX16() >> 16));
+            const int16_t gy = (int16_t)(d2 + Render_CameraY() - (Render_GameCameraY16() >> 16));
+            if (gx < _screen_width && gy < _screen_height && gx > -a0->pixWidth && gy > -a0->nlines)
+                SaveCoordinatesForHighlights(d0, (uint16_t)gx, (uint16_t)gy);
+#else
             SaveCoordinatesForHighlights(d0, (uint16_t)d1, (uint16_t)d2);
+#endif
         }
 
         /* A player is drawn with his look's frame (player_looks.c: the drawing only, the sprite
@@ -2184,7 +2192,13 @@ void DrawQueuedSprites(void)
          * recording's playback against. */
         if (a4->z.s.i < HUD_LAYER_Z_MIN) {
             extern void ReplayTrace_LiveSprite(int16_t ordinal, int16_t x, int16_t y);
-            ReplayTrace_LiveSprite(a0->ordinal, d1, d2);
+            /* (as the game's camera has it, which is what is recorded: a celebration's picture
+             * follows its man, Render_LookAt, and playback shows the match without it) */
+            const int16_t tx = (int16_t)(d1 + Render_CameraX() - (Render_GameCameraX16() >> 16));
+            const int16_t ty = (int16_t)(d2 + Render_CameraY() - (Render_GameCameraY16() >> 16));
+            if ((tx == d1 && ty == d2) ||
+                (tx < _screen_width && ty < _screen_height && tx > -a0->pixWidth && ty > -a0->nlines))
+                ReplayTrace_LiveSprite(a0->ordinal, tx, ty);
         }
 #endif
 
@@ -2591,7 +2605,7 @@ void BuildSpriteBandAndGeneralRenderStacks(void)
         /* The cull is measured from the GAME camera, the placement from the
          * render origin; identical at 336 wide (display.h). */
         int16_t d1sim = a1->x.s.i - a0->centerX - _cameraX.s.i;
-        int16_t d1    = a1->x.s.i - a0->centerX - Render_CameraX();
+        int16_t d1    = a1->x.s.i - a0->centerX - (a1->z.s.i >= HUD_LAYER_Z_MIN ? Hud_CameraX() : Render_CameraX());
         /* Y the same: `onScreen` from the game camera, placement from the render origin
          * (identical unless the picture is taller than the view: camera.c). */
         int16_t d2sim = a1->y.s.i - a0->centerY - _cameraY.s.i - a1->z.s.i;
@@ -2638,6 +2652,13 @@ void BuildSpriteBandAndGeneralRenderStacks(void)
                              d1sim <= negW || d2sim <= negH);
             int inRenderView = !(d1 >= _screen_width || d2 >= _screen_height ||
                                  d1 <= negW || d2 <= negH);
+#ifdef SWOS_SDL_BUILD
+            if (!inRenderView && a1->z.s.i < HUD_LAYER_Z_MIN) {     /* (a mod has it look elsewhere: still recorded) */
+                const int32_t gx = d1 + Render_CameraX() - (Render_GameCameraX16() >> 16);
+                const int32_t gy = d2 + Render_CameraY() - (Render_GameCameraY16() >> 16);
+                inRenderView = !(gx >= _screen_width || gy >= _screen_height || gx <= negW || gy <= negH);
+            }
+#endif
             a1->onScreen = (int16_t)onScreen;
             /* Only ever ADD to what `onScreen` already allows, and only when
              * the simulation draw width really is wider than the simulation

@@ -623,6 +623,7 @@ it. `init` runs at start-up (after the mod list, before the menus are built from
 | drawing | `frameDrawn`, `frameUnder`, `pitchDrawn`, `playerSetsRaw`, `playerDrawn`, `replayFrameBegin`, `replaySprite`, `spritesBegin`, `spriteDraw`, `frameKept` | the table above; `spriteDraw` moves a sprite's drawing or leaves it out (1) -- the HUD's clock, a name, the result band's grid sprites -- the sprite itself never changed (SDL only); `frameKept` while a pause shows the same frame; `frameUnder` runs, for every mod, before any `frameDrawn` -- shading that belongs to the picture, under what the other mods draw (display2020's band, under the flags). With `Platform_FrameShown` / `Platform_HudLayerBuffer` a `frameDrawn` mod can read what the picture holds (SWOS United's display2020) |
 | drawing on a tilted pitch (SDL) | `pitchPaint`; `ModApi_PitchTilted()`, `ModApi_LendFrame()` | another mod shows the match from a tilted camera (`view3d`): the whole 672x880 pitch to paint the ground on, in place of `pitchDrawn`'s frame (the weather's footprints and splashes); its `playerDrawn` draws on each player's own picture (the hair) |
 | drawing (SDL) | `spriteOutside`, `cameraSprite` | the match's sprites outside the frame, never drawn or recorded, for a mod whose own picture shows more; a bench figure about to be drawn (1 leaves it out). The `view3d` mod (`src/mod_view3d.c`: a match from a tilted camera, F8 on / off; its walls: PITCH_MAPS.md "Walls") uses both |
+| light (SDL) | `ModApi_Light*` (`include/mod_api.h`) | shade and glow over the match's picture, in true colour, under the HUD (docs/RENDERING.md "The light layer"). The `floodlights` mod (`src/mod_floodlights.c`, gabmartini's, off by default): night, day, sunset or a cycle by the match clock, a shadow a light, the stands' shade in a stadium's shape |
 | a menu overlay (H5) | `menuDrawn` | `menu_system.c`: each menu frame, before it is shown (a whole redraw: DrawMenu; else MenuProc's frame) |
 | entries (H1, H6) | `ModApi_AddEntry(point, slug, label, fn)` in `init` | `MODPOINT_MODES`: the main menu's **MODES** button (entry 16, above CREDITS; shown only while an entry is there, never on the Amiga) opens `openswos/modEntriesMenu`, the list; `MODPOINT_AFTER_MATCH`: the same list after a friendly the player played (`game_loop.c`, after its REPLAY / EXIT). `ModApi_ShowEntries(point)` shows any point's list from a fork's own screen |
 | its own menus (H10) | `ModApi_RegisterHandlers(slug, {name, fn}[], n)` in `init`; `ModApi_ShowMenu(path)` | handlers named `<slug>.<name>` in the menus' JSON, resolved only while the mod is on; a mod's replacement of one of the game's menus names its own onInit, never the engine's |
@@ -662,7 +663,16 @@ its own generator.
   `OPENSWOS.md` there), drawn at FrameDrawn with `SDL_RenderGeometry` (SDL 2.0.18; built only where
   the SDL has it, `src/pitch_weather_impl.c`). From the match's pitch type: frozen snow, muddy
   heavy rain, wet rain, soft drizzle, none on the others. Its intensity drifts over the 90
-  minutes (the clock's minute) from a seed taken at kick-off from real time.
+  minutes (the clock's minute) from a seed taken at kick-off from real time. It falls over the
+  pitch: the frame's camera, sub-pixel scroll and all, is taken from every drop, which wraps round
+  the screen (`falls = screen`: fixed to the screen, as it was). With `falls = screen`
+  `snow = soft` draws the flakes at 60% of the effect's own opacity (`full`).
+- **The snow** (`src/weather_snow.c`, `falls = pitch`): the effect gives the cold tint and how hard it
+  snows, the flakes are the game's own (`noFlakes`), each with a place on the pitch and a height. One
+  drifts down with a small shadow under it, lands, lies there under the players and melts -- smaller
+  and fainter, 5 to 11 seconds -- then another falls somewhere else. Round the camera only, as the
+  wind's leaves; in the 3D view as `View3D_Dot`s, else in the light layer. `SWOS_SNOW_TEST=1` with
+  `SWOS_MOD_MATCH_TEST=1`: PASS when they fell, landed, melted, and none that lay moved.
 - **The mud.** On a muddy, wet or soft pitch every player leaves footprints: one every 5 pixels
   he moves on the ground, left and right foot either side of his way, none across a jump (a
   restart). They are added and aged at FrameDrawn (so a rollback never doubles them) and
@@ -683,6 +693,12 @@ its own generator.
   raining (150 heavy, 90 rain, 35 drizzle a screen at full intensity, times the weather's), each
   landing a drop every 360 ms somewhere new in its cell -- a dot, a crown, a ring going, 60 ms
   each -- stamped under the players through a lightening palette table. Real time.
+- **Fog and lightning** (`src/weather_fog.c`; gabmartini's Fog and Lightning mod, made a part of this
+  one). `fog` = sometimes (the dice at the kick-off) / always / off: a veil over the pitch and banks
+  that drift with the wind, thin round the ball, in replays and the 3D view too. `lightning` = off
+  (the default: it flashes) / soft / on. `SWOS_FOG_TEST=fog|storm`.
+- **The wind** (`src/weather_wind.c`): leaves and grass on normal pitches, dust and straw on dry and
+  hard ones, where nothing falls. `wind` = on / strong / off. `SWOS_WIND_TEST=leaves|dust`.
 - SDL only (`"targets": ["sdl"]`): neither hook exists on the Amiga.
 
 **`hair`** (off by default; `src/mod_hair.c`; inspired by crom1): players with more than one head of hair.
@@ -1648,3 +1664,32 @@ Five hooks of `ModDef` (include/mod_api.h), each any mod's, made for the `moon` 
 
 All are SDL only and drawing or menus: none is match state, so the rigs and netplay see nothing of
 them (the moon's physics is a gameplay style, borrowed: `GameplayStyle_Borrow`).
+
+## 39. gabmartini's mods (2026-12-30)
+
+All SDL, off by default and cosmetic: no match state is written, so they play online with anybody.
+Each works in the flat picture and in the 3D view.
+
+| mod | source | what it does | its test (with `SWOS_MOD_MATCH_TEST=1`) |
+|---|---|---|---|
+| `floodlights` | `src/mod_floodlights.c` | night, day, sunset or the clock's; shadows; the stands' shade | `SWOS_FLOODLIGHTS_TEST=1` |
+| `goalnet` | `src/mod_goalnet.c` | a goal net that moves when the ball hits it | `SWOS_GOALNET_TEST=1` |
+| `turf` | `src/mod_turf.c` | slide marks, worn grass, mud on the kits | `SWOS_TURF_TEST=1` |
+| `hinchada` (Supporters) | `src/mod_hinchada.c` | flags, banners, streamers, a tifo at the kick-off, phones at night | `SWOS_HINCHADA_TEST=1`, with `SWOS_HINCHADA_SCRIPT=classic` |
+| `matchday` | `src/mod_matchday.c`, `src/matchday_ballboys.c` | ball boys, flares, confetti, paper, camera flashes | `SWOS_MATCHDAY_TEST=1` |
+| `festejos` (Goal celebrations) | `src/mod_festejos.c` | the men celebrate a goal by what it was worth; the kick-off waits for them (offline) | `SWOS_FESTEJOS_TEST=1`, `=chosen`, `=fire`, `=<kind>` |
+
+What they use, for other mods too:
+
+- **A mod's own way for the picture**: `Render_LookAt(x16, y16)` (`src/camera.c`), for one frame, asked
+  again every frame. The game's camera and the recordings never see it (`Render_GameCameraX16/Y16`).
+- **The match waits, its picture goes on**: `PictureHold_Keep()` (`src/picture_hold.c`), offline only.
+  Match state and clock stand still (`g_frameHeld`, `src/interrupts.c`).
+- **In the 3D view** (`include/view3d.h`) the light layer is not shown. A mod gives the view its
+  things: `pitchTint` (hook) colours the ground, `View3D_Dot` puts a spot of colour in the air or on
+  the grass, `View3D_Figure` a picture standing there, `View3D_Man` one of the match's men somewhere
+  else. A sprite a mod leaves out is taken from the view with `View3D_Instead(NULL, ...)`.
+- **Where a man is shown**: a mod that draws on the men or at their feet asks `Festejos_Where`,
+  `Festejos_Feet` or `Festejos_Frame` (`include/festejos.h`): during a celebration he is not where
+  the game has him. `festejos` is listed before the mods that draw by the men, for the same reason.
+- The light layer by rows: `ModApi_LightGlowRow`, `ModApi_LightVeilRow` (`include/mod_api.h`).

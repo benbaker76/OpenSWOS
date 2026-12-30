@@ -1,0 +1,53 @@
+{
+ "uuid": "0d607891-b061-589f-bf80-7588817c492a",
+ "id": "turf",
+ "name": "Turf",
+ "version": "0.4.1",
+ "author": "gabmartini",
+ "about": "Tackles tear up the grass, the pitch wears, and heavy pitches muddy the players.",
+ "targets": [
+  "sdl"
+ ],
+ "changes": "cosmetic",
+ "default": false,
+ "settings": [
+  {
+   "key": "amount",
+   "label": "Turf",
+   "choices": [
+    "low",
+    "normal",
+    "lots"
+   ],
+   "default": "normal"
+  },
+  {
+   "key": "scars",
+   "label": "Scars",
+   "choices": [
+    "on",
+    "off"
+   ],
+   "default": "on"
+  },
+  {
+   "key": "wear",
+   "label": "Pitch wear",
+   "choices": [
+    "off",
+    "normal",
+    "fast"
+   ],
+   "default": "normal"
+  },
+  {
+   "key": "mud",
+   "label": "Mud on kits",
+   "choices": [
+    "on",
+    "off"
+   ],
+   "default": "on"
+  }
+ ]
+}
