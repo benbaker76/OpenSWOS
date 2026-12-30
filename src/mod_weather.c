@@ -22,6 +22,8 @@
 #ifdef SWOS_SDL_BUILD
 
 #include "mod_api.h"
+#include "weather_fog.h"
+#include "weather_wind.h"
 
 #include <stdlib.h>      /* abs */
 #include <string.h>
@@ -379,6 +381,8 @@ void ModWeather_ReplayFrameBegin(int32_t first, int32_t fresh)
 void ModWeather_ReplaySprite(uint16_t image, int16_t left, int16_t top)
 {
     int16_t x, y;
+    if (image >= 1065 && image <= 1068)         /* (the ball: its pictures) */
+        WeatherFog_ReplayBall((float)left, (float)top);
     if (s_collectedCount < kMaxWalkers && ModApi_ReplayPlayerFeet(image, left, top, &x, &y)) {
         s_collected[s_collectedCount][0] = x;
         s_collected[s_collectedCount][1] = y;
@@ -387,6 +391,17 @@ void ModWeather_ReplaySprite(uint16_t image, int16_t left, int16_t top)
 }
 
 /* ---- the weather ---- */
+
+/* (the wind first: the fog lies over what it carries) */
+static void what_blows(void)
+{
+    float rgb[3];
+    WeatherWind_SpritesEnd(WeatherFog_Shown(rgb));
+    WeatherFog_SpritesEnd();
+}
+static void weather_init(void) { WeatherFog_Init(); WeatherWind_Init(); }
+static void weather_start(void) { WeatherFog_MatchStart(); WeatherWind_MatchStart(); }
+static void weather_match_frame(void) { WeatherFog_MatchFrame(); WeatherWind_MatchFrame(); }
 
 #if SDL_VERSION_ATLEAST(2, 0, 18)
 #include "gfx.h"
@@ -400,7 +415,7 @@ extern int Render_ScrollSubpixel(uint16_t *fx, uint16_t *fy);     /* (src/camera
  * frame is drawn: the game may be at the next one by the time this one is shown. */
 static int16_t s_camX, s_camY;
 
-static void weather_camera(void) { ModApi_Camera(&s_camX, &s_camY); }
+static void weather_camera(void) { ModApi_Camera(&s_camX, &s_camY); what_blows(); }
 
 static void weather_draw(void)
 {
@@ -431,7 +446,7 @@ static void weather_draw(void)
     PitchWeather_Draw(NULL, &area, &weather, ModApi_Ticks() / 1000.0);
 }
 #else
-static void weather_camera(void) {}
+static void weather_camera(void) { what_blows(); }
 static void weather_draw(void) {}    /* (an SDL without RenderGeometry) */
 #endif
 
@@ -443,6 +458,9 @@ void ModWeather_FrameDrawn(void)
 
 const ModDef ModDef_weather = {
     .slug = "weather",
+    .init = weather_init,
+    .matchStart = weather_start,
+    .matchFrame = weather_match_frame,
     .frameDrawn = ModWeather_FrameDrawn,
     .spritesEnd = weather_camera,
     .pitchDrawn = ModWeather_PitchDrawn,

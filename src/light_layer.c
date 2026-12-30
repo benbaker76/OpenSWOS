@@ -523,6 +523,40 @@ void ModApi_LightShadeBands(int32_t cell, int32_t x0, int32_t y0, int32_t gw, in
         }
 }
 
+static void glow_row(int32_t x, int32_t y, int32_t n, const float *amount, const float rgb[3], int32_t veil)
+{
+    if (!writable() || y < 0 || y >= L.h)
+        return;
+    if (x < 0) {
+        amount -= x;
+        n += x;
+        x = 0;
+    }
+    if (x + n > L.w)
+        n = L.w - x;
+    if (n <= 0)
+        return;
+    if (veil)
+        touch_shade();
+    L.glowed = 1;
+    uint16_t *s = L.shade + ((size_t)y * L.w + x) * PX, *g = L.glow + ((size_t)y * L.w + x) * PX;
+    float add[PX] = { 0 };
+    for (int32_t c = 0; c < 3; c++)
+        add[CH(c)] = fmaxf(rgb[c], 0.0f) * 65535.0f;
+    for (int32_t i = 0; i < n; i++) {
+        const float a = amount[i], m = veil ? 1.0f - a : 1.0f;
+        for (int32_t c = 0; c < PX; c++) {
+            const float v = (float)g[i * PX + c] * m + add[c] * a;
+            g[i * PX + c] = (uint16_t)(int32_t)(v > 65535.0f ? 65535.0f : v);
+        }
+        if (veil)
+            for (int32_t c = 0; c < PX; c++)
+                s[i * PX + c] = (uint16_t)(int32_t)((float)s[i * PX + c] * m + 0.5f);
+    }
+}
+void ModApi_LightGlowRow(int32_t x, int32_t y, int32_t n, const float *amount, const float rgb[3]) { glow_row(x, y, n, amount, rgb, 0); }
+void ModApi_LightVeilRow(int32_t x, int32_t y, int32_t n, const float *amount, const float rgb[3]) { glow_row(x, y, n, amount, rgb, 1); }
+
 void ModApi_LightGlowPixel(int32_t x, int32_t y, float r, float g, float b)
 {
     if (!writable() || x < 0 || y < 0 || x >= L.w || y >= L.h || !lit_here(x, y))

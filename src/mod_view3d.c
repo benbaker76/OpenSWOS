@@ -26,6 +26,7 @@
 #include "pitch_walls.h"
 #include "floodlights.h"
 #include "goalnet.h"
+#include "weather_fog.h"
 #include "turf.h"
 #include "mods.h"
 #include "view3d.h"
@@ -762,6 +763,33 @@ static void draw_dots(const Cam *k, const View *v, int32_t ground, int32_t *at, 
         Gfx_Geometry(tex, vx, q * 4, idx, q * 6);
 }
 
+/* The Weather mod's fog, over it all: as thick as over the ground seen there. */
+static void draw_fog(const Cam *k, float w, float h)
+{
+    enum { CELL = 8, MAXW = 1024 / CELL + 2, MAXH = 64 };
+    static GfxVertex vx[MAXW * MAXH];
+    static int idx[MAXW * MAXH * 6];
+    float rgb[3];
+    const int32_t cols = (int32_t)w / CELL + 2, rows = (int32_t)h / CELL + 2;
+    if (!WeatherFog_Shown(rgb) || cols > MAXW || rows > MAXH)
+        return;
+    int32_t n = 0;
+    for (int32_t j = 0; j < rows; j++)
+        for (int32_t i = 0; i < cols; i++) {
+            const float x = fminf((float)(i * CELL), w), y = fminf((float)(j * CELL), h);
+            const float Y = y - k->midY, dy = Y * k->D / (k->c * k->D + Y * k->s), dx = (x - k->midX) * (k->D - dy * k->s) / k->D;
+            const SDL_Color c = { (Uint8)(rgb[0] * 255.0f), (Uint8)(rgb[1] * 255.0f), (Uint8)(rgb[2] * 255.0f),
+                                  (Uint8)(WeatherFog_At(k->camX + dx, k->camY + dy) * 255.0f + 0.5f) };
+            vx[j * cols + i] = (GfxVertex){ { k->x0 + x * k->scale, k->y0 + y * k->scale }, c, { 0, 0 } };
+            if (i + 1 < cols && j + 1 < rows) {
+                const int a = j * cols + i, q[6] = { a, a + 1, a + cols + 1, a, a + cols + 1, a + cols };
+                memcpy(&idx[n], q, sizeof q);
+                n += 6;
+            }
+        }
+    Gfx_Geometry(NULL, vx, rows * cols, idx, n);
+}
+
 static void view_present(void)
 {
     const uint8_t *shown = Platform_FrameShown();
@@ -910,6 +938,7 @@ static void view_present(void)
     }
     draw_walls(&k, wall, stood, walls, &wallDone, 1e6f);
     draw_dots(&k, v, 0, &dotAt, 1e6f);
+    draw_fog(&k, (float)v->w, (float)v->h);
 
     /* what the game drew over its match, and its HUD: flat */
     const uint8_t *hud = Platform_HudLayerBuffer();

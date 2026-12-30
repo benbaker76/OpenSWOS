@@ -1068,6 +1068,10 @@ int32_t  ModApi_LightSunBlocked(int32_t x, int32_t y);  /* 1: marked so this fra
 /* What is there so far, r, g, b 0..1: the picture's colour is shown times `shade`, plus `glow`. */
 void     ModApi_LightAt(int32_t x, int32_t y, float shade[3], float glow[3]);
 void     ModApi_LightGlowPixel(int32_t x, int32_t y, float r, float g, float b);
+/* A row at once, as ModApi_LightShadeRow: rgb times amount[i] added to each of the `n` pixels; and a veil of
+ * that colour over them, amount[i] (0..1) thick: what is under it that much less, the glow so far too. */
+void     ModApi_LightGlowRow(int32_t x, int32_t y, int32_t n, const float *amount, const float rgb[3]);
+void     ModApi_LightVeilRow(int32_t x, int32_t y, int32_t n, const float *amount, const float rgb[3]);
 /* An ellipse centred cx, cy, radii rx, ry, turned `angle` radians, full in its middle and fading
  * to nothing at its edge over `soft` (0..1 of the radius). Shade: the picture times r, g, b at its
  * middle; glow: r, g, b added there. */

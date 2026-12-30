@@ -2457,11 +2457,11 @@ void ReplayV2_DrawFrame(void)
             int16_t blitX = (int16_t)(sx - _menu_draw_x_offset);
             /* (a mod's own drawing of it in its place: the frame's column is sx) */
             extern int32_t ModHooks_ReplaySpriteDraw(uint16_t, int16_t, int16_t, int16_t, int16_t);
+            if (s_trace)        /* (before the mods, as the live match's: ReplayTrace_LiveSprite) */
+                trace_sprite(g->ordinal, (int16_t)(blitX + _menu_draw_x_offset), sy);
             if (ModHooks_ReplaySpriteDraw(image, (int16_t)BE_READ_U16(sp + 2), (int16_t)BE_READ_U16(sp + 4), sx, sy))
                 continue;
             DarkenRectangle(image, blitX, sy);
-            if (s_trace)
-                trace_sprite(g->ordinal, (int16_t)(blitX + _menu_draw_x_offset), sy);
         }
     }
 

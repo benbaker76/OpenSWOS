@@ -3,14 +3,44 @@
  "id": "weather",
  "name": "Weather",
  "version": "1.0",
- "author": "C4ppy77 (the effect: github.com/C4ppy77/pitch-weather-SWOS, MIT); OpenSWOS",
- "about": "Rain, drizzle and snow over a match from its pitch, mud trails, splashes.",
+ "author": "C4ppy77 (the effect: github.com/C4ppy77/pitch-weather-SWOS, MIT); gabmartini; OpenSWOS",
+ "about": "Rain, drizzle, snow, fog and wind over a match, with mud trails and splashes.",
  "targets": [
   "sdl"
  ],
  "changes": "cosmetic",
  "default": false,
  "settings": [
+  {
+   "key": "wind",
+   "label": "Wind on dry pitches",
+   "choices": [
+    "on",
+    "strong",
+    "off"
+   ],
+   "default": "on"
+  },
+  {
+   "key": "fog",
+   "label": "Fog",
+   "choices": [
+    "sometimes",
+    "always",
+    "off"
+   ],
+   "default": "sometimes"
+  },
+  {
+   "key": "lightning",
+   "label": "Lightning in the rain",
+   "choices": [
+    "off",
+    "soft",
+    "on"
+   ],
+   "default": "off"
+  },
   {
    "key": "falls",
    "label": "Falls over",
