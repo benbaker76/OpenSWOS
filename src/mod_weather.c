@@ -25,6 +25,7 @@
 #include "game_types.h"
 #include "mod_api.h"
 #include "weather_fog.h"
+#include "weather_snow.h"
 #include "weather_wind.h"
 
 #include <stdlib.h>      /* abs */
@@ -399,16 +400,17 @@ void ModWeather_ReplaySprite(uint16_t image, int16_t left, int16_t top)
 
 /* ---- the weather ---- */
 
-/* (the wind first: the fog lies over what it carries) */
+/* (the wind and the snow first: the fog lies over them) */
 static void what_blows(void)
 {
     float rgb[3];
     WeatherWind_SpritesEnd(WeatherFog_Shown(rgb));
+    WeatherSnow_SpritesEnd();
     WeatherFog_SpritesEnd();
 }
-static void weather_init(void) { WeatherFog_Init(); WeatherWind_Init(); }
-static void weather_start(void) { WeatherFog_MatchStart(); WeatherWind_MatchStart(); }
-static void weather_match_frame(void) { WeatherFog_MatchFrame(); WeatherWind_MatchFrame(); }
+static void weather_init(void) { WeatherFog_Init(); WeatherWind_Init(); WeatherSnow_Init(); }
+static void weather_start(void) { WeatherFog_MatchStart(); WeatherWind_MatchStart(); WeatherSnow_MatchStart(); }
+static void weather_match_frame(void) { WeatherFog_MatchFrame(); WeatherWind_MatchFrame(); WeatherSnow_MatchFrame(); }
 
 #if SDL_VERSION_ATLEAST(2, 0, 18)
 #include "gfx.h"
@@ -448,6 +450,10 @@ static void weather_draw(void)
     }
     if (SDL_strcasecmp(ModApi_Setting("weather", "snow", "soft"), "full") != 0)
         weather.fade = 0.4f;
+    if (weather.kind == PITCH_WEATHER_SNOW) {
+        WeatherSnow_Intensity(weather.intensity);
+        weather.noFlakes = WeatherSnow_OnPitch();   /* (src/weather_snow.c has them, on the pitch) */
+    }
     SDL_Rect area = { 0, 0, 0, 0 };
     Gfx_SpaceSize(&area.w, &area.h);            /* (the picture's: gfx.h) */
     PitchWeather_Draw(NULL, &area, &weather, ModApi_Ticks() / 1000.0);

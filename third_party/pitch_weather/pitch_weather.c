@@ -135,7 +135,7 @@ void PitchWeather_Draw(SDL_Renderer *renderer, const SDL_Rect *area, const Pitch
 
     s_quads = 0;
     if (weather->kind == PITCH_WEATHER_SNOW) {
-        const int count = (int)(120 * weather->intensity);
+        const int count = weather->noFlakes ? 0 : (int)(120 * weather->intensity);
         for (i = 0; i < count; i++) {
             const float radius = (1.2f + 1.8f * random01(i, 5)) * unit;
             /* bigger flakes are nearer, so they fall faster */

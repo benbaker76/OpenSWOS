@@ -665,8 +665,14 @@ its own generator.
   heavy rain, wet rain, soft drizzle, none on the others. Its intensity drifts over the 90
   minutes (the clock's minute) from a seed taken at kick-off from real time. It falls over the
   pitch: the frame's camera, sub-pixel scroll and all, is taken from every drop, which wraps round
-  the screen (`falls = screen`: fixed to the screen, as it was). `snow = soft` draws the flakes at
-  60% of the effect's own opacity (`full`).
+  the screen (`falls = screen`: fixed to the screen, as it was). With `falls = screen`
+  `snow = soft` draws the flakes at 60% of the effect's own opacity (`full`).
+- **The snow** (`src/weather_snow.c`, `falls = pitch`): the effect gives the cold tint and how hard it
+  snows, the flakes are the game's own (`noFlakes`), each with a place on the pitch and a height. One
+  drifts down with a small shadow under it, lands, lies there under the players and melts -- smaller
+  and fainter, 5 to 11 seconds -- then another falls somewhere else. Round the camera only, as the
+  wind's leaves; in the 3D view as `View3D_Dot`s, else in the light layer. `SWOS_SNOW_TEST=1` with
+  `SWOS_MOD_MATCH_TEST=1`: PASS when they fell, landed, melted, and none that lay moved.
 - **The mud.** On a muddy, wet or soft pitch every player leaves footprints: one every 5 pixels
   he moves on the ground, left and right foot either side of his way, none across a jump (a
   restart). They are added and aged at FrameDrawn (so a rollback never doubles them) and
