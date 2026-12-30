@@ -25,6 +25,7 @@ void ModHooks_FrameDrawn(void);
  * ScrollToCurrent) and its sprites are not yet: what is drawn here is under the players. The
  * frame may be one GGPO re-simulates (and never shows), so a hook here only draws. */
 void ModHooks_PitchDrawn(void);
+void ModHooks_PitchPaint(uint8_t *pixels, int32_t stride, int32_t w, int32_t h);
 
 /* A match's player sprites are loaded and not yet recoloured: each team's first set (team 1:
  * sprites 227..327) is the raw art (src/color_sprites.c, ConvertColorsAndTextSprites). Read only. */
@@ -43,6 +44,8 @@ void ModHooks_PlayerDrawn(const struct Sprite *sprite, const struct SpriteGraphi
  * screen is shown again (platform_sdl.c Platform_KeepFrameFresh). */
 void    ModHooks_SpritesBegin(void);
 int32_t ModHooks_SpriteDraw(const struct Sprite *sprite, const struct SpriteGraphics *gfx, int16_t *x, int16_t *y);
+void ModHooks_SpriteOutside(const struct Sprite *sprite, const struct SpriteGraphics *gfx, int16_t x, int16_t y);
+int32_t ModHooks_CameraSprite(const struct SpriteGraphics *gfx, int16_t x, int16_t y);
 void    ModHooks_FrameKept(void);
 
 /* A replay frame (the in-match one, src/highlight.c DrawReplayFrame, or a .SRP's,

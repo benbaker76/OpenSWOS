@@ -2003,6 +2003,15 @@ void DrawSpriteCentered(uint16_t spriteIndex, int16_t x, int16_t y)
     DrawSprite_entry2(spr, x, y);
 }
 
+#ifdef SWOS_SDL_BUILD
+/* The match's sprites outside this frame's picture: only for a mod's drawing (ModDef
+ * spriteOutside). Not on the render stack, so never drawn nor recorded. */
+#define OUTSIDE_MAX 64
+typedef struct { const Sprite *sprite; const SpriteGraphics *gfx; int16_t x, y; } OutsideSprite;
+static OutsideSprite s_outside[OUTSIDE_MAX];
+static int32_t       s_outsideCount;
+#endif
+
 /* ================================================================
  * DrawSpriteInCameraView  (SWOS2.s line 6520)
  *
@@ -2034,6 +2043,13 @@ void DrawSpriteInCameraView(uint16_t spriteIndex, int16_t x, int16_t y)
             return;
     }
 
+#ifdef SWOS_SDL_BUILD
+    {   /* a mod's own drawing of it in its place (mod_hooks.h) */
+        extern int32_t ModHooks_CameraSprite(const SpriteGraphics *, int16_t, int16_t);
+        if (ModHooks_CameraSprite(spr, x, y))
+            return;
+    }
+#endif
     DrawSpriteClipped(spr, x, y);
 }
 
@@ -2071,6 +2087,13 @@ void DrawSpriteHotspotInCameraView(uint16_t spriteIndex, int16_t x, int16_t y)
             return;
     }
 
+#ifdef SWOS_SDL_BUILD
+    {   /* a mod's own drawing of it in its place (mod_hooks.h) */
+        extern int32_t ModHooks_CameraSprite(const SpriteGraphics *, int16_t, int16_t);
+        if (ModHooks_CameraSprite(spr, x, y))
+            return;
+    }
+#endif
     DrawSpriteClipped(spr, x, y);
 }
 
@@ -2117,6 +2140,14 @@ void DrawQueuedSprites(void)
     uint8_t *a2 = (uint8_t *)_renderStackPtr;
 #ifdef SWOS_SDL_BUILD
     { extern void ModHooks_SpritesBegin(void); ModHooks_SpritesBegin(); }   /* (a mod's: mod_hooks.h) */
+    for (int32_t i = 0; i < s_outsideCount; i++) {
+        extern void ModHooks_SpriteOutside(const Sprite *, const SpriteGraphics *, int16_t, int16_t);
+        const OutsideSprite *o = &s_outside[i];
+        const SpriteGraphics *g = o->sprite->teamNumber == 1 || o->sprite->teamNumber == 2
+                                ? (const SpriteGraphics *)PlayerLooks_Graphics(o->sprite, o->gfx) : o->gfx;
+        ModHooks_SpriteOutside(o->sprite, g, o->x, o->y);
+    }
+    s_outsideCount = 0;
 #endif
 
     /* Stack entry on disk: [Sprite *a1][SpriteGraphics *a0][int16 d1][int16 d2]
@@ -2631,6 +2662,12 @@ void BuildSpriteBandAndGeneralRenderStacks(void)
                 if (animVis && g_spriteAnimVisibleCount < SPRITE_ANIMVIS_MAX)
                     g_spriteAnimVisible[g_spriteAnimVisibleCount++] = a1;
             }
+#ifdef SWOS_SDL_BUILD
+            /* outside the picture: a mod whose picture shows more has it (DrawQueuedSprites) */
+            if (!inRenderView && a1->z.s.i < HUD_LAYER_Z_MIN && s_outsideCount < OUTSIDE_MAX &&
+                !Sprite_WalkedOff(a1, a0))
+                s_outside[s_outsideCount++] = (OutsideSprite){ a1, a0, d1, d2 };
+#endif
             if (!inRenderView || Sprite_WalkedOff(a1, a0)) {
                 d7--;
                 if (d7 < 0) break;

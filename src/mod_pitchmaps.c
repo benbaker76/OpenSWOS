@@ -40,6 +40,7 @@
 #include "display.h"            /* MAX_FAN_TILE_INDEX */
 #include "jag_graphics.h"       /* JagGfx_RemapDonated */
 #include "../third_party/tilemapeditor/tilemapeditor.h"
+#include "pitch_walls.h"
 #include "gfx.h"                /* the layers over the players, on either presenter */
 #include "game_types.h"         /* Sprite, SpriteGraphics: the spriteDraw hook's */
 
@@ -1006,6 +1007,20 @@ static void above_draw(void)
 enum { IMG_FLAG_FIRST = 1070, IMG_FLAG_LAST = 1073, IMG_GOAL_TOP = 1091, IMG_GOAL_BOTTOM = 1092,
        IMG_ADVERT_FIRST = 113, IMG_ADVERT_LAST = 136 };     /* (adverts.c: three strips of eight) */
 
+/* A block's picture by itself, for the 3D view (pitch_walls.h); NULL: larger than it takes. */
+#define BLOCK_W 512
+#define BLOCK_H 256
+static const uint8_t *block_alone(int32_t layer, const ta_blit *b, const ta_image8 *img)
+{
+    static uint8_t buf[BLOCK_W * BLOCK_H];
+    if (b->w <= 0 || b->h <= 0 || b->w * TILE_PX > BLOCK_W || b->h * TILE_PX > BLOCK_H)
+        return NULL;
+    memset(buf, 0, sizeof buf);
+    const ta_target8 target = { buf, BLOCK_W, BLOCK_H, BLOCK_W, b->x, b->y };
+    ta_draw_blit8(s_pm.player, layer, b, img, &target);
+    return buf;
+}
+
 static int32_t sorted_layer(const char *name)
 {
     int32_t l;
@@ -1035,8 +1050,12 @@ static int32_t block_instead(uint16_t image, int32_t wx, int32_t wy, int32_t sx,
         if (ModApi_InReplay() || s_advertsLayer < 0)
             return 0;
         layer = s_advertsLayer;
-        if ((image - IMG_ADVERT_FIRST) % 8 != 0)
-            return ta_player_layer_visible(s_pm.player, layer);
+        if ((image - IMG_ADVERT_FIRST) % 8 != 0) {
+            const int32_t out = ta_player_layer_visible(s_pm.player, layer);
+            if (out)
+                View3D_Instead(NULL, 0, 0, 0, 0, 0);
+            return out;
+        }
     } else
         return 0;
     if (layer < 0 || !ta_player_layer_visible(s_pm.player, layer))
@@ -1057,6 +1076,13 @@ static int32_t block_instead(uint16_t image, int32_t wx, int32_t wy, int32_t sx,
         img[i].height = s_pm.imageH[i];
         img[i].stride = s_pm.imageW[i];
         img[i].transparent = s_pm.map->transparent;
+    }
+    if (View3D_Active()) {
+        const uint8_t *alone = block_alone(layer, &b[best], img);
+        if (!alone)
+            return 0;
+        View3D_Instead(alone, BLOCK_W, b[best].w * TILE_PX, b[best].h * TILE_PX, b[best].x, b[best].y);
+        return 1;
     }
     ModApi_ScreenSize(&w, &h);
     {
@@ -1178,6 +1204,15 @@ static void sorted_flush(int32_t y)
         img[i].stride = s_pm.imageW[i];
         img[i].transparent = s_pm.map->transparent;
     }
+    if (View3D_Active()) {              /* (it sorts them itself) */
+        for (; s_pendNext < s_pendN; s_pendNext++) {
+            const ta_blit *b = &s_pend[s_pendNext];
+            const uint8_t *alone = block_alone(s_pendLayer[s_pendNext], b, img);
+            if (alone)
+                View3D_Stand(alone, BLOCK_W, b->w * TILE_PX, b->h * TILE_PX, b->x, b->y, b->anchor_y, b->anchor_y);
+        }
+        return;
+    }
     if (!s_haveO) {                     /* (no sprite yet: the camera's) */
         int16_t cx = 0, cy = 0;
         ModApi_Camera(&cx, &cy);
@@ -1267,6 +1302,35 @@ static int32_t bench_point(int32_t top, int16_t *x, int16_t *y, ModBenchSteps *s
     bench_prop(o, "swos:column-dy", &steps->columnDy);
     bench_prop(o, "swos:arrow-dx", &steps->arrowDx);
     return 1;
+}
+
+/* What stands up from the pitch in a picture that tilts it (src/mod_view3d.c): the rectangles named
+ * "wall" and "tier" on the map's shown object layers, each the painted area; swos:height, how high.
+ * docs/PITCH_MAPS.md "Walls". Their number; -1: the map marks none, the game's own. */
+int32_t PitchMap_Walls(PitchWall *out, int32_t max)
+{
+    int32_t n = 0, any = 0;
+    if (!PitchMap_Active() || !s_pm.player || !s_pm.map)
+        return -1;
+    for (int32_t i = 0; i < s_pm.map->layer_count; i++) {
+        const ta_layer *l = &s_pm.map->layers[i];
+        if (l->type != TA_LAYER_OBJECT || !ta_player_layer_visible(s_pm.player, i))
+            continue;
+        for (int32_t k = 0; k < l->object_count; k++) {
+            const ta_object *o = &l->objects[k];
+            const int32_t tier = o->name && strcmp(o->name, "tier") == 0;
+            if (!o->visible || !o->name || (!tier && strcmp(o->name, "wall") != 0))
+                continue;
+            any = 1;                    /* (a point named so: no walls at all) */
+            if (o->point || o->width <= 0 || o->height <= 0 || n >= max)
+                continue;
+            out[n] = (PitchWall){ (int16_t)(o->x + l->offset_x), (int16_t)(o->y + l->offset_y),
+                                  (int16_t)o->width, (int16_t)o->height, 0, (int16_t)tier };
+            bench_prop(o, "swos:height", &out[n].up);
+            n++;
+        }
+    }
+    return any ? n : -1;
 }
 
 /* ---- the hooks ---- */

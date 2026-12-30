@@ -208,14 +208,43 @@ void ModApi_Camera(int16_t *x, int16_t *y)
     *y = (int16_t)Render_CameraY();
 }
 
+#ifdef SWOS_SDL_BUILD
+static struct { uint8_t *pixels; int32_t stride, w, h; } s_lent;
+void ModApi_LendFrame(uint8_t *pixels, int32_t stride, int32_t w, int32_t h)
+{
+    s_lent.pixels = pixels;
+    s_lent.stride = stride;
+    s_lent.w = w;
+    s_lent.h = h;
+}
+int32_t ModApi_PitchTilted(void)
+{
+    extern int32_t View3D_Active(void);
+    return View3D_Active();
+}
+#endif
+
 void ModApi_ScreenSize(int32_t *w, int32_t *h)
 {
+#ifdef SWOS_SDL_BUILD
+    if (s_lent.pixels) {
+        *w = s_lent.w;
+        *h = s_lent.h;
+        return;
+    }
+#endif
     *w = _screen_width;
     *h = _screen_height;
 }
 
 uint8_t *ModApi_Frame(int32_t *stride)
 {
+#ifdef SWOS_SDL_BUILD
+    if (s_lent.pixels) {
+        *stride = s_lent.stride;
+        return s_lent.pixels;
+    }
+#endif
     *stride = FRONTBUFFER_ROW_STRIDE_BYTES;
     return (uint8_t *)(uintptr_t)_frontbufferBasePtr;
 }

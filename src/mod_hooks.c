@@ -152,6 +152,11 @@ void ModHooks_PitchDrawn(void)
     EACH(pitchDrawn) (*m_)->pitchDrawn();
 }
 
+void ModHooks_PitchPaint(uint8_t *pixels, int32_t stride, int32_t w, int32_t h)
+{
+    EACH(pitchPaint) (*m_)->pitchPaint(pixels, stride, w, h);
+}
+
 void ModHooks_PlayerSetsRaw(void)
 {
     EACH(playerSetsRaw) (*m_)->playerSetsRaw();
@@ -190,6 +195,18 @@ int32_t ModHooks_SpriteDraw(const Sprite *sprite, const SpriteGraphics *gfx, int
     EACH(spriteDraw) out |= (*m_)->spriteDraw(sprite, gfx, x, y);
     if (!out && sprite && advert_on_training_ground((uint16_t)sprite->imageIndex))
         out = 1;
+    return out;
+}
+
+void ModHooks_SpriteOutside(const Sprite *sprite, const SpriteGraphics *gfx, int16_t x, int16_t y)
+{
+    EACH(spriteOutside) (*m_)->spriteOutside(sprite, gfx, x, y);
+}
+
+int32_t ModHooks_CameraSprite(const SpriteGraphics *gfx, int16_t x, int16_t y)
+{
+    int32_t out = 0;
+    EACH(cameraSprite) out |= (*m_)->cameraSprite(gfx, x, y);
     return out;
 }
 
