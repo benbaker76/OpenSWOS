@@ -17,6 +17,7 @@
 #include "save_filename.h"   /* the save folder's listing: SAVE_LIST_* */
 #include "string_utils.h"
 #include "display.h"
+#include "swos_io.h"     /* SaveBlock */
 #include "swos_types.h"  /* uintptr_t */
 
 /* ---- External globals (from SWOS2.s data) ---- */
@@ -373,6 +374,15 @@ int16_t CAssetSys_DispatchWrite(uint16_t opcode, void *filename, void *src, uint
 
     return result;
 }
+
+#ifndef SWOS_SDL_BUILD
+/* WriteFile for a file held in blocks (swos_io.h) */
+int16_t AssetSys_SaveBlocks(uint8_t *filename, const SaveBlock *first)
+{
+    assetSysPrepCopyParams(filename);
+    return (int16_t)Resload_SaveBlocks(assetFilename, first);
+}
+#endif
 
 /* ================================================================
  * AssetSys_InitDiskImageSources  (replaces asm wrapper)

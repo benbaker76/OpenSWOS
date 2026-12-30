@@ -121,7 +121,7 @@ euro, pound. It starts on the default above. The career save always carries it (
 force while a career is played (`Currency_Apply`, run again when `_gameType` changes); friendlies and
 competitions show the default. **The sign only: no amount is converted, and a save's amounts are its
 world's own money** -- pounds in 96/97, euros in World 2026-27 -- so an exchange rate would start
-from that. SDL only: the Amiga has no button and shows the default, but keeps a save's choice.
+from that. The button is SDL only; the Amiga shows a save's sign and keeps it.
 
 The supported languages (`en/de/es/fr/it/nl`) need only these three: `£` (UK English),
 `$` (US English), and `€` for the five Eurozone languages (de/es/it/fr/nl). No other

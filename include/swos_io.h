@@ -143,6 +143,19 @@ void *swos_io_alloc(uint32_t sz);
 void *swos_io_realloc(void *p, uint32_t new_sz);
 void  swos_io_free(void *p);
 
+#ifndef SWOS_SDL_BUILD
+/* The Amiga's big saves: the text in blocks, written one after another into one file
+ * (save_format_json.c). 0, or a filesystem error code. */
+typedef struct SaveBlock {
+    struct SaveBlock *next;
+    uint32_t used, cap;
+    uint8_t  data[];
+} SaveBlock;
+int16_t  AssetSys_SaveBlocks(uint8_t *filename, const SaveBlock *first);    /* asset_sys.c */
+uint32_t Resload_SaveBlocks(uint8_t *name, const SaveBlock *first);         /* resload.c */
+int32_t  Resload_UnderWhdload(void);
+#endif
+
 /* ---- Minimal portable formatter ----
  *
  * Supports `%s` (NUL-terminated string), `%d` (signed int, base 10),

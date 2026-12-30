@@ -51,7 +51,7 @@ static uint8_t currency_default(void)
  * The sign alone: the amounts are never converted, and a save's stay in its world's own money (pounds
  * in 96/97, euros in World 2026-27) whatever the sign. 0: not chosen -- the default above
  * (SWOS.ini's, or a euro world's). In force while a career is played (_gameType); friendlies and
- * competitions show the default. The Amiga shows the pound and carries the choice through its saves. */
+ * competitions show the default. The Amiga has no button for it, but shows a career's own. */
 static uint8_t s_careerSym;
 
 uint8_t Currency_Career(void) { return s_careerSym ? s_careerSym : currency_default(); }
@@ -86,12 +86,8 @@ void Currency_SetCareerName(const char *name)
 void Currency_Apply(void)
 {
     extern char _a1k[], _a0m[], _a01m[];
-#ifdef SWOS_SDL_BUILD
     extern uint16_t _gameType;
     const uint8_t sym = _gameType == 4 /* GAME_TYPE_CAREER */ ? Currency_Career() : currency_default();
-#else
-    const uint8_t sym = currency_default();
-#endif
     _aPound[0] = sym;
     _a1k[0] = _a0m[0] = _a01m[0] = (char)sym;
 }

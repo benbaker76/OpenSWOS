@@ -574,6 +574,7 @@ int SaveJson_BufferIsJson(const uint8_t *buf, uint32_t size)
 
 /* ---------- mjson print sink: writes to a heap-grown buffer ---------- */
 
+#ifdef SWOS_SDL_BUILD
 typedef struct {
     char    *ptr;
     size_t   len;
@@ -622,14 +623,109 @@ static void json_out_reserve(JsonOutBuf *o, size_t want)
     o->ptr[0] = '\0';
 }
 
+static int16_t json_out_write(uint8_t *filename, JsonOutBuf *o)
+{
+    int16_t r = WriteFile(filename, (uint8_t *)o->ptr, (uint32_t)o->len);
+    swos_io_free(o->ptr);
+    o->ptr = NULL;
+    return r;
+}
+
+static void json_out_free(JsonOutBuf *o)
+{
+    if (o->ptr)
+        swos_io_free(o->ptr);
+    o->ptr = NULL;
+}
+
+#else
+/* The Amiga keeps the text in small blocks: with the 8 MB of fast RAM the game asks for, about
+ * 1.5 MB is left beside it, and one block of a career's size next to the one it grew from did
+ * not fit -- no career could be saved (2026-12-29). Blocks need the text's own size and no
+ * more, from wherever memory is free, chip RAM too. The file is opened only when the whole
+ * text is there (Resload_SaveBlocks), so running out leaves the old save as it was. */
+#define JSON_BLOCK_BIG   0x8000u
+#define JSON_BLOCK_SMALL 0x1000u
+#define JSON_BLOCK_WHD   0x40000u    /* every write under WHDLoad may bring the system back: few */
+
+typedef struct {
+    SaveBlock *first, *last;
+    size_t     len;
+    int        oom;
+    void      *spare;       /* AmigaDOS's, for the writing: given back just before it */
+} JsonOutBuf;
+
+static int json_out_emit(const char *chunk, int chunk_len, void *ud)
+{
+    JsonOutBuf *o = (JsonOutBuf *)ud;
+    uint32_t left = chunk_len > 0 ? (uint32_t)chunk_len : 0u;
+    if (o->oom) return 0;
+    if (!o->spare && !(o->spare = swos_io_alloc(JSON_BLOCK_BIG))) { o->oom = 1; return 0; }
+    while (left) {
+        SaveBlock *b = o->last;
+        uint32_t n;
+        if (!b || b->used == b->cap) {
+            uint32_t want = Resload_UnderWhdload() ? JSON_BLOCK_WHD : JSON_BLOCK_BIG;
+            b = (SaveBlock *)swos_io_alloc(want);
+            if (!b && want > JSON_BLOCK_BIG) {
+                want = JSON_BLOCK_BIG;
+                b = (SaveBlock *)swos_io_alloc(want);
+            }
+            if (!b) {
+                want = JSON_BLOCK_SMALL;
+                b = (SaveBlock *)swos_io_alloc(want);
+            }
+            if (!b) { o->oom = 1; return 0; }
+            b->next = NULL;
+            b->used = 0;
+            b->cap = want - (uint32_t)sizeof(SaveBlock);
+            if (o->last) o->last->next = b;
+            else         o->first = b;
+            o->last = b;
+        }
+        n = b->cap - b->used;
+        if (n > left) n = left;
+        memcpy(b->data + b->used, chunk, n);
+        b->used += n;
+        o->len += n;
+        chunk += n;
+        left -= n;
+    }
+    return chunk_len;
+}
+
+static void json_out_reserve(JsonOutBuf *o, size_t want) { (void)o; (void)want; }
+
+static void json_out_free(JsonOutBuf *o)
+{
+    swos_io_free(o->spare);
+    o->spare = NULL;
+    while (o->first) {
+        SaveBlock *next = o->first->next;
+        swos_io_free(o->first);
+        o->first = next;
+    }
+    o->last = NULL;
+}
+
+static int16_t json_out_write(uint8_t *filename, JsonOutBuf *o)
+{
+    int16_t r;
+    swos_io_free(o->spare);
+    o->spare = NULL;
+    r = AssetSys_SaveBlocks(filename, o->first);
+    json_out_free(o);
+    return r;
+}
+#endif
+
 /* A save that failed must say so: it used to return 1 silently, which read as "saved"
  * until the load screen showed no file (the Amiga .CAR report, 2026-10-27). */
 extern void ShowErrorMenu(uint8_t *errorTextStr);
 static int16_t json_out_fail_oom(JsonOutBuf *o)
 {
     static uint8_t msg[] = "NOT ENOUGH MEMORY TO SAVE";
-    if (o->ptr)
-        swos_io_free(o->ptr);
+    json_out_free(o);
     ShowErrorMenu(msg);
     return 1;
 }
@@ -7162,10 +7258,10 @@ static void load_ctx_stage(const char *src, int src_size, const char *key,
 
 int16_t SaveJson_WriteCareer(uint8_t *filename)
 {
-    JsonOutBuf out = { NULL, 0, 0, 0 };
+    JsonOutBuf out = { 0 };
 
     /* A career / season JSON is megabyte-class (.SEA ~0.8 MB, .CAR ~1.2 MB): reserved at once,
-     * so the Amiga never pays growing's old + new transient. */
+     * so it never grows (the Amiga keeps blocks instead: JsonOutBuf). */
     json_out_reserve(&out, 0x1C0000);
 
     /* Reset string pool — emit_str_pool_field consumers (the four
@@ -8049,13 +8145,12 @@ int16_t SaveJson_WriteCareer(uint8_t *filename)
     SAVE_LAP("mods");
     json_out_emit("\n}\n", 3, &out);
 
-    if (out.oom || !out.ptr)
+    if (out.oom || !out.len)
         return json_out_fail_oom(&out);
 
     SAVE_LAP("close");
-    int16_t result = WriteFile(filename, (uint8_t *)out.ptr, (uint32_t)out.len);
+    int16_t result = json_out_write(filename, &out);
     SAVE_LAP("write_file");
-    swos_io_free(out.ptr);
     if (result != 0) {
         ShowFsErrorByCode((uint16_t)result);
         return 1;
@@ -9781,7 +9876,7 @@ static int diy_stage_is_league(const DIYCompetitionEx *stage)
  * layout, only the file_kind string differs. */
 static int16_t write_competition_buf(uint8_t *filename, const char *kind)
 {
-    JsonOutBuf out = { NULL, 0, 0, 0 };
+    JsonOutBuf out = { 0 };
 
     /* Pool reset — see comment in SaveJson_WriteCareer. */
     string_pool_reset();
@@ -9949,10 +10044,9 @@ static int16_t write_competition_buf(uint8_t *filename, const char *kind)
     }
     json_out_emit("]\n}\n", 4, &out);
 
-    if (out.oom || !out.ptr)
+    if (out.oom || !out.len)
         return json_out_fail_oom(&out);
-    int16_t r = WriteFile(filename, (uint8_t *)out.ptr, (uint32_t)out.len);
-    swos_io_free(out.ptr);
+    int16_t r = json_out_write(filename, &out);
     if (r != 0) {
         ShowFsErrorByCode((uint16_t)r);
         return 1;
@@ -10807,7 +10901,7 @@ int16_t SaveJson_WriteHighlights(uint8_t *filename)
     uint16_t num_goals = _hilNumGoals;
     uint32_t data_size = HIL_HEADER_SIZE + (uint32_t)num_goals * HIL_SCENE_SIZE;
 
-    JsonOutBuf out = { NULL, 0, 0, 0 };
+    JsonOutBuf out = { 0 };
     string_pool_reset();
 
     PROF_START(header);
@@ -10871,18 +10965,17 @@ int16_t SaveJson_WriteHighlights(uint8_t *filename)
     json_out_emit("]\n}\n", 4, &out);
     PROF_END(scenes, "highlights-write");
 
-    if (out.oom || !out.ptr)
+    if (out.oom || !out.len)
         return json_out_fail_oom(&out);
 
     PROF_START(write_file);
-    int16_t r = WriteFile(filename, (uint8_t *)out.ptr, (uint32_t)out.len);
+    int16_t r = json_out_write(filename, &out);
     PROF_END(write_file, "highlights-write");
 
 #ifdef SWOS_SAVE_FORMAT_JSON_PROFILE
     SWOS_DBG("[json-prof-highlights-write] file_size: %u bytes\n",
             (unsigned)out.len);
 #endif
-    swos_io_free(out.ptr);
     if (r != 0) {
         ShowFsErrorByCode((uint16_t)r);
         return 1;
@@ -11048,7 +11141,7 @@ int16_t SaveJson_LoadHighlights(uint8_t *filename, const uint8_t *src_unused,
 
 static int16_t write_tactics_buf(uint8_t *filename, const uint8_t *src)
 {
-    JsonOutBuf out = { NULL, 0, 0, 0 };
+    JsonOutBuf out = { 0 };
 
     mjson_printf(json_out_emit, &out,
         "{\n  %Q:%d,\n  %Q:%Q,\n  ",
@@ -11093,10 +11186,9 @@ static int16_t write_tactics_buf(uint8_t *filename, const uint8_t *src)
                  "ball_out_of_play_tactics",
                  (unsigned)src[offsetof(TeamTactics, ballOutOfPlayTactics)]);
 
-    if (out.oom || !out.ptr)
+    if (out.oom || !out.len)
         return json_out_fail_oom(&out);
-    int16_t r = WriteFile(filename, (uint8_t *)out.ptr, (uint32_t)out.len);
-    swos_io_free(out.ptr);
+    int16_t r = json_out_write(filename, &out);
     if (r != 0) {
         ShowFsErrorByCode((uint16_t)r);
         return 1;

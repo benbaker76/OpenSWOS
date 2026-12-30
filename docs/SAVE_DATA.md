@@ -136,6 +136,19 @@ the binary read path is NOT legacy and must not be removed. Do not fold
 
 ---
 
+## Writing a save on the Amiga (2026-12-29)
+
+A career is about 1.5 MB of JSON, which is nearly all the memory the game leaves on an Amiga with
+8 MB of fast RAM. The text is built in blocks (`JsonOutBuf`, `src/save_format_json.c`: 32 KB, chip
+RAM too when fast is short) and written one after another into one file (`file_SaveBlocks`,
+`src/resload.c`); the PC keeps one buffer. The file is opened only once the whole text is there:
+NOT ENOUGH MEMORY TO SAVE leaves the old save as it was. Loading still reads the file whole.
+
+Under WHDLoad the blocks are 256 KB (`resload_SaveFileOffset`: each write may bring the system
+back, seconds each time). **Its memory is the Slave's `HEAP_SIZE`, 1 MB: too little for a career**, to load
+(FILE SAVED BY DIFFERENT S.W.O.S. VERSION) or to save. With `$180000` both work, but WHDLoad then
+wants 8.1 MB of fast RAM: on an 8 MB machine it starts from a bare system only.
+
 ## .CAR / .SEA — career save
 
 The career save is a **raw memory dump** of the careerFileBuffer overlay

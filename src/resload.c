@@ -475,6 +475,7 @@ uint8_t KBHook(void) { return 0; }
  */
 #include "resload.h"
 #include "display.h"
+#include "swos_io.h"      /* SaveBlock */
 
 /* ---- Hardware register addresses (resload-specific, not in display.h) ---- */
 #define ADKCON_ADDR    0x00DFF09Eu
@@ -1029,7 +1030,7 @@ static inline int whd(void) { return whd_hook.resload != 0; }
 
 /* resload functions by their offset from the base (WHDLoad's autodoc, as in
  * asm/whdload/whdload_api.i): GetFileSize $24, LoadFile $08, SaveFile $0C,
- * DeleteFile $58, ListFiles $14, Abort $04. D0-D1/A0-A1 are scratch, the rest kept. */
+ * SaveFileOffset $38, DeleteFile $58, ListFiles $14, Abort $04. D0-D1/A0-A1 are scratch, the rest kept. */
 
 static inline uint32_t whd_GetFileSize(const uint8_t *name)
 {
@@ -1060,6 +1061,19 @@ static inline uint32_t whd_SaveFile(uint32_t n, const uint8_t *name, const uint8
     register const uint8_t *_a1 __asm("a1") = src;
     __asm volatile ("jsr 0x0C(%%a2)"
         : "+r"(_d0), "+r"(_a0), "+r"(_a1) : "r"(_a2) : "d1", "cc", "memory");
+    return _d0;
+}
+
+/* $38: write at an offset; one at the file's end appends (d1 comes back an error code) */
+static inline uint32_t whd_SaveFileOffset(uint32_t n, uint32_t offset, const uint8_t *name, const uint8_t *src)
+{
+    register void *_a2 __asm("a2") = (void *)whd_hook.resload;
+    register uint32_t _d0 __asm("d0") = n;
+    register uint32_t _d1 __asm("d1") = offset;
+    register const uint8_t *_a0 __asm("a0") = name;
+    register const uint8_t *_a1 __asm("a1") = src;
+    __asm volatile ("jsr 0x38(%%a2)"
+        : "+r"(_d0), "+r"(_d1), "+r"(_a0), "+r"(_a1) : "r"(_a2) : "cc", "memory");
     return _d0;
 }
 
@@ -1303,9 +1317,7 @@ static void swap_int2_to_os(void)
     *vec = S_SavedInt2;
 }
 
-#ifdef SWOS_OS_ALIVE
 int32_t Resload_UnderWhdload(void) { return whd(); }
-#endif
 
 /* Swap interrupt vector 2 back to game handler */
 static void swap_int2_to_game(void)
@@ -1988,6 +2000,36 @@ static void file_SaveFile(uint32_t fileSize, uint8_t *name, uint8_t *src)
     size = fileSize;
 }
 
+/* A list of blocks written as one file (a JSON save: save_format_json.c). 0, or 0xDD (DISK FULL)
+ * when it could not all be written. */
+static uint32_t file_SaveBlocks(uint8_t *name, const SaveBlock *b)
+{
+    uint32_t ok = 1, at = 0;
+    disable_vblank_and_wait();
+    swap_int2_to_os();
+    name = make_data_path(name);
+    if (whd()) {
+        for (; b && ok; b = b->next) {
+            ok = (at ? whd_SaveFileOffset(b->used, at, name, b->data)
+                     : whd_SaveFile(b->used, name, b->data)) != 0;
+            at += b->used;
+        }
+    } else {
+        void *dosBase = (void *)S_DosBase;
+        uint32_t handle = os_DosOpen(dosBase, name, MODE_NEWFILE);
+        ok = handle != 0;
+        for (; b && ok; b = b->next) {
+            ok = (uint32_t)os_DosWrite(dosBase, handle, (void *)b->data, b->used) == b->used;
+            at += b->used;
+        }
+        if (handle) os_DosClose(dosBase, handle);
+    }
+    swap_int2_to_game();
+    enable_vblank();
+    size = at;
+    return ok ? 0u : 0xDDu;
+}
+
 static void file_Deletefile(uint8_t *name)
 {
     disable_vblank_and_wait();
@@ -2133,6 +2175,12 @@ static uint32_t rob_save(uint8_t *name, uint8_t *src, uint32_t fileSize)
     file_SaveFile(fileSize, name, src);
     _rnl_d1_return = size;
     return 0;
+}
+
+/* rob_save for a list of blocks */
+uint32_t Resload_SaveBlocks(uint8_t *name, const SaveBlock *first)
+{
+    return file_SaveBlocks(fix_filename(name), first);
 }
 
 static uint32_t rob_delete(uint8_t *name)
