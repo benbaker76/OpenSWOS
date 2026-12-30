@@ -1,0 +1,22 @@
+diff --git a/src/joystick/iphoneos/SDL_mfijoystick.m b/src/joystick/iphoneos/SDL_mfijoystick.m
+--- a/src/joystick/iphoneos/SDL_mfijoystick.m
++++ b/src/joystick/iphoneos/SDL_mfijoystick.m
+@@ -1996,2 +1996,11 @@ SDL_bool IOS_SupportedHIDDevice(IOHIDDeviceRef device)
+             if ([GCController supportsHIDDevice:device]) {
++                /* GameController claims the Ultimate 2C Wired in HID mode without
++                 * exposing a GCController on macOS 27. Let IOKit handle it. */
++                NSNumber *vendor = (__bridge NSNumber *)IOHIDDeviceGetProperty(device, CFSTR(kIOHIDVendorIDKey));
++                if (vendor.intValue == USB_VENDOR_8BITDO) {
++                    NSNumber *product = (__bridge NSNumber *)IOHIDDeviceGetProperty(device, CFSTR(kIOHIDProductIDKey));
++                    if (product.intValue == USB_PRODUCT_8BITDO_ULTIMATE_2C_WIRED) {
++                        return SDL_FALSE;
++                    }
++                }
+                 return SDL_TRUE;
+diff --git a/src/joystick/usb_ids.h b/src/joystick/usb_ids.h
+--- a/src/joystick/usb_ids.h
++++ b/src/joystick/usb_ids.h
+@@ -61,2 +61,3 @@
+ #define USB_PRODUCT_8BITDO_XBOX_CONTROLLER1               0x2002 /* Ultimate Wired Controller for Xbox */
++#define USB_PRODUCT_8BITDO_ULTIMATE_2C_WIRED              0x301d /* HID mode */
+ #define USB_PRODUCT_8BITDO_XBOX_CONTROLLER2               0x3106 /* Ultimate Wireless / Pro 2 Wired Controller */

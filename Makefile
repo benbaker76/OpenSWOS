@@ -1113,12 +1113,23 @@ define INFO_PLIST_CONTENT
 endef
 export INFO_PLIST_CONTENT
 
+# Bundle the tested SDL for releases. An explicit framework path still lets
+# developers compare with an unmodified SDL without a network fetch.
+ifneq ($(origin SDL2_MACOS_FW),command line)
+SDL2_BUNDLE_DIR := build/sdl2-macos/$(MACOS_MIN)
+macos-app: $(SDL2_BUNDLE_DIR)/SDL2.framework/SDL2
+	$(MAKE) macos-app SDL2_MACOS_FW=$(SDL2_BUNDLE_DIR)
+
+$(SDL2_BUNDLE_DIR)/SDL2.framework/SDL2: scripts/build_sdl2_macos.sh packaging/macos/SDL2-ultimate-2c.patch \
+        scripts/macos_joypad_test.sh tests/macos_joypad.m
+	MACOS_MIN=$(MACOS_MIN) scripts/build_sdl2_macos.sh
+else
 macos-app: macos-universal
 	@test "$$(uname -s)" = Darwin || { \
 	    echo "macos-app: must run on macOS (got $$(uname -s))" >&2; \
 	    exit 1; }
 	@echo "==> [macos-app] Assembling $(BINDIR)/SWOS.app"
-	@APP=$(BINDIR)/SWOS.app; \
+	@set -e; APP=$(BINDIR)/SWOS.app; \
 	  rm -rf $$APP; \
 	  mkdir -p $$APP/Contents/MacOS \
 	           $$APP/Contents/Frameworks \
@@ -1130,7 +1141,7 @@ macos-app: macos-universal
 	    echo "    bundling SDL2.framework from $(SDL2_MACOS_FW)"; \
 	    cp -R "$(SDL2_MACOS_FW)/SDL2.framework" $$APP/Contents/Frameworks/; \
 	  else \
-	    echo "    WARNING: SDL2.framework not found — user will need to install it system-wide" >&2; \
+	    echo "    ERROR: missing SDL2.framework" >&2; exit 1; \
 	  fi; \
 	  echo "    copying $$(scripts/stage_runtime.sh $$APP/Contents/Resources \
 	        data grafs grafs_aga grafs_dos grafs_2020 grafs_arcade grafs_jag sound sound_dos data_json setup mods)"; \
@@ -1147,3 +1158,4 @@ macos-app: macos-universal
 	  echo ""; \
 	  echo "    Run:        open $$APP"; \
 	  echo "    Release: scripts/build_macos.sh (the setup inside, signed, notarized, the DMG)"
+endif
