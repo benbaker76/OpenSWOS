@@ -49,6 +49,8 @@
 #define BALL_SHADOW 1069                /* ball_physics.c SPR_BALL_SHADOW, _ballMovingFrameIndices */
 #define BALL_FIRST  1065
 #define BALL_LAST   1068
+#define ADVERT_FIRST 113                /* a changing board's strips (adverts.c) */
+#define ADVERT_LAST  136
 #define HUD_Z     8000                  /* sprites.c HUD_LAYER_Z_MIN */
 
 extern uint8_t *_s_pitchFullPtrs[];
@@ -135,11 +137,33 @@ static int32_t view_add(const SpriteGraphics *g, float gx, float gy, float left,
     return 1;
 }
 
+static int32_t the_walls(PitchWall *w);
+#define MAX_WALLS 64
+
+/* A strip of a board that is changing, painted at the world's x, y: on the wall painted there. */
+static int32_t view_advert(const SpriteGraphics *g, int32_t x, int32_t y)
+{
+    PitchWall w[MAX_WALLS];
+    const int32_t n = SDL_strcasecmp(ModApi_Setting(SLUG, "walls", "on"), "off") != 0 ? the_walls(w) : 0;
+    const float gx = (float)x + (float)g->pixWidth / 2.0f;
+    int32_t foot = y + g->nlines, flat = 1;
+    for (int32_t i = 0; i < n; i++)
+        if (!w[i].tier && w[i].w >= w[i].h && y >= w[i].y - 2 && y < w[i].y + w[i].h &&
+            gx >= (float)w[i].x && gx < (float)(w[i].x + w[i].w))
+            foot = w[i].y + w[i].h, flat = 0;
+    if (!view_add(g, gx, (float)foot, (float)x - gx, (float)(y - foot), (float)foot, 0))
+        return 0;
+    s_cur->item[s_cur->n - 1].flat = (uint8_t)flat;
+    return 1;
+}
+
 static int32_t view_sprite(const struct Sprite *s, const struct SpriteGraphics *g, int16_t *x, int16_t *y)
 {
     extern int _menu_draw_x_offset;
     if (!s_cur || !g || s->z.s.i >= HUD_Z)
         return 0;
+    if (g->ordinal >= ADVERT_FIRST && g->ordinal <= ADVERT_LAST)
+        return view_advert(g, *x + _menu_draw_x_offset + s_cur->camX, *y + s_cur->camY);
     /* (a height below the ground only sorts it -- the ball's shadow, -10: it lies there) */
     const float z = s->z.s.i > 0 ? (float)s->z.s.i : 0.0f;
     const float left = (float)-g->centerX, top = (float)-g->centerY - z;
@@ -172,6 +196,8 @@ static int32_t view_replay_sprite(uint16_t image, int16_t left, int16_t top, int
     const SpriteGraphics *g = ((SpriteGraphics **)_spriteGraphicsPtr)[image];
     if (!g)
         return 0;
+    if (image >= ADVERT_FIRST && image <= ADVERT_LAST)
+        return view_advert(g, screenX + s_cur->camX, screenY + s_cur->camY);
     /* (drawn in the recording's order; it has no heights: a player stands where his feet are) */
     const float gx = (float)(screenX + s_cur->camX + g->centerX), y = (float)(screenY + s_cur->camY);
     if (image != BALL_SHADOW && (image < BALL_FIRST || image > BALL_LAST))
@@ -228,7 +254,6 @@ static const PitchWall k_walls[] = {
     { 55, 800, 569, 8, 0, 0 },          /* the near fence */
     /* (not the near stand: seen from behind and above, it is as painted) */
 };
-#define MAX_WALLS 64
 #define GRASS_Y   250                   /* clean grass on every pitch, between the lines */
 
 static int32_t the_walls(PitchWall *w)
@@ -386,11 +411,13 @@ static void draw_wall(const Cam *k, const PitchWall *w, const Stood *s)
     strip_draw();
 }
 
-static void draw_ground(const Cam *k, int32_t rows)
+/* The ground. `between`: once more, half seen, from halfway to the next row where a row of the
+ * screen passes over most of a texel -- else the far lines, a pixel thick, come and go. */
+static void draw_ground(const Cam *k, int32_t rows, int32_t between)
 {
     static GfxVertex v[4096 * 2];
     static int idx[4096 * 6];
-    const SDL_Color white = { 255, 255, 255, 255 };
+    const SDL_Color white = { 255, 255, 255, (Uint8)(between ? 128 : 255) };
     int32_t n = 0, ni = 0;
     if (rows > 4095) rows = 4095;
     for (int32_t i = 0; i <= rows; i++) {
@@ -403,8 +430,11 @@ static void draw_ground(const Cam *k, int32_t rows)
         const float xl = k->x0 + (k->midX - k->camX * f) * k->scale;
         const float xr = k->x0 + (k->midX + ((float)PITCH_W - k->camX) * f) * k->scale;
         const float y = k->y0 + (k->midY + Y) * k->scale;
-        v[n * 2]     = (GfxVertex){ { xl, y }, white, { 0.0f, wy / PITCH_H } };
-        v[n * 2 + 1] = (GfxVertex){ { xr, y }, white, { 1.0f, wy / PITCH_H } };
+        const float step = 2.0f * k->midY / (float)rows * k->D * k->D * k->c / (den * den);  /* texels a row */
+        const float v_ = (wy + (!between ? 0.0f : step >= 1.0f ? step / 2.0f
+                                : step > 0.6f ? (step - 0.6f) * 1.25f : 0.0f)) / PITCH_H;
+        v[n * 2]     = (GfxVertex){ { xl, y }, white, { 0.0f, v_ } };
+        v[n * 2 + 1] = (GfxVertex){ { xr, y }, white, { 1.0f, v_ } };
         if (n) {
             const int a = (n - 1) * 2;
             const int q[6] = { a, a + 1, a + 3, a, a + 3, a + 2 };
@@ -474,7 +504,10 @@ static void view_present(void)
         Gfx_FillRect(&(SDL_FRect){ px, py, pw, ph },
                      (SDL_Color){ (uint8_t)(g[0] / 5), (uint8_t)(g[1] / 5), (uint8_t)(g[2] / 5), 255 });
     }
-    draw_ground(&k, (int32_t)ph);
+    draw_ground(&k, (int32_t)ph, 0);
+    Gfx_SetBlend(GFX_BLEND_ALPHA);
+    draw_ground(&k, (int32_t)ph, 1);
+    Gfx_SetBlend(GFX_BLEND_NONE);
     PitchWall wall[MAX_WALLS];
     const int32_t walls = SDL_strcasecmp(ModApi_Setting(SLUG, "walls", "on"), "off") != 0 ? the_walls(wall) : 0;
     Stood stood[MAX_WALLS] = { { 0 } };
