@@ -726,7 +726,7 @@ void AddCareerTeamPlayer(void)
 
     attemptsLeft = 1;                                       /* move.w #1,d6 */
     rand = Rand2();
-    if ((rand & 1) == 0) {                                  /* btst #0,d0; beq */
+    if ((rand & 1) != 0) {                                  /* btst #0,d0; beq.s past the lsr: bit 0 set */
         attemptsLeft = _numSelectedTeams >> 1;               /* lsr.w #1,d6 */
     }
 
@@ -858,7 +858,7 @@ void AddRandomForeignMarketPlayer(void)
 
     attemptsLeft = 1;                                       /* move.w #1,d6 */
     rand = Rand2();
-    if ((rand & 3) != 0)                                    /* andi.w #3,d0; bne */
+    if ((rand & 3) == 0)                                    /* andi.w #3,d0; bne.s past the move: one in four */
         attemptsLeft = 0xB4;                                /* move.w #$B4,d6 */
 
 retry:
