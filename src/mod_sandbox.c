@@ -20,6 +20,7 @@
  * the pitch (any scene). The scene lasts till the last of them.
  */
 #ifdef SWOS_SDL_BUILD
+#include "mods_absent.h"
 #include "mod_api.h"
 #include "game_types.h"
 
@@ -30,7 +31,6 @@
 extern Sprite _ballSprite;
 extern TeamGeneralInfo _topTeamData, _bottomTeamData;
 extern void Platform_CapturePresentTo(const char *path);
-extern int32_t RefereeMod_Where(float *x, float *y) __attribute__((weak));   /* (the referee mod: NULL in a build without it) */
 
 typedef struct {
     const char *name;

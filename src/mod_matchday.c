@@ -20,6 +20,7 @@
  * flares and (after a goal) flashes were drawn and the ball boys brought and fetched a ball; SWOS_SCREENSHOT_DIR: pictures of them.
  */
 #ifdef SWOS_SDL_BUILD
+#include "mods_absent.h"
 #include "mod_api.h"
 #include "game_types.h"
 #include "display.h"
@@ -406,7 +407,6 @@ static void move(void)
             }
         }
     }
-    extern int32_t Fulltime_Beaten(void) __attribute__((weak));
     if (s_confettiFrom >= 0 && (int32_t)f - s_confettiFrom < (Importancia_IsFinal && Importancia_IsFinal() ? 600 : 250) && level != IMPORTANCIA_ROUTINE && f % 2 == 0 && !(Fulltime_Beaten && Fulltime_Beaten()))
         confetti(10);
 }

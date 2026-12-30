@@ -32,6 +32,7 @@
  * SWOS_SCREENSHOT_INTERVAL to see it (the captures carry the light layer).
  */
 #ifdef SWOS_SDL_BUILD
+#include "mods_absent.h"
 #include "mod_api.h"
 #include "game_types.h"
 #include "display.h"
@@ -177,8 +178,6 @@ static void tone_line(float ax, float ay, float bx, float by, float r, int32_t o
 }
 
 /* (tunnel_roof.c: the tunnel's roof, over who goes in, and over his shadow) */
-extern int32_t TunnelRoof_At(int32_t x, int32_t y) __attribute__((weak));
-extern void TunnelRoof_Over(void) __attribute__((weak));
 static void tones_out(void)
 {
     ModApi_LightGroundOnly(1);

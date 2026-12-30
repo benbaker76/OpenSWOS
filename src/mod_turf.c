@@ -26,6 +26,7 @@
  * the match had few tackles), PASS when tackles and kicks threw up bits that flew and landed, and the scars were drawn.
  */
 #ifdef SWOS_SDL_BUILD
+#include "mods_absent.h"
 #include "festejos.h"
 #include "mod_api.h"
 #include "game_types.h"
@@ -379,9 +380,7 @@ int32_t Turf_Mud(const Sprite *m, const SpriteGraphics *g, uint8_t *mask, int32_
 }
 
 /* (the Free kick carrier mod's: where it draws him, when not where he is) */
-extern int32_t FreeKick_Where(const Sprite *s, float *x, float *y) __attribute__((weak));
 extern volatile uintptr_t _spriteGraphicsPtr;
-extern int32_t TunnelRoof_At(int32_t x, int32_t y) __attribute__((weak));     /* (tunnel_roof.c: under it) */
 static void draw_mud(int32_t lw, int32_t lh)
 {
     const uint8_t *fb = (const uint8_t *)_frontbufferBasePtr;

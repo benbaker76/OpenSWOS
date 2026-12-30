@@ -17,6 +17,7 @@
  * ready the ball is simply there.
  */
 #ifdef SWOS_SDL_BUILD
+#include "mods_absent.h"
 #include "festejos.h"
 #include "matchday_ballboys.h"
 #include "mod_api.h"
@@ -52,11 +53,6 @@ extern int32_t Floodlights_FigureBegin(SpriteGraphics *g, float wx, float wy) __
 extern void Floodlights_FigureEnd(void) __attribute__((weak));
 extern int32_t Floodlights_BallShadow(float wx, float wy) __attribute__((weak));
 /* the boys' lane on the left while the substitutes warm up there (the Touchline mod); 0 their own */
-extern uint8_t Jugadores_Colour(int32_t face, int32_t raw) __attribute__((weak));   /* (src/mod_jugadores.c: skin and hair as that mod paints them) */
-extern float Suplentes_BoysLane(void) __attribute__((weak));
-extern int32_t Tecnicos_Out(void) __attribute__((weak));     /* (the coaches there: the same lane) */
-extern int32_t Medicos_At(int32_t i, float *x, float *y, int32_t *moving) __attribute__((weak));
-extern void BallColour_Also(int32_t x, int32_t y, int32_t w, int32_t h) __attribute__((weak));
 
 /* ---- the drawings: team 1's first set, raw (the colours still their parts': 1..3 eyes and boots,
  * 4..6 skin, 8 the shadow, 9, 12, 13 hair, 10, 11 the shirt, 14 shorts, 15 socks) ----

@@ -38,6 +38,7 @@
  * =<name> (pile, hurry, knees, plane, hug, calm, shirt, bench, ear, sky, hattrick, own): goals made as with 1, all of them so.
  */
 #ifdef SWOS_SDL_BUILD
+#include "mods_absent.h"
 #include "mod_api.h"
 #include "mods.h"
 #include "game_types.h"
@@ -51,7 +52,6 @@
 #include "pitch_walls.h"                /* View3D_Instead */
 #if __has_include("figures.h")
 #include "figures.h"                    /* (the medics mod's: the substitutes are drawn with it) */
-extern int32_t Figures_Ready(void) __attribute__((weak));
 #define FIGURES 1
 #endif
 
@@ -78,18 +78,13 @@ extern int _screen_width, _screen_height, _menu_draw_x_offset;
 extern int32_t Floodlights_FigureBegin(SpriteGraphics *g, float wx, float wy) __attribute__((weak));
 extern void Floodlights_FigureEnd(void) __attribute__((weak));
 extern int32_t Floodlights_BallShadow(float wx, float wy) __attribute__((weak));
-extern void BallColour_Also(int32_t x, int32_t y, int32_t w, int32_t h) __attribute__((weak));
 extern void Light_SpriteOver(const Sprite *spr, const SpriteGraphics *g, int32_t x, int32_t y) __attribute__((weak));
 extern void ModHooks_PlayerDrawn(const Sprite *s, const SpriteGraphics *g, int16_t x, int16_t y);
-extern int32_t Tecnicos_At(int32_t team, float *x, float *y) __attribute__((weak));
-extern void Tecnicos_DrawTo(float y) __attribute__((weak));
 extern int32_t PictureHold_Keep(void) __attribute__((weak));               /* (the kick-off waits, src/picture_hold.c) */
 extern int32_t PictureHold_On(void) __attribute__((weak));
 extern void Player1StatusProc(void), Player2StatusProc(void);
 extern uint8_t _pl1Fire, _pl2Fire;
 enum { BENCH_GATE = 3 };
-extern float Bench_Way(int32_t dugout, int32_t what) __attribute__((weak));     /* (a bench as long as the substitutes: another mod's) */
-extern int32_t FreeKick_Where(const Sprite *s, float *x, float *y) __attribute__((weak));
 
 /* ---- the frames ---- a team's players' sets, 101 frames from 227; its goalkeepers', 58 from 833. The first
  * 24 of both are the same: standing and running, the eight ways clockwise from up. */
@@ -256,7 +251,6 @@ static int32_t time_left(void)
     return walk > stop ? walk : stop;
 }
 
-extern int32_t TvBoard_Telling(void) __attribute__((weak));                 /* (src/tv_board.c, of another mod) */
 /* Does the kick-off wait for them? */
 static int32_t holds(void) { return s_wait && PictureHold_Keep && ModApi_OfflineMatch(); }
 
