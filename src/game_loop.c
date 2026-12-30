@@ -655,6 +655,18 @@ int32_t _gFrameStepInput = 0;
  * ==================================================================== */
 GameFrameResult GameLoop_Frame(void)
 {
+#ifdef SWOS_SDL_BUILD
+    {   /* the match waits, its picture goes on (src/picture_hold.c): before the clock is
+         * read, whose tick is the next frame's */
+        extern int32_t PictureHold_Frame(void);
+        g_frameHeld = 0;
+        if (PictureHold_Frame()) {
+            GetKey();
+            MainKeysCheck(_currentKey);
+            return _quitToDos != 0 ? GAME_FRAME_QUIT : GAME_FRAME_HELD;
+        }
+    }
+#endif
     ReadTimerDelta();
 #ifdef SWOS_SDL_BUILD
     { extern void MenuMouse_InMatch(void); MenuMouse_InMatch(); }   /* no cursor over the pitch (UI only) */

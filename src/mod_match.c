@@ -613,7 +613,15 @@ int32_t ModApi_Aggregate(int16_t agg[2])
     return _secondLeg != 0;
 }
 
-uint32_t ModApi_MatchFrames(void) { return s_frames; }
+uint32_t ModApi_MatchFrames(void)
+{
+#ifdef SWOS_SDL_BUILD
+    extern uint32_t PictureHold_Frames(void);
+    return s_frames + PictureHold_Frames();     /* (the ones it waited in too: the mods' figures move in them) */
+#else
+    return s_frames;
+#endif
+}
 
 int32_t ModApi_MatchPhase(ModMatchPhase *out)
 {
@@ -685,6 +693,9 @@ void ModMatch_KickOff(void)
 {
     s_headerBy = NULL;
     s_frames = 0;
+#ifdef SWOS_SDL_BUILD
+    { extern void PictureHold_Start(void); PictureHold_Start(); }
+#endif
     s_kickedOff = 0;
     s_firstTaker = 0;
     s_endTold = 0;
