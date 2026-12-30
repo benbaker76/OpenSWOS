@@ -157,6 +157,26 @@ static int32_t view_advert(const SpriteGraphics *g, int32_t x, int32_t y)
     return 1;
 }
 
+/* A player with what the other mods draw on him (the hair mod: playerDrawn), in a picture of his own. */
+static int32_t view_player(const struct Sprite *s, const SpriteGraphics *g, float gx, float gy, float left,
+                           float top, float key, int32_t shadow)
+{
+    enum { M = 8, W = 64, H = 64 };
+    static uint8_t own[W * H];
+    const int32_t stride = g->wquads * 16;
+    if (!g->sprData || g->pixWidth <= 0 || g->nlines <= 0 || g->pixWidth > W - 2 * M || g->nlines > H - 2 * M)
+        return view_add(g, gx, gy, left, top, key, shadow);
+    memset(own, 0, sizeof own);
+    for (int32_t y = 0; y < g->nlines; y++)
+        memcpy(own + (y + M) * W + M, g->sprData + y * stride, (size_t)g->pixWidth);
+    ModApi_LendFrame(own, W, W, H);
+    ModHooks_PlayerDrawn(s, g, M, M);
+    ModApi_LendFrame(NULL, 0, 0, 0);
+    const SpriteGraphics with = { .sprData = own, .pixWidth = (int16_t)(g->pixWidth + 2 * M),
+                                  .nlines = (int16_t)(g->nlines + 2 * M), .wquads = W / 16 };
+    return view_add(&with, gx, gy, left - M, top - M, key, shadow);
+}
+
 static int32_t view_sprite(const struct Sprite *s, const struct SpriteGraphics *g, int16_t *x, int16_t *y)
 {
     extern int _menu_draw_x_offset;
@@ -167,8 +187,10 @@ static int32_t view_sprite(const struct Sprite *s, const struct SpriteGraphics *
     /* (a height below the ground only sorts it -- the ball's shadow, -10: it lies there) */
     const float z = s->z.s.i > 0 ? (float)s->z.s.i : 0.0f;
     const float left = (float)-g->centerX, top = (float)-g->centerY - z;
-    return view_add(g, (float)(*x + _menu_draw_x_offset + s_cur->camX) - left, (float)(*y + s_cur->camY) - top,
-                    left, top, (float)s->y.s.i, (s->teamNumber == 1 || s->teamNumber == 2) && s->playerOrdinal != 1 && long_shadows());
+    const float gx = (float)(*x + _menu_draw_x_offset + s_cur->camX) - left, gy = (float)(*y + s_cur->camY) - top;
+    if (s->teamNumber == 1 || s->teamNumber == 2)
+        return view_player(s, g, gx, gy, left, top, (float)s->y.s.i, s->playerOrdinal != 1 && long_shadows());
+    return view_add(g, gx, gy, left, top, (float)s->y.s.i, 0);
 }
 
 static void view_outside(const struct Sprite *s, const struct SpriteGraphics *g, int16_t x, int16_t y)
@@ -230,12 +252,13 @@ void View3D_Instead(const uint8_t *pixels, int32_t stride, int32_t w, int32_t h,
         s_cur->item[s_cur->n - 1].flat = was.flat;
 }
 
-void View3D_Stand(const uint8_t *pixels, int32_t stride, int32_t w, int32_t h, int32_t x, int32_t y, int32_t footY)
+void View3D_Stand(const uint8_t *pixels, int32_t stride, int32_t w, int32_t h, int32_t x, int32_t y, int32_t footY,
+                  int32_t sortY)
 {
     const SpriteGraphics g = { .sprData = (uint8_t *)pixels, .pixWidth = (int16_t)w, .nlines = (int16_t)h,
                                .wquads = (int16_t)(stride / 16) };
     const float gx = (float)x + (float)w / 2.0f;
-    (void)view_add(&g, gx, (float)footY, (float)x - gx, (float)(y - footY), (float)footY, 0);
+    (void)view_add(&g, gx, (float)footY, (float)x - gx, (float)(y - footY), (float)sortY - 0.5f, 0);
 }
 
 /* ---- the picture ---- */
@@ -298,19 +321,30 @@ static void quad(GfxTexture *t, const float p[4][2], float u0, float v0, float u
     Gfx_Geometry(t, v, 4, idx, 6);
 }
 
-static void upload_pitch(const uint32_t pal[256])
+static void upload_pitch(const uint32_t pal[256], const PitchWall *wall, int32_t walls)
 {
+    static uint8_t ground[PITCH_W * PITCH_H], tiles[PITCH_W * PITCH_H];
     const ModPitchTileFn mapTile = ModHooks_PitchTiles();   /* (the pitchmaps mod's picture) */
     for (int32_t gy = 0; gy < GRID_ROWS; gy++)
         for (int32_t gx = 0; gx < GRID_COLS; gx++) {
             const uint8_t *t = _s_pitchFullPtrs[gy * GRID_COLS + gx];
             if (mapTile) t = mapTile(gy * GRID_COLS + gx, t);
             for (int32_t y = 0; y < TILE; y++) {
-                uint32_t *d = s_rgba + (gy * TILE + y) * PITCH_W + gx * TILE;
-                for (int32_t x = 0; x < TILE; x++)
-                    d[x] = pal[t ? t[y * TILE + x] : 0];
+                uint8_t *d = tiles + (gy * TILE + y) * PITCH_W + gx * TILE;
+                if (t) memcpy(d, t + y * TILE, TILE);
+                else   memset(d, 0, TILE);
             }
         }
+    memcpy(ground, tiles, sizeof ground);
+    ModHooks_PitchPaint(ground, PITCH_W, PITCH_W, PITCH_H);     /* the mud and the splashes: the weather mod */
+    for (int32_t i = 0; i < walls; i++)                         /* (not on what stands up) */
+        for (int32_t y = wall[i].y < 0 ? 0 : wall[i].y; y < wall[i].y + wall[i].h && y < PITCH_H; y++) {
+            const int32_t x0 = wall[i].x < 0 ? 0 : wall[i].x;
+            const int32_t x1 = wall[i].x + wall[i].w > PITCH_W ? PITCH_W : wall[i].x + wall[i].w;
+            if (x1 > x0) memcpy(ground + y * PITCH_W + x0, tiles + y * PITCH_W + x0, (size_t)(x1 - x0));
+        }
+    for (int32_t i = 0; i < PITCH_W * PITCH_H; i++)
+        s_rgba[i] = pal[ground[i]];
     Gfx_UpdateTexture(s_pitchTex, s_rgba, PITCH_W * 4);
 }
 
@@ -497,7 +531,9 @@ static void view_present(void)
                     .camX = (float)v->camX + (float)v->w / 2.0f, .camY = (float)v->camY + (float)v->h / 2.0f };
 
     Gfx_SetBlend(GFX_BLEND_NONE);
-    upload_pitch(pal);
+    PitchWall wall[MAX_WALLS];
+    const int32_t walls = SDL_strcasecmp(ModApi_Setting(SLUG, "walls", "on"), "off") != 0 ? the_walls(wall) : 0;
+    upload_pitch(pal, wall, walls);
     {   /* round the pitch and over the stand: its grass, in deep shade */
         uint8_t g[4];
         memcpy(g, &s_rgba[(PITCH_H / 2 + 24) * PITCH_W + PITCH_W / 2], 4);
@@ -508,8 +544,6 @@ static void view_present(void)
     Gfx_SetBlend(GFX_BLEND_ALPHA);
     draw_ground(&k, (int32_t)ph, 1);
     Gfx_SetBlend(GFX_BLEND_NONE);
-    PitchWall wall[MAX_WALLS];
-    const int32_t walls = SDL_strcasecmp(ModApi_Setting(SLUG, "walls", "on"), "off") != 0 ? the_walls(wall) : 0;
     Stood stood[MAX_WALLS] = { { 0 } };
     stand_up(wall, walls, stood);
     for (int32_t i = 0; i < walls; i++)

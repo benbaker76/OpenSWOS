@@ -1209,7 +1209,7 @@ static void sorted_flush(int32_t y)
             const ta_blit *b = &s_pend[s_pendNext];
             const uint8_t *alone = block_alone(s_pendLayer[s_pendNext], b, img);
             if (alone)
-                View3D_Stand(alone, BLOCK_W, b->w * TILE_PX, b->h * TILE_PX, b->x, b->y, b->anchor_y);
+                View3D_Stand(alone, BLOCK_W, b->w * TILE_PX, b->h * TILE_PX, b->x, b->y, b->anchor_y, b->anchor_y);
         }
         return;
     }

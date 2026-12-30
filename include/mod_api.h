@@ -74,6 +74,10 @@ typedef struct ModDef {
     void (*frameDrawn)(void);                       /* the finished frame, before the swap: draw
                                                      * over it with gfx.h (either presenter) */
     void (*pitchDrawn)(void);                       /* a match's pitch in the frame, no sprites yet */
+    /* The whole pitch as another mod is about to show it (the 3D view), w x h, the world's 0, 0 at its
+     * corner: paint on the ground here what pitchDrawn / replayFrameBegin paint into the frame. Once
+     * a frame shown. ModApi_PitchTilted says the frame's own ground is not shown. SDL builds. */
+    void (*pitchPaint)(uint8_t *pixels, int32_t stride, int32_t w, int32_t h);
     void (*playerSetsRaw)(void);                    /* the match's raw player sprites (sets 227..) */
     void (*playerDrawn)(const struct Sprite *sprite, const struct SpriteGraphics *gfx,
                         int16_t x, int16_t y);      /* a player sprite just drawn at screen x, y */
@@ -990,6 +994,12 @@ void     ModApi_RedrawPitchCell(int32_t cell);
 void     ModApi_ScreenSize(int32_t *w, int32_t *h);
 /* The 8bpp frame being drawn and its row stride; only at a hook that says it may be drawn into. */
 uint8_t *ModApi_Frame(int32_t *stride);
+/* A mod shows the match from a tilted camera (the 3D view): its ground is pitchPaint's, and what is
+ * drawn into the frame lies flat over the picture. SDL builds. */
+int32_t  ModApi_PitchTilted(void);
+/* Until it is given back (NULL), ModApi_Frame and ModApi_ScreenSize are this picture: for a mod that
+ * draws a sprite apart and lets the other mods' playerDrawn draw on it there. SDL builds. */
+void     ModApi_LendFrame(uint8_t *pixels, int32_t stride, int32_t w, int32_t h);
 
 /* ---- text on the menu frame (from menuDrawn) ----
  * The game's menu fonts: small (the build line's) or big (the entries'). x, y on the menu as its

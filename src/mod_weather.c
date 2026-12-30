@@ -229,14 +229,13 @@ static void mud_update_replay(void)
     s_collectedCount = 0;
 }
 
-static void stamp_prints(const Pool *pool, uint8_t *fb, int32_t stride, int32_t w, int32_t h)
+/* (the picture's corner is the world's cx, cy: the camera's, or the whole pitch's 0, 0) */
+static void stamp_prints(const Pool *pool, uint8_t *fb, int32_t stride, int32_t w, int32_t h, int32_t cx, int32_t cy)
 {
     int32_t life, level;
-    int16_t cx, cy;
     mud_for(ModApi_PitchType(), &life, &level);
     if (!life)
         return;
-    ModApi_Camera(&cx, &cy);
     static const int8_t kDx[4] = { 0, 1, 0, 1 }, kDy[4] = { 0, 0, 1, 1 };
     for (int32_t i = 0; i < kMaxPrints; i++) {
         const Print *p = &pool->prints[i];
@@ -281,7 +280,7 @@ static uint32_t mix32(uint32_t a, uint32_t b)
  * every so often somewhere new in its cell -- a dot, a crown, a ring going -- so the splashes are
  * where they hit the pitch, and stay there as the camera moves. Real time (ModApi_Ticks): what is
  * drawn depends on nothing the match keeps. */
-static void draw_splashes(uint8_t *fb, int32_t stride, int32_t w, int32_t h)
+static void draw_splashes(uint8_t *fb, int32_t stride, int32_t w, int32_t h, int32_t camX, int32_t camY)
 {
     static const int kPerScreen[4] = { 0, 150, 90, 35 };    /* by pitch type 1..3, at full intensity */
     static const int8_t kStage[3][5][2] = {
@@ -293,10 +292,10 @@ static void draw_splashes(uint8_t *fb, int32_t stride, int32_t w, int32_t h)
     if (s_rainKind < 1 || s_rainKind > 3 || s_rainIntensity <= 0)
         return;
     /* of a cell's slots, the share that rains: the screen's drops over its cells' slots */
-    const float cells = (float)(w * h) / (kCell * kCell);
+    int32_t sw, sh;
+    ModApi_ScreenSize(&sw, &sh);
+    const float cells = (float)(sw * sh) / (kCell * kCell);
     const uint32_t share = (uint32_t)(1000.0f * kPerScreen[s_rainKind] * s_rainIntensity / (cells * kSlotsPerCell));
-    int16_t camX, camY;
-    ModApi_Camera(&camX, &camY);
     const uint32_t ms = ModApi_Ticks();
     const int cx0 = (camX >= 0 ? camX : camX - kCell + 1) / kCell, cy0 = (camY >= 0 ? camY : camY - kCell + 1) / kCell;
     for (int cy = cy0; cy * kCell < camY + h; cy++)
@@ -325,18 +324,32 @@ static void draw_splashes(uint8_t *fb, int32_t stride, int32_t w, int32_t h)
 
 /* ---- the hooks ---- */
 
+static void stamp_on(const Pool *pool, uint8_t *fb, int32_t stride, int32_t w, int32_t h, int32_t cx, int32_t cy)
+{
+    /* (its settings: the mod's page, SWOS.ini [mod.weather]) */
+    if (SDL_strcasecmp(ModApi_Setting("weather", "splashes", "on"), "off") != 0)
+        draw_splashes(fb, stride, w, h, cx, cy);
+    if (SDL_strcasecmp(ModApi_Setting("weather", "footprints", "on"), "off") != 0)
+        stamp_prints(pool, fb, stride, w, h, cx, cy);
+}
+
 static void stamp(const Pool *pool)
 {
     int32_t stride, w, h;
+    int16_t cx, cy;
     uint8_t *fb = ModApi_Frame(&stride);
-    if (!fb || s_lutAge == 0xFFFFFFFFu)
+    if (!fb || s_lutAge == 0xFFFFFFFFu || ModApi_PitchTilted())     /* (tilted: ModWeather_PitchPaint) */
         return;
     ModApi_ScreenSize(&w, &h);
-    /* (its settings: the mod's page, SWOS.ini [mod.weather]) */
-    if (SDL_strcasecmp(ModApi_Setting("weather", "splashes", "on"), "off") != 0)
-        draw_splashes(fb, stride, w, h);
-    if (SDL_strcasecmp(ModApi_Setting("weather", "footprints", "on"), "off") != 0)
-        stamp_prints(pool, fb, stride, w, h);
+    ModApi_Camera(&cx, &cy);
+    stamp_on(pool, fb, stride, w, h, cx, cy);
+}
+
+/* The whole pitch, for the 3D view to lay down. */
+static void ModWeather_PitchPaint(uint8_t *pixels, int32_t stride, int32_t w, int32_t h)
+{
+    if (s_lutAge != 0xFFFFFFFFu)
+        stamp_on(ModApi_InReplay() ? &s_replay : &s_live, pixels, stride, w, h, 0, 0);
 }
 
 /* A match's pitch is in the frame being drawn and the sprites are not yet. */
@@ -411,6 +424,7 @@ const ModDef ModDef_weather = {
     .slug = "weather",
     .frameDrawn = ModWeather_FrameDrawn,
     .pitchDrawn = ModWeather_PitchDrawn,
+    .pitchPaint = ModWeather_PitchPaint,
     .replayFrameBegin = ModWeather_ReplayFrameBegin,
     .replaySprite = ModWeather_ReplaySprite,
 };

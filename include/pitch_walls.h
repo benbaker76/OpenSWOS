@@ -18,9 +18,10 @@ int32_t PitchMap_Walls(PitchWall *out, int32_t max);   /* -1: no map, or it mark
 /* The 3D view is drawing this frame's sprites (src/mod_view3d.c): a map's own picture of one goes to
  * it, not into the frame. It has the sprite already (its hook is called first): _Instead gives that
  * one the map's picture, w x h at the world's x, y (0 of it is see-through), NULL: takes it out.
- * _Stand: one of the map's own, on the ground at footY. */
+ * _Stand: one of a mod's own, on the ground at footY, drawn just before a sprite whose y is sortY. */
 int32_t View3D_Active(void);
 void View3D_Instead(const uint8_t *pixels, int32_t stride, int32_t w, int32_t h, int32_t x, int32_t y);
-void View3D_Stand(const uint8_t *pixels, int32_t stride, int32_t w, int32_t h, int32_t x, int32_t y, int32_t footY);
+void View3D_Stand(const uint8_t *pixels, int32_t stride, int32_t w, int32_t h, int32_t x, int32_t y, int32_t footY,
+                  int32_t sortY);
 
 #endif

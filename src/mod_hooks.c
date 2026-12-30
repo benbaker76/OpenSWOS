@@ -152,6 +152,11 @@ void ModHooks_PitchDrawn(void)
     EACH(pitchDrawn) (*m_)->pitchDrawn();
 }
 
+void ModHooks_PitchPaint(uint8_t *pixels, int32_t stride, int32_t w, int32_t h)
+{
+    EACH(pitchPaint) (*m_)->pitchPaint(pixels, stride, w, h);
+}
+
 void ModHooks_PlayerSetsRaw(void)
 {
     EACH(playerSetsRaw) (*m_)->playerSetsRaw();

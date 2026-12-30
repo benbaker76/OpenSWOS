@@ -25,6 +25,7 @@ void ModHooks_FrameDrawn(void);
  * ScrollToCurrent) and its sprites are not yet: what is drawn here is under the players. The
  * frame may be one GGPO re-simulates (and never shows), so a hook here only draws. */
 void ModHooks_PitchDrawn(void);
+void ModHooks_PitchPaint(uint8_t *pixels, int32_t stride, int32_t w, int32_t h);
 
 /* A match's player sprites are loaded and not yet recoloured: each team's first set (team 1:
  * sprites 227..327) is the raw art (src/color_sprites.c, ConvertColorsAndTextSprites). Read only. */

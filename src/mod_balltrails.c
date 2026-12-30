@@ -10,6 +10,7 @@
 #ifdef SWOS_SDL_BUILD
 #include "mod_api.h"
 #include "mod_draw8.h"
+#include "pitch_walls.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -27,6 +28,14 @@ static int32_t trails_sprite(const struct Sprite *sprite, const struct SpriteGra
     const float kLength = 5.0f, kSize = 2.0f;
     for (int32_t k = 1; k <= (int32_t)kLength; k++) {
         const int32_t r = (int32_t)(-kSize / (kLength - 1.0f) * (float)(k - 1) + kSize);
+        if (ModApi_PitchTilted()) {     /* (the 3D view: each disc where the ball was, at its height) */
+            uint8_t px[16 * 5] = { 0 };
+            const D8 one = { px, 16, 5, 5 };
+            const int32_t foot = b.y - b.deltaY * k, z = b.z - b.deltaZ * k;
+            D8_Disc(&one, 2, 2, r, 121);
+            View3D_Stand(px, 16, 5, 5, b.x - b.deltaX * k - 2, foot - (z > 0 ? z : 0) - 4, foot, b.y);
+            continue;
+        }
         D8_Disc(&d, *x + 1 - b.deltaX * k, *y + 1 - b.deltaY * k, r, 121);
     }
     s_drawn++;
