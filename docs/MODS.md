@@ -663,7 +663,10 @@ its own generator.
   `OPENSWOS.md` there), drawn at FrameDrawn with `SDL_RenderGeometry` (SDL 2.0.18; built only where
   the SDL has it, `src/pitch_weather_impl.c`). From the match's pitch type: frozen snow, muddy
   heavy rain, wet rain, soft drizzle, none on the others. Its intensity drifts over the 90
-  minutes (the clock's minute) from a seed taken at kick-off from real time.
+  minutes (the clock's minute) from a seed taken at kick-off from real time. It falls over the
+  pitch: the frame's camera, sub-pixel scroll and all, is taken from every drop, which wraps round
+  the screen (`falls = screen`: fixed to the screen, as it was). `snow = soft` draws the flakes at
+  60% of the effect's own opacity (`full`).
 - **The mud.** On a muddy, wet or soft pitch every player leaves footprints: one every 5 pixels
   he moves on the ground, left and right foot either side of his way, none across a jump (a
   restart). They are added and aged at FrameDrawn (so a rollback never doubles them) and

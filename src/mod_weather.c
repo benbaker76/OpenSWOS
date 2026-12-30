@@ -390,7 +390,17 @@ void ModWeather_ReplaySprite(uint16_t image, int16_t left, int16_t top)
 
 #if SDL_VERSION_ATLEAST(2, 0, 18)
 #include "gfx.h"
+#include "platform_sdl.h"       /* Platform_HudLayerBuffer */
 #include "../third_party/pitch_weather/pitch_weather.h"
+
+extern int Render_ScrollSubpixel(uint16_t *fx, uint16_t *fy);     /* (src/camera.c) */
+
+/* The camera of the frame last drawn: the drops fall over the pitch, so they go with it as it scrolls
+ * (fixed to the screen they were a pane of glass before the match, sliding over it). Taken when the
+ * frame is drawn: the game may be at the next one by the time this one is shown. */
+static int16_t s_camX, s_camY;
+
+static void weather_camera(void) { ModApi_Camera(&s_camX, &s_camY); }
 
 static void weather_draw(void)
 {
@@ -403,14 +413,25 @@ static void weather_draw(void)
         s_rainIntensity = 0;
         return;
     }
-    const PitchWeather weather = PitchWeather_ForPitchType(ModApi_PitchType(), (float)ModApi_MatchMinute(), seed);
+    PitchWeather weather = PitchWeather_ForPitchType(ModApi_PitchType(), (float)ModApi_MatchMinute(), seed);
     s_rainKind = weather.kind == PITCH_WEATHER_SNOW ? 0 : ModApi_PitchType();
     s_rainIntensity = weather.intensity;
+    if (SDL_strcasecmp(ModApi_Setting("weather", "falls", "pitch"), "screen") != 0) {
+        uint16_t fx = 0, fy = 0;
+        if (Platform_HudLayerBuffer())          /* (the sub-pixel scroll is on: the pitch is shown so far on) */
+            Render_ScrollSubpixel(&fx, &fy);
+        weather.onGround = 1;
+        weather.cameraX = s_camX + fx / 65536.0;
+        weather.cameraY = s_camY + fy / 65536.0;
+    }
+    if (SDL_strcasecmp(ModApi_Setting("weather", "snow", "soft"), "full") != 0)
+        weather.fade = 0.4f;
     SDL_Rect area = { 0, 0, 0, 0 };
     Gfx_SpaceSize(&area.w, &area.h);            /* (the picture's: gfx.h) */
     PitchWeather_Draw(NULL, &area, &weather, ModApi_Ticks() / 1000.0);
 }
 #else
+static void weather_camera(void) {}
 static void weather_draw(void) {}    /* (an SDL without RenderGeometry) */
 #endif
 
@@ -423,6 +444,7 @@ void ModWeather_FrameDrawn(void)
 const ModDef ModDef_weather = {
     .slug = "weather",
     .frameDrawn = ModWeather_FrameDrawn,
+    .spritesEnd = weather_camera,
     .pitchDrawn = ModWeather_PitchDrawn,
     .pitchPaint = ModWeather_PitchPaint,
     .replayFrameBegin = ModWeather_ReplayFrameBegin,
