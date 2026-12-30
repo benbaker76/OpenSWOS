@@ -25,6 +25,7 @@
 #include "mod_hooks.h"         /* ModHooks_PitchTiles */
 #include "pitch_walls.h"
 #include "floodlights.h"
+#include "goalnet.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -114,6 +115,8 @@ static int32_t view_add(const SpriteGraphics *g, float gx, float gy, float left,
 {
     View *v = s_cur;
     const int32_t w = g ? g->pixWidth : 0, h = g ? g->nlines : 0, stride = g ? g->wquads * 16 : 0;
+    if (v && g && (g->ordinal == GOAL_TOP || g->ordinal == GOAL_BOTTOM) && GoalNet_Shown())
+        return 1;                       /* (the goalnet mod's stands there instead: draw_goal) */
     if (!v || !g || !g->sprData || w <= 0 || h <= 0 || stride <= 0 || w > 512 || h > ATLAS_H - 1)
         return 0;
     if (v->shelfX + w + 1 > ATLAS_W) {
@@ -526,6 +529,122 @@ static void draw_walls(const Cam *k, const PitchWall *w, const Stood *s, int32_t
         }
 }
 
+/* ---- the goalnet mod's goals: posts, a bar and a net that stand on the pitch ---- */
+
+typedef struct { float key; int32_t goal, part; } GoalPiece;
+enum { GOAL_PIECES = 8, LINES = 6000 };
+static float s_line[LINES][6];
+
+/* Lines as thin quads, `wide` game pixels (at least one of the screen's), all of one colour in the light
+ * where each stands. `cast`: their shadow on the ground, along that vector a pixel of height. */
+static void draw_lines(const Cam *k, int32_t n, float wide, SDL_Color c, const float *cast)
+{
+    enum { AT_ONCE = 512 };
+    static GfxVertex v[AT_ONCE * 4];
+    static int idx[AT_ONCE * 6];
+    int32_t q = 0;
+    for (int32_t i = 0; i < n; i++) {
+        const float *l = s_line[i];
+        float x0, y0, x1, y1;
+        const float f0 = cast ? project(k, l[0] + cast[0] * l[2], l[1] + cast[1] * l[2], 0, &x0, &y0)
+                              : project(k, l[0], l[1], l[2], &x0, &y0);
+        const float f1 = cast ? project(k, l[3] + cast[0] * l[5], l[4] + cast[1] * l[5], 0, &x1, &y1)
+                              : project(k, l[3], l[4], l[5], &x1, &y1);
+        const float dx = x1 - x0, dy = y1 - y0, len = sqrtf(dx * dx + dy * dy);
+        if (len < 0.01f)
+            continue;
+        float half = wide * k->scale * (f0 + f1) * 0.25f;
+        if (half < 0.5f) half = 0.5f;
+        const float nx = -dy / len * half, ny = dx / len * half;
+        const SDL_Color lit = cast ? c : times(c, light_at(l[0], l[1]));
+        const float p[4][2] = { { x0 + nx, y0 + ny }, { x1 + nx, y1 + ny }, { x1 - nx, y1 - ny }, { x0 - nx, y0 - ny } };
+        for (int32_t j = 0; j < 4; j++)
+            v[q * 4 + j] = (GfxVertex){ { p[j][0], p[j][1] }, lit, { 0, 0 } };
+        const int b = q * 4, t[6] = { b, b + 1, b + 2, b, b + 2, b + 3 };
+        memcpy(idx + q * 6, t, sizeof t);
+        if (++q == AT_ONCE) {
+            Gfx_Geometry(NULL, v, q * 4, idx, q * 6);
+            q = 0;
+        }
+    }
+    if (q)
+        Gfx_Geometry(NULL, v, q * 4, idx, q * 6);
+}
+
+/* In the picture at all? (a goal's box and its shadow) */
+static int32_t goal_seen(const Cam *k, int32_t goal)
+{
+    float y, deep, sx, top, bottom;
+    GoalNet_Place(goal, &y, &deep);
+    if (k->D - (y + 40.0f - k->camY) * k->s < 0.3f * k->D)
+        return 0;                       /* (at the camera's feet, or behind it) */
+    project(k, k->camX, y - 40.0f, 20.0f, &sx, &top);
+    project(k, k->camX, y + 40.0f, 0.0f, &sx, &bottom);
+    return bottom > k->y0 && top < k->y0 + 2.0f * k->midY * k->scale;
+}
+
+static void goal_shadow(const Cam *k, int32_t goal)
+{
+    float y, deep, cast[5][3] = { { -0.95f, -0.45f, 90.0f / 255.0f } };
+    GoalNet_Place(goal, &y, &deep);
+    const int32_t n = GoalNet_Lines(goal, NET_FRAME, s_line, LINES);
+    if (n < 2)
+        return;
+    const float x0 = s_line[0][0], x1 = s_line[1][0], high = s_line[0][5];
+    const int32_t casts = s_lit ? Floodlights_Shadows((x0 + x1) * 0.5f, y, cast) : long_shadows() ? 1 : 0;
+    for (int32_t c = -1; c < casts; c++) {          /* (-1: the little there is right under the net) */
+        const float vx = c < 0 ? 0.0f : cast[c][0] * high * 0.8f, vy = c < 0 ? 0.0f : cast[c][1] * high * 0.8f;
+        const float g[4][2] = { { x0, y }, { x1, y }, { x1, y + deep }, { x0, y + deep } };
+        GfxVertex v[4];
+        const SDL_Color dark = { 0, 0, 0, (Uint8)(c < 0 ? 20 : cast[c][2] * 255.0f * 0.3f) };
+        for (int32_t i = 0; i < 4; i++) {
+            float x, sy;
+            project(k, g[i][0] + vx, g[i][1] + vy, 0, &x, &sy);
+            v[i] = (GfxVertex){ { x, sy }, dark, { 0, 0 } };
+        }
+        static const int idx[6] = { 0, 1, 2, 0, 2, 3 };
+        Gfx_Geometry(NULL, v, 4, idx, 6);
+        if (c >= 0)
+            draw_lines(k, n, 1.6f, (SDL_Color){ 0, 0, 0, (Uint8)(cast[c][2] * 255.0f) }, cast[c]);
+    }
+}
+
+static void draw_goal(const Cam *k, const GoalPiece *p)
+{
+    const int32_t n = GoalNet_Lines(p->goal, p->part, s_line, LINES), dark = GoalNet_Dark();
+    if (p->part == NET_FRAME) {
+        draw_lines(k, n, 2.6f, (SDL_Color){ 0, 0, 0, 255 }, NULL);      /* (its edge) */
+        draw_lines(k, n, 1.6f, (SDL_Color){ 255, 255, 255, 255 }, NULL);
+        return;
+    }
+    draw_lines(k, n, 0.4f, dark ? (SDL_Color){ 66, 74, 92, 170 } : (SDL_Color){ 255, 255, 255, (Uint8)(p->part == NET_BACK ? 125 : 105) }, NULL);
+}
+
+/* The pieces in the order they stand, from the back of the picture: what is in a goal is behind the net
+ * on the camera's side of it, and before the other. */
+static int32_t goal_pieces(const Cam *k, GoalPiece *out)
+{
+    int32_t n = 0;
+    for (int32_t goal = 0; goal < 2; goal++) {
+        float y, deep;
+        if (!goal_seen(k, goal))
+            continue;
+        GoalNet_Place(goal, &y, &deep);
+        const float net = deep < 0.0f ? y : y + deep;
+        if (deep < 0.0f)
+            out[n++] = (GoalPiece){ y + deep, goal, NET_BACK };
+        else
+            out[n++] = (GoalPiece){ y, goal, NET_FRAME };
+        out[n++] = (GoalPiece){ net, goal, NET_ROOF };
+        out[n++] = (GoalPiece){ net, goal, NET_SIDES };
+        if (deep < 0.0f)
+            out[n++] = (GoalPiece){ y, goal, NET_FRAME };
+        else
+            out[n++] = (GoalPiece){ net, goal, NET_BACK };
+    }
+    return n;
+}
+
 static void view_present(void)
 {
     const uint8_t *shown = Platform_FrameShown();
@@ -601,11 +720,24 @@ static void view_present(void)
         order[j] = i;
     }
     uint64_t wallDone = 0;
+    GoalPiece piece[GOAL_PIECES];
+    int32_t pieces = 0, pieceAt = 0;
+    if (GoalNet_Shown()) {
+        pieces = goal_pieces(&k, piece);
+        for (int32_t goal = 0; goal < 2; goal++)
+            if (goal_seen(&k, goal))
+                goal_shadow(&k, goal);
+    }
     for (int32_t pass = 0; pass < 2; pass++)
         for (int32_t i = 0; i < v->n; i++) {
             const Item *it = &v->item[order[i]];
-            if (pass == 1)              /* the walls he stands in front of */
+            if (pass == 1) {            /* the walls he stands in front of, and the goals' */
+                for (; pieceAt < pieces && piece[pieceAt].key <= it->gy; pieceAt++) {
+                    draw_walls(&k, wall, stood, walls, &wallDone, piece[pieceAt].key);
+                    draw_goal(&k, &piece[pieceAt]);
+                }
                 draw_walls(&k, wall, stood, walls, &wallDone, it->gy);
+            }
             const float u0 = (float)it->ax / ATLAS_W, v0 = (float)it->ay / ATLAS_H;
             const float u1 = (float)(it->ax + it->w) / ATLAS_W, v1 = (float)(it->ay + it->h) / ATLAS_H;
             float p[4][2], x, y;
@@ -644,6 +776,10 @@ static void view_present(void)
             quad(s_atlasTex, p, u0, v0, u1, v1, light_at(it->gx, it->gy));
         }
 
+    for (; pieceAt < pieces; pieceAt++) {
+        draw_walls(&k, wall, stood, walls, &wallDone, piece[pieceAt].key);
+        draw_goal(&k, &piece[pieceAt]);
+    }
     draw_walls(&k, wall, stood, walls, &wallDone, 1e6f);
 
     /* what the game drew over its match, and its HUD: flat */
