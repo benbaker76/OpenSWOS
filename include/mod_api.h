@@ -78,6 +78,9 @@ typedef struct ModDef {
      * corner: paint on the ground here what pitchDrawn / replayFrameBegin paint into the frame. Once
      * a frame shown. ModApi_PitchTilted says the frame's own ground is not shown. SDL builds. */
     void (*pitchPaint)(uint8_t *pixels, int32_t stride, int32_t w, int32_t h);
+    /* ... and then in true colour, r g b a a pixel, w x h: what a mod tints with the light layer on the
+     * ground (the turf mod's worn grass). In full light: the view lights it after. SDL builds. */
+    void (*pitchTint)(uint8_t *rgba, int32_t w, int32_t h);
     void (*playerSetsRaw)(void);                    /* the match's raw player sprites (sets 227..) */
     void (*playerDrawn)(const struct Sprite *sprite, const struct SpriteGraphics *gfx,
                         int16_t x, int16_t y);      /* a player sprite just drawn at screen x, y */

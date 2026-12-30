@@ -35,6 +35,7 @@ extern const ModDef ModDef_dosvideos;   /* src/mod_dosvideos.c (SDL: the PC game
 extern const ModDef ModDef_moon;        /* src/mod_moon.c (SDL: the Moon demo's planets, physics and pitch) */
 
 extern const ModDef ModDef_view3d;      /* src/mod_view3d.c (SDL: a match from a tilted camera) */
+extern const ModDef ModDef_turf;        /* src/mod_turf.c (SDL: turf flies, the pitch wears, mud; gabmartini's) */
 extern const ModDef ModDef_goalnet;     /* src/mod_goalnet.c (SDL: the goals' nets, thread by thread; gabmartini's) */
 extern const ModDef ModDef_floodlights; /* src/mod_floodlights.c (SDL: the time of day, its light and shadows; gabmartini's) */
 
@@ -61,6 +62,7 @@ const ModDef *const g_builtinMods[] = {
     MOD_SDL(ModDef_view3d)              /* (first: the picture itself, under the others' drawing) */
     MOD_SDL(ModDef_floodlights)
     MOD_SDL(ModDef_goalnet)
+    MOD_SDL(ModDef_turf)
     MOD_SDL(ModDef_weather)
     MOD_SDL(ModDef_hair)
     MOD_AMIGA(ModDef_practice)
