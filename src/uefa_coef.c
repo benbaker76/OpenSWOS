@@ -17,6 +17,9 @@
 #include "league_playoffs.h"
 #include "comp_identity.h"
 #include "career_teams.h"
+#ifndef SWOS_SDL_BUILD
+#include "display.h"             /* PITCHFILE_MAX_SIZE */
+#endif
 #ifdef SWOS_SDL_BUILD
 #include <stdlib.h>              /* (getenv: SWOS_UEFAQ_FORCE) */
 #endif
@@ -302,7 +305,14 @@ static void close_season(void)
     c->ring = (uint8_t)(r + 1 < 5 ? r + 1 : 0);
 }
 
-#if SWOS_WORLDS
+#if SWOS_WORLDS && defined(AGA_PITCHES_2020) && !defined(SWOS_SDL_BUILD)
+/* (the table below, 410 KB, in the memory a match keeps its pitch in: written from the season end's
+ * first country and read by its UefaQual_Fill and UefaQual_Post, all within
+ * Career_AdvanceToNextSeason_UpdateCompetitions) */
+extern void *Pitch_BetweenMatches(uint32_t bytes);      /* pitch.c */
+static TeamFileEx *s_rec;
+_Static_assert(NC * sizeof(TeamFileEx) <= PITCHFILE_MAX_SIZE - 2310 * 4, "the season end's clubs fit the pitch's memory");
+#elif SWOS_WORLDS
 static TeamFileEx s_rec[NC];            /* (UQREC: the clubs seen, their records; 550-552 the holders
                                            not seen, 553 on a play-off's places past 9th) */
 #else
@@ -441,6 +451,9 @@ void UefaQual_Country(void)
         return;
     if (!s_on) {
         s_on = 1;
+#if SWOS_WORLDS && defined(AGA_PITCHES_2020) && !defined(SWOS_SDL_BUILD)
+        s_rec = (TeamFileEx *)Pitch_BetweenMatches(NC * sizeof(TeamFileEx));
+#endif
         close_season();
         if (!s_rankN)
             rank();                     /* (a season end already counted: its ranking again) */

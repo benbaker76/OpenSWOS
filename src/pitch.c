@@ -358,11 +358,20 @@ static uint16_t pitchTilePlanes(const uint32_t *pitchPtrs, uint32_t baseLow,
  * slots between tiles -- so a copy made there stays right for the whole match.
  * g_pitchTilesFastDelta is what to add to a tile pointer into the chip copy to reach the
  * same tile here: 0 until a copy exists. */
-static uint8_t  s_pitchTilesFast[PITCHFILE_MAX_SIZE - PITCH_POINTER_COUNT * 4];
+static uint8_t  s_pitchTilesFast[PITCHFILE_MAX_SIZE - PITCH_POINTER_COUNT * 4] __attribute__((aligned(4)));
 static uint32_t s_pitchTileBytes;           /* the tile area of the map just loaded */
 intptr_t        g_pitchTilesFastDelta;
 uint8_t        *g_pitchTilesChipBase;       /* the chip copy's first tile */
 uint32_t        g_pitchTilesBytes;          /* and its size: the delta applies inside it */
+
+/* The same memory between matches: the season end's table of clubs (uefa_coef.c) is made and read
+ * inside one step of the season end, never while a match is on. The next match's pitch is copied
+ * here again; until then a pitch is drawn from its chip copy. NULL: `bytes` does not fit. */
+void *Pitch_BetweenMatches(uint32_t bytes)
+{
+    g_pitchTilesFastDelta = 0;
+    return bytes <= sizeof s_pitchTilesFast ? s_pitchTilesFast : (void *)0;
+}
 
 static void copyPitchTilesToFast(void)
 {

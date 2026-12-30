@@ -1055,7 +1055,9 @@ _Static_assert(PITCHFILE_MAX_SIZE == 544u * 1024u, "update the _menuInsBank alia
 #else
 SWOS_CHIP_BSS uint8_t _pitchDatBuffer[FRONTBUFFER_ALLOC_TOTAL_BYTES];
 #endif
+#ifdef SWOS_SDL_BUILD       /* (the Amiga draws its tiles from the file's own bitplanes: 591 KB it never used) */
 uint8_t _pitchChunkyBuffer[PITCH_POINTER_COUNT * PITCH_CHUNKY_TILE_BYTES];
+#endif
 
 void *_kGoalieSkillTables[8] = {
     _kGoalieSkill0Table,

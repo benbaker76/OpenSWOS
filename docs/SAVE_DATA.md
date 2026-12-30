@@ -145,9 +145,16 @@ RAM too when fast is short) and written one after another into one file (`file_S
 NOT ENOUGH MEMORY TO SAVE leaves the old save as it was. Loading still reads the file whole.
 
 Under WHDLoad the blocks are 256 KB (`resload_SaveFileOffset`: each write may bring the system
-back, seconds each time). **Its memory is the Slave's `HEAP_SIZE`, 1 MB: too little for a career**, to load
-(FILE SAVED BY DIFFERENT S.W.O.S. VERSION) or to save. With `$180000` both work, but WHDLoad then
-wants 8.1 MB of fast RAM: on an 8 MB machine it starts from a bare system only.
+back, seconds each time). Its memory is the Slave's `HEAP_SIZE`,
+`$180000`: with the 1 MB it was until 2026-12-29 a career could be neither loaded (FILE SAVED BY DIFFERENT
+S.W.O.S. VERSION) nor saved. The AGA game then asks WHDLoad for 6.8 MB, so 8 MB of fast RAM is enough.
+
+**What the game leaves free** (2026-12-29: 1.0 MB more than before on AGA, 0.56 MB on ECS and the online
+build). The PC's 8bpp pitch tiles (`_pitchChunkyBuffer`, 591 KB) are not in the Amiga builds at all, and
+on AGA the season end's table of clubs (`s_rec`, `src/uefa_coef.c`, 410 KB) shares the memory a match
+copies its pitch to (`Pitch_BetweenMatches`, `src/pitch.c`): the table is made and read within one step of
+the season end. The biggest left are the file cache (1 MB, and full of use: the menus' files and every
+team file) and the unpacking buffer (256 KB, the size of HERO.INS).
 
 ## .CAR / .SEA — career save
 

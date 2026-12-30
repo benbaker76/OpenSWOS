@@ -26,7 +26,8 @@
 
 CHIP_AT		= $1000			; above the exception vectors
 STACK_ROOM	= $4000			; left free at the top of BaseMem for the SSP
-HEAP_SIZE	= $100000		; ExpMem past the program, for its allocations
+HEAP_SIZE	= $180000		; ExpMem past the program, for its allocations: a late
+					; career is loaded whole, 1.46 MB of text
 BASEMEM		= (CHIP_AT+SWOS2_CHIP+STACK_ROOM+$fff)&~$fff
 EXPMEM		= (SWOS2_FAST+HEAP_SIZE+$fff)&~$fff
 
