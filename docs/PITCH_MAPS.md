@@ -237,3 +237,25 @@ and `SWOS_TEST_ADVERTS=1`.
 - **A goal undone by a rollback** (online): the crowd follows what is drawn, so a celebration
   may start and stop. It is cosmetic, like the rest of the picture. The goal events could wait for
   `netConfirmed` at the cost of the input delay.
+
+## Walls (the 3D view)
+
+The `view3d` mod (src/mod_view3d.c) tilts the pitch and stands its fences and far stand up. The
+game's own pitches 1-5 share their places, which the mod knows. A map says where its own are with
+**named rectangles** on a shown object layer (the format's section 10: nothing added to it, and no
+version change), each over the painted area:
+
+| name | what it does |
+|---|---|
+| `wall` | stands upright: a fence, boards, a barrier. Taller than it is wide: a wall seen from its side, along a touchline. |
+| `tier` | leans back: a stand's rows of seats. |
+
+- The bottom edge is the foot, on the ground. One whose bottom edge touches another's top edge
+  exactly (the same y, and they overlap across) stands on that one instead. The game's own far stand
+  is four: `wall` 0,64 672x7 (the barrier), `tier` 0,38 672x26 (the front crowd), `wall` 0,32 672x6,
+  `tier` 0,16 672x16 (the back crowd).
+- `swos:height` (an int property, optional): how much higher its top is than its foot, in pixels.
+- A **point** named `wall`: the map has none.
+
+A map without any plays with the game's own places. The first row of tiles (the old format's own
+crowd tiles) is never shown in the 3D view. Nothing else reads these names.

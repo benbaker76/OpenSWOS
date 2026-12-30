@@ -1,0 +1,600 @@
+/*
+ * mod_view3d.c -- the 3D view mod (bin/mods/view3d; docs/MODS.md): a match from a tilted camera.
+ * SDL builds, either presenter.
+ *
+ * The pitch lies down in perspective and the players, the ball, the goals and the flags stand up on
+ * it, facing the camera, with long shadows. Drawing only: the match, its camera, recordings and an
+ * online game are as without it, and "changes" is "cosmetic".
+ *
+ * How: the game draws its pitch as ever. spritesBegin keeps a copy of that frame; spriteDraw takes
+ * each world sprite out of the picture and keeps its pixels and its place on the ground
+ * (replaySpriteDraw in a replay). When the frame is shown, frameUnder draws the whole view over it:
+ * the pitch from its tiles (all of it, not only the part in the frame: the tilted camera sees
+ * further), the shadows, the sprites, then what the game drew over its match -- the pixels that
+ * are not the copy's (the statistics, the bench's lists) and the HUD layer -- flat, as they were.
+ *
+ * The ground: y goes down the screen, z up. The camera looks at the frame's middle from D pixels
+ * away, turned by the angle from straight above; at the middle a pixel is a pixel. A row of the
+ * screen is one distance away all along, so the ground is drawn a row at a time, exactly.
+ */
+#ifdef SWOS_SDL_BUILD
+#include "mod_api.h"
+#include "game_types.h"
+#include "gfx.h"
+#include "platform_sdl.h"
+#include "mod_hooks.h"         /* ModHooks_PitchTiles */
+#include "pitch_walls.h"
+
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define SLUG      "view3d"
+#define GRID_COLS 42                    /* the pitch's tiles (pitch.c) */
+#define GRID_ROWS 55
+#define TILE      16
+#define PITCH_W   (GRID_COLS * TILE)
+#define PITCH_H   (GRID_ROWS * TILE)
+#define TOP_Y     TILE                  /* the first row is the crowd's own tiles, not a picture */
+#define ATLAS_W   1024
+#define ATLAS_H   512
+#define MAX_ITEMS 160
+#define MAX_W     1024
+#define MAX_H     320
+#define SHADOW    8                     /* the shadow in an outfield player's picture (a keeper's
+                                         * jersey has it too, so he keeps his own) */
+#define GOAL_TOP    1091                /* the goals' pictures (highlight.c REPLAY_GOAL_*) */
+#define GOAL_BOTTOM 1092
+#define BALL_SHADOW 1069                /* ball_physics.c SPR_BALL_SHADOW, _ballMovingFrameIndices */
+#define BALL_FIRST  1065
+#define BALL_LAST   1068
+#define HUD_Z     8000                  /* sprites.c HUD_LAYER_Z_MIN */
+
+extern uint8_t *_s_pitchFullPtrs[];
+extern void    *_spriteGraphicsPtr;
+
+typedef struct {
+    int16_t ax, ay, w, h;               /* in the atlas */
+    float   gx, gy;                     /* the ground under its hot spot (world) */
+    float   left, top;                  /* its corner from the hot spot, top with the height z */
+    float   key;                        /* the order it is drawn in, as the game's own */
+    uint8_t shadow, flat, ballShadow;               /* casts one; lies on the ground */
+} Item;
+
+typedef struct {                        /* one frame as the game drew it (it draws two in turn) */
+    const uint8_t *frame;
+    int32_t camX, camY, w, h, n;
+    int32_t shelfX, shelfY, shelfH;
+    Item    item[MAX_ITEMS];
+    uint8_t clean[MAX_W * MAX_H];
+    uint8_t atlas[ATLAS_W * ATLAS_H];
+} View;
+
+static View       s_view[2];
+static View      *s_cur;
+static int32_t    s_off;                /* F8 */
+static GfxTexture *s_pitchTex, *s_atlasTex, *s_overTex;
+static int32_t    s_overW, s_overH;
+static uint32_t   s_rgba[PITCH_W * PITCH_H];
+
+static int32_t long_shadows(void) { return SDL_strcasecmp(ModApi_Setting(SLUG, "shadows", "on"), "off") != 0; }
+static void forget(void) { s_view[0].frame = s_view[1].frame = NULL; s_cur = NULL; }
+
+static void view_begin(void)
+{
+    int32_t stride, w, h;
+    int16_t cx, cy;
+    const uint8_t *fb = ModApi_Frame(&stride);
+    s_cur = NULL;
+    ModApi_ScreenSize(&w, &h);
+    if (s_off || !fb || w > MAX_W || h > MAX_H)
+        return;
+    View *v = s_view[0].frame == fb || (!s_view[0].frame && s_view[1].frame != fb) ? &s_view[0]
+            : s_view[1].frame == fb || !s_view[1].frame ? &s_view[1] : NULL;
+    if (!v) {                           /* a third buffer: start again */
+        forget();
+        v = &s_view[0];
+    }
+    ModApi_Camera(&cx, &cy);
+    v->frame = fb;
+    v->camX = cx, v->camY = cy, v->w = w, v->h = h;
+    v->n = v->shelfX = v->shelfY = v->shelfH = 0;
+    for (int32_t y = 0; y < h; y++)
+        memcpy(v->clean + y * w, fb + y * stride, (size_t)w);
+    s_cur = v;
+}
+
+/* A sprite with its hot spot over the world's (gx, gy), its corner at left, top from it. */
+static int32_t view_add(const SpriteGraphics *g, float gx, float gy, float left, float top, float key,
+                        int32_t shadow)
+{
+    View *v = s_cur;
+    const int32_t w = g ? g->pixWidth : 0, h = g ? g->nlines : 0, stride = g ? g->wquads * 16 : 0;
+    if (!v || !g || !g->sprData || w <= 0 || h <= 0 || stride <= 0 || w > 512 || h > ATLAS_H - 1)
+        return 0;
+    if (v->shelfX + w + 1 > ATLAS_W) {
+        v->shelfY += v->shelfH + 1;
+        v->shelfX = v->shelfH = 0;
+    }
+    if (v->n >= MAX_ITEMS || v->shelfY + h + 1 > ATLAS_H)
+        return 0;                       /* (no room: the game draws it flat) */
+    Item *it = &v->item[v->n++];
+    *it = (Item){ .ax = (int16_t)v->shelfX, .ay = (int16_t)v->shelfY, .w = (int16_t)w, .h = (int16_t)h,
+                  .gx = gx, .gy = gy, .left = left, .top = top, .key = key, .shadow = (uint8_t)shadow,
+                  /* the rest of a goal is painted on the pitch: its picture lies there with it */
+                  .flat = g->ordinal == GOAL_TOP || g->ordinal == GOAL_BOTTOM };
+    for (int32_t y = 0; y < h; y++) {
+        uint8_t *d = v->atlas + (it->ay + y) * ATLAS_W + it->ax;
+        memcpy(d, g->sprData + y * stride, (size_t)w);
+        for (int32_t x = 0; shadow && x < w; x++)   /* (the small one painted in his picture) */
+            if (d[x] == SHADOW) d[x] = 0;
+    }
+    v->shelfX += w + 1;
+    if (h > v->shelfH) v->shelfH = h;
+    return 1;
+}
+
+static int32_t view_sprite(const struct Sprite *s, const struct SpriteGraphics *g, int16_t *x, int16_t *y)
+{
+    extern int _menu_draw_x_offset;
+    if (!s_cur || !g || s->z.s.i >= HUD_Z)
+        return 0;
+    /* (a height below the ground only sorts it -- the ball's shadow, -10: it lies there) */
+    const float z = s->z.s.i > 0 ? (float)s->z.s.i : 0.0f;
+    const float left = (float)-g->centerX, top = (float)-g->centerY - z;
+    return view_add(g, (float)(*x + _menu_draw_x_offset + s_cur->camX) - left, (float)(*y + s_cur->camY) - top,
+                    left, top, (float)s->y.s.i, (s->teamNumber == 1 || s->teamNumber == 2) && s->playerOrdinal != 1 && long_shadows());
+}
+
+static void view_outside(const struct Sprite *s, const struct SpriteGraphics *g, int16_t x, int16_t y)
+{
+    (void)view_sprite(s, g, &x, &y);
+}
+
+static int32_t view_camera_sprite(const struct SpriteGraphics *g, int16_t x, int16_t y)
+{
+    extern int _menu_draw_x_offset;
+    if (!s_cur || !g)
+        return 0;
+    return view_add(g, (float)(x + _menu_draw_x_offset + s_cur->camX + g->centerX),
+                    (float)(y + s_cur->camY + g->nlines), (float)-g->centerX, (float)-g->nlines,
+                    (float)(y + s_cur->camY + g->nlines), 0);
+}
+
+static void view_replay_begin(int32_t first, int32_t fresh) { (void)first; (void)fresh; view_begin(); }
+
+static int32_t view_replay_sprite(uint16_t image, int16_t left, int16_t top, int16_t screenX, int16_t screenY)
+{
+    (void)left; (void)top;
+    if (!s_cur || !_spriteGraphicsPtr)
+        return 0;
+    const SpriteGraphics *g = ((SpriteGraphics **)_spriteGraphicsPtr)[image];
+    if (!g)
+        return 0;
+    /* (drawn in the recording's order; it has no heights: a player stands where his feet are) */
+    const float gx = (float)(screenX + s_cur->camX + g->centerX), y = (float)(screenY + s_cur->camY);
+    if (image != BALL_SHADOW && (image < BALL_FIRST || image > BALL_LAST))
+        return view_add(g, gx, y + (float)g->nlines, (float)-g->centerX, (float)-g->nlines, (float)s_cur->n, 0);
+    float gy = y + (float)g->centerY, z = 0.0f;
+    if (image != BALL_SHADOW)           /* the ball: its shadow is z / 4 + 1 below its place (ball_physics.c) */
+        for (int32_t i = 0; i < s_cur->n; i++)
+            if (s_cur->item[i].ballShadow && s_cur->item[i].gy - 1.0f > gy)
+                z = (s_cur->item[i].gy - 1.0f - gy) * 0.8f;
+    const int32_t taken = view_add(g, gx, gy + z, (float)-g->centerX, (float)-g->centerY - z, (float)s_cur->n, 0);
+    if (taken)
+        s_cur->item[s_cur->n - 1].ballShadow = image == BALL_SHADOW;
+    return taken;
+}
+
+/* ---- a map's own pictures (pitch_walls.h) ---- */
+
+int32_t View3D_Active(void) { return s_cur != NULL; }
+
+void View3D_Instead(const uint8_t *pixels, int32_t stride, int32_t w, int32_t h, int32_t x, int32_t y)
+{
+    if (!s_cur || s_cur->n <= 0)
+        return;
+    const Item was = s_cur->item[--s_cur->n];
+    if (!pixels)
+        return;
+    const SpriteGraphics g = { .sprData = (uint8_t *)pixels, .pixWidth = (int16_t)w, .nlines = (int16_t)h,
+                               .wquads = (int16_t)(stride / 16) };
+    if (view_add(&g, was.gx, was.gy, (float)x - was.gx, (float)y - was.gy, was.key, 0))
+        s_cur->item[s_cur->n - 1].flat = was.flat;
+}
+
+void View3D_Stand(const uint8_t *pixels, int32_t stride, int32_t w, int32_t h, int32_t x, int32_t y, int32_t footY)
+{
+    const SpriteGraphics g = { .sprData = (uint8_t *)pixels, .pixWidth = (int16_t)w, .nlines = (int16_t)h,
+                               .wquads = (int16_t)(stride / 16) };
+    const float gx = (float)x + (float)w / 2.0f;
+    (void)view_add(&g, gx, (float)footY, (float)x - gx, (float)(y - footY), (float)footY, 0);
+}
+
+/* ---- the picture ---- */
+
+/* ---- what stands up from the ground: the stands and the fences ---- */
+
+/* The game's pitches 1-5, which share them (their DAT files' cells there are the same). */
+static const PitchWall k_walls[] = {
+    { 0, 64, PITCH_W, 7, 0, 0 },        /* the far stand: its barrier, */
+    { 0, 38, PITCH_W, 26, 0, 1 },       /* the front crowd, */
+    { 0, 32, PITCH_W, 6, 0, 0 },        /* the wall over them */
+    { 0, TOP_Y, PITCH_W, 32 - TOP_Y, 0, 1 },            /* and the back crowd */
+    { 53, 89, 572, 8, 0, 0 },           /* the far fence and its boards */
+    { 49, 96, 3, 269, 0, 0 }, { 49, 544, 3, 256, 0, 0 },
+    { 625, 96, 3, 301, 0, 0 }, { 625, 496, 3, 304, 0, 0 },
+    { 55, 800, 569, 8, 0, 0 },          /* the near fence */
+    /* (not the near stand: seen from behind and above, it is as painted) */
+};
+#define MAX_WALLS 64
+#define GRASS_Y   250                   /* clean grass on every pitch, between the lines */
+
+static int32_t the_walls(PitchWall *w)
+{
+    extern uint16_t _pitchNumberAndType;
+    int32_t n = PitchMap_Walls(w, MAX_WALLS);
+    if (n >= 0)
+        return n;
+    if ((_pitchNumberAndType >> 8) == 5)        /* (the training ground: none) */
+        return 0;
+    memcpy(w, k_walls, sizeof k_walls);
+    return (int32_t)(sizeof k_walls / sizeof k_walls[0]);
+}
+
+typedef struct { float s, c, D, midX, midY, scale, x0, y0, camX, camY; } Cam;
+
+/* The world's ground point, z above it, on the output; its size there. */
+static float project(const Cam *k, float wx, float wy, float z, float *x, float *y)
+{
+    const float dx = wx - k->camX, dy = wy - k->camY;
+    const float depth = k->D - dy * k->s - z * k->c;
+    const float f = k->D / (depth < 1.0f ? 1.0f : depth);
+    *x = k->x0 + (k->midX + dx * f) * k->scale;
+    *y = k->y0 + (k->midY + (dy * k->c - z * k->s) * f) * k->scale;
+    return f;
+}
+
+static uint32_t rgba_of(uint8_t index)
+{
+    uint8_t p[4] = { 0, 0, 0, 255 };
+    uint32_t out;
+    ModApi_PaletteColour(index, &p[0], &p[1], &p[2]);
+    memcpy(&out, p, 4);
+    return out;
+}
+
+static void quad(GfxTexture *t, const float p[4][2], float u0, float v0, float u1, float v1, SDL_Color c)
+{
+    const GfxVertex v[4] = { { { p[0][0], p[0][1] }, c, { u0, v0 } }, { { p[1][0], p[1][1] }, c, { u1, v0 } },
+                             { { p[2][0], p[2][1] }, c, { u1, v1 } }, { { p[3][0], p[3][1] }, c, { u0, v1 } } };
+    static const int idx[6] = { 0, 1, 2, 0, 2, 3 };
+    Gfx_Geometry(t, v, 4, idx, 6);
+}
+
+static void upload_pitch(const uint32_t pal[256])
+{
+    const ModPitchTileFn mapTile = ModHooks_PitchTiles();   /* (the pitchmaps mod's picture) */
+    for (int32_t gy = 0; gy < GRID_ROWS; gy++)
+        for (int32_t gx = 0; gx < GRID_COLS; gx++) {
+            const uint8_t *t = _s_pitchFullPtrs[gy * GRID_COLS + gx];
+            if (mapTile) t = mapTile(gy * GRID_COLS + gx, t);
+            for (int32_t y = 0; y < TILE; y++) {
+                uint32_t *d = s_rgba + (gy * TILE + y) * PITCH_W + gx * TILE;
+                for (int32_t x = 0; x < TILE; x++)
+                    d[x] = pal[t ? t[y * TILE + x] : 0];
+            }
+        }
+    Gfx_UpdateTexture(s_pitchTex, s_rgba, PITCH_W * 4);
+}
+
+/* A strip of quads, 2 points a step. */
+#define STRIP_MAX 520
+typedef struct { GfxVertex v[STRIP_MAX * 2]; int idx[STRIP_MAX * 6]; int32_t n, ni; } Strip;
+static Strip s_strip;
+
+static void strip_add(const Cam *k, const float a[3], const float b[3], float ua, float va, float ub, float vb, SDL_Color c)
+{
+    Strip *s = &s_strip;
+    float x, y;
+    /* (behind the camera, or almost: the strip starts again) */
+    if (k->D - (a[1] - k->camY) * k->s - a[2] * k->c < 0.3f * k->D ||
+        k->D - (b[1] - k->camY) * k->s - b[2] * k->c < 0.3f * k->D || s->n >= STRIP_MAX) {
+        return;
+    }
+    project(k, a[0], a[1], a[2], &x, &y);
+    s->v[s->n * 2] = (GfxVertex){ { x, y }, c, { ua / PITCH_W, va / PITCH_H } };
+    project(k, b[0], b[1], b[2], &x, &y);
+    s->v[s->n * 2 + 1] = (GfxVertex){ { x, y }, c, { ub / PITCH_W, vb / PITCH_H } };
+    if (s->n) {
+        const int p = (s->n - 1) * 2;
+        const int q[6] = { p, p + 1, p + 3, p, p + 3, p + 2 };
+        memcpy(s->idx + s->ni, q, sizeof q);
+        s->ni += 6;
+    }
+    s->n++;
+}
+
+static void strip_draw(void)
+{
+    if (s_strip.ni)
+        Gfx_Geometry(s_pitchTex, s_strip.v, s_strip.n * 2, s_strip.idx, s_strip.ni);
+    s_strip.n = s_strip.ni = 0;
+}
+
+/* Where a wall stands: its foot and its top, the way back (y) and up (z). One whose painted bottom
+ * edge touches another's top edge stands on that one. */
+typedef struct { float footY, footZ, topY, topZ; int32_t stand; } Stood;
+
+static int32_t is_side(const PitchWall *w) { return w->h > w->w; }
+
+static void stand_up(const PitchWall *w, int32_t n, Stood *s)
+{
+    int32_t done[MAX_WALLS] = { 0 };
+    for (int32_t round = 0; round < n; round++)
+        for (int32_t i = 0; i < n; i++) {
+            int32_t under = -1;
+            if (done[i]) continue;
+            for (int32_t j = 0; j < n && under < 0 && !is_side(&w[i]); j++)
+                if (j != i && !is_side(&w[j]) && w[j].y == w[i].y + w[i].h &&
+                    w[j].x < w[i].x + w[i].w && w[i].x < w[j].x + w[j].w)
+                    under = j;
+            if (under >= 0 && !done[under] && round < n - 1) continue;
+            s[i].footY = under >= 0 ? s[under].topY : (float)(w[i].y + w[i].h);
+            s[i].footZ = under >= 0 ? s[under].topZ : 0.0f;
+            const float up = w[i].up > 0 ? (float)w[i].up : is_side(&w[i]) ? 8.0f
+                           : w[i].tier ? 0.8f * (float)w[i].h : (float)w[i].h;
+            s[i].topZ = s[i].footZ + up;
+            s[i].topY = s[i].footY - (w[i].tier ? 0.6f * (float)w[i].h : 0.0f);
+            if (under >= 0) s[i].stand = s[under].stand = 1;
+            done[i] = 1;
+        }
+}
+
+/* The grass where a wall's picture lies on the ground; under a stand, in shade. */
+static void draw_under_wall(const Cam *k, const PitchWall *w, const Stood *s)
+{
+    const int32_t side = is_side(w);
+    const uint8_t g = s->stand || w->tier ? 100 : 255;
+    for (int32_t y = 0; y <= w->h; y += side ? 4 : 1) {
+        const float wy = (float)(w->y + y), x0 = (float)w->x, x1 = (float)(w->x + w->w);
+        const float a[3] = { x0, wy, 0 }, b[3] = { x1, wy, 0 };
+        const float sx = side ? 9.0f : 0.0f, sy = side ? wy : (float)(GRASS_Y + y);
+        strip_add(k, a, b, x0 + sx, sy, x1 + sx, sy, (SDL_Color){ g, g, g, 255 });
+    }
+    strip_draw();
+}
+
+static void draw_wall(const Cam *k, const PitchWall *w, const Stood *s)
+{
+    const SDL_Color white = { 255, 255, 255, 255 };
+    const float x0 = (float)w->x, x1 = (float)(w->x + w->w), y0 = (float)w->y;
+    if (is_side(w))                     /* along the touchline: its strip, stood on edge */
+        for (int32_t y = 0; y <= w->h; y += 4) {
+            const float wy = y0 + (float)y, x = (x0 + x1) / 2.0f;
+            const float a[3] = { x, wy, s->topZ }, b[3] = { x, wy, 0 };
+            strip_add(k, a, b, x0 + 0.1f, wy, x1 - 0.1f, wy, white);
+        }
+    else
+        for (int32_t i = 0; i <= w->h; i++) {
+            const float t = (float)i / (float)w->h;
+            const float wy = s->topY + t * (s->footY - s->topY), z = s->topZ + t * (s->footZ - s->topZ);
+            const float a[3] = { x0, wy, z }, b[3] = { x1, wy, z };
+            strip_add(k, a, b, x0, y0 + (float)i, x1, y0 + (float)i, white);
+        }
+    strip_draw();
+}
+
+static void draw_ground(const Cam *k, int32_t rows)
+{
+    static GfxVertex v[4096 * 2];
+    static int idx[4096 * 6];
+    const SDL_Color white = { 255, 255, 255, 255 };
+    int32_t n = 0, ni = 0;
+    if (rows > 4095) rows = 4095;
+    for (int32_t i = 0; i <= rows; i++) {
+        const float Y = (float)i * (2.0f * k->midY) / (float)rows - k->midY;
+        const float den = k->D * k->c + Y * k->s;
+        if (den < 1.0f) continue;                           /* (the sky) */
+        const float dy = Y * k->D / den, wy = k->camY + dy;
+        if (wy < (float)TOP_Y || wy > (float)PITCH_H) continue;
+        const float f = k->D / (k->D - dy * k->s);
+        const float xl = k->x0 + (k->midX - k->camX * f) * k->scale;
+        const float xr = k->x0 + (k->midX + ((float)PITCH_W - k->camX) * f) * k->scale;
+        const float y = k->y0 + (k->midY + Y) * k->scale;
+        v[n * 2]     = (GfxVertex){ { xl, y }, white, { 0.0f, wy / PITCH_H } };
+        v[n * 2 + 1] = (GfxVertex){ { xr, y }, white, { 1.0f, wy / PITCH_H } };
+        if (n) {
+            const int a = (n - 1) * 2;
+            const int q[6] = { a, a + 1, a + 3, a, a + 3, a + 2 };
+            memcpy(idx + ni, q, sizeof q);
+            ni += 6;
+        }
+        n++;
+    }
+    if (ni)
+        Gfx_Geometry(s_pitchTex, v, n * 2, idx, ni);
+}
+
+/* The walls not drawn yet whose foot is above y (a side wall: all along it, so at once). */
+static void draw_walls(const Cam *k, const PitchWall *w, const Stood *s, int32_t n, uint64_t *done, float y)
+{
+    for (int32_t i = 0; i < n; i++)
+        if (!(*done >> i & 1) && (is_side(&w[i]) || s[i].footY <= y)) {
+            draw_wall(k, &w[i], &s[i]);
+            *done |= 1ull << i;
+        }
+}
+
+static void view_present(void)
+{
+    const uint8_t *shown = Platform_FrameShown();
+    const View *v = shown && s_view[0].frame == shown ? &s_view[0]
+                  : shown && s_view[1].frame == shown ? &s_view[1] : NULL;
+    if (!v || s_off || (!ModApi_InMatch() && !ModApi_InReplay()))
+        return;
+
+    uint32_t pal[256];
+    for (int32_t i = 0; i < 256; i++)
+        pal[i] = rgba_of((uint8_t)i);
+
+    if (!s_pitchTex) s_pitchTex = Gfx_CreateTexture(PITCH_W, PITCH_H, 0);
+    if (!s_atlasTex) s_atlasTex = Gfx_CreateTexture(ATLAS_W, ATLAS_H, 0);
+    if (s_overTex && (s_overW != v->w || s_overH != v->h)) {
+        Gfx_DestroyTexture(s_overTex);
+        s_overTex = NULL;
+    }
+    if (!s_overTex) {
+        s_overTex = Gfx_CreateTexture(v->w, v->h, 0);
+        s_overW = v->w, s_overH = v->h;
+    }
+    if (!s_pitchTex || !s_atlasTex || !s_overTex)
+        return;
+
+    const GfxSpace space = Gfx_Space();
+    const GfxBlend blend = Gfx_Blend();
+    float px, py, pw, ph;
+    int ow, oh;
+    Gfx_PictureRect(&px, &py, &pw, &ph);
+    Gfx_OutputSize(&ow, &oh);
+    Gfx_SetSpace(GFX_SPACE_OUTPUT);
+
+    const float angle = (float)ModApi_SettingInt(SLUG, "angle", 40) * 3.14159265f / 180.0f;
+    const Cam k = { .s = sinf(angle), .c = cosf(angle), .D = 1.6f * (float)v->h,
+                    .midX = (float)v->w / 2.0f, .midY = (float)v->h / 2.0f, .scale = ph / (float)v->h,
+                    .x0 = px, .y0 = py,
+                    .camX = (float)v->camX + (float)v->w / 2.0f, .camY = (float)v->camY + (float)v->h / 2.0f };
+
+    Gfx_SetBlend(GFX_BLEND_NONE);
+    upload_pitch(pal);
+    {   /* round the pitch and over the stand: its grass, in deep shade */
+        uint8_t g[4];
+        memcpy(g, &s_rgba[(PITCH_H / 2 + 24) * PITCH_W + PITCH_W / 2], 4);
+        Gfx_FillRect(&(SDL_FRect){ px, py, pw, ph },
+                     (SDL_Color){ (uint8_t)(g[0] / 5), (uint8_t)(g[1] / 5), (uint8_t)(g[2] / 5), 255 });
+    }
+    draw_ground(&k, (int32_t)ph);
+    PitchWall wall[MAX_WALLS];
+    const int32_t walls = SDL_strcasecmp(ModApi_Setting(SLUG, "walls", "on"), "off") != 0 ? the_walls(wall) : 0;
+    Stood stood[MAX_WALLS] = { { 0 } };
+    stand_up(wall, walls, stood);
+    for (int32_t i = 0; i < walls; i++)
+        draw_under_wall(&k, &wall[i], &stood[i]);
+
+    for (int32_t i = 0; i < ATLAS_W * ATLAS_H; i++)
+        s_rgba[i] = v->atlas[i] ? pal[v->atlas[i]] : 0;
+    Gfx_UpdateTexture(s_atlasTex, s_rgba, ATLAS_W * 4);
+    Gfx_SetBlend(GFX_BLEND_ALPHA);
+
+    int32_t order[MAX_ITEMS];
+    for (int32_t i = 0; i < v->n; i++) {
+        int32_t j = i;
+        for (; j > 0 && v->item[order[j - 1]].key > v->item[i].key; j--)
+            order[j] = order[j - 1];
+        order[j] = i;
+    }
+    uint64_t wallDone = 0;
+    for (int32_t pass = 0; pass < 2; pass++)
+        for (int32_t i = 0; i < v->n; i++) {
+            const Item *it = &v->item[order[i]];
+            if (pass == 1)              /* the walls he stands in front of */
+                draw_walls(&k, wall, stood, walls, &wallDone, it->gy);
+            const float u0 = (float)it->ax / ATLAS_W, v0 = (float)it->ay / ATLAS_H;
+            const float u1 = (float)(it->ax + it->w) / ATLAS_W, v1 = (float)(it->ay + it->h) / ATLAS_H;
+            float p[4][2], x, y;
+            if (pass == 0) {
+                if (!it->shadow) continue;
+                /* laid on the ground, away from a low sun at the near right */
+                const float lx = -0.95f, ly = -0.45f, foot = it->top + (float)it->h;
+                const float up = -it->top, dn = -foot;
+                const float l = it->gx + it->left, r = l + (float)it->w;
+                project(&k, l + lx * up, it->gy + ly * up, 0, &p[0][0], &p[0][1]);
+                project(&k, r + lx * up, it->gy + ly * up, 0, &p[1][0], &p[1][1]);
+                project(&k, r + lx * dn, it->gy + ly * dn, 0, &p[2][0], &p[2][1]);
+                project(&k, l + lx * dn, it->gy + ly * dn, 0, &p[3][0], &p[3][1]);
+                quad(s_atlasTex, p, u0, v0, u1, v1, (SDL_Color){ 0, 0, 0, 90 });
+                continue;
+            }
+            if (it->flat) {
+                const float l = it->gx + it->left, t = it->gy + it->top;
+                project(&k, l, t, 0, &p[0][0], &p[0][1]);
+                project(&k, l + (float)it->w, t, 0, &p[1][0], &p[1][1]);
+                project(&k, l + (float)it->w, t + (float)it->h, 0, &p[2][0], &p[2][1]);
+                project(&k, l, t + (float)it->h, 0, &p[3][0], &p[3][1]);
+                quad(s_atlasTex, p, u0, v0, u1, v1, (SDL_Color){ 255, 255, 255, 255 });
+                continue;
+            }
+            const float f = project(&k, it->gx, it->gy, 0, &x, &y) * k.scale;
+            const float l = x + it->left * f, t = y + it->top * f;
+            const float r = l + (float)it->w * f, b = t + (float)it->h * f;
+            p[0][0] = l, p[0][1] = t, p[1][0] = r, p[1][1] = t;
+            p[2][0] = r, p[2][1] = b, p[3][0] = l, p[3][1] = b;
+            quad(s_atlasTex, p, u0, v0, u1, v1, (SDL_Color){ 255, 255, 255, 255 });
+        }
+
+    draw_walls(&k, wall, stood, walls, &wallDone, 1e6f);
+
+    /* what the game drew over its match, and its HUD: flat */
+    const uint8_t *hud = Platform_HudLayerBuffer();
+    int32_t stride, any = 0;
+    (void)ModApi_Frame(&stride);
+    for (int32_t j = 0; j < v->h; j++)
+        for (int32_t i = 0; i < v->w; i++) {
+            const uint8_t f = shown[j * stride + i], u = hud ? hud[j * v->w + i] : 0;
+            const uint32_t c = u ? pal[u] : f != v->clean[j * v->w + i] ? pal[f] : 0;
+            s_rgba[j * v->w + i] = c;
+            any |= c != 0;
+        }
+    if (any) {
+        Gfx_UpdateTexture(s_overTex, s_rgba, v->w * 4);
+        Gfx_DrawTexture(s_overTex, NULL, &(SDL_FRect){ px, py, pw, ph });
+    }
+
+    /* the letterbox again, over what leaned out of the picture */
+    Gfx_SetBlend(GFX_BLEND_NONE);
+    const SDL_Color black = { 0, 0, 0, 255 };
+    if (px > 0) {
+        Gfx_FillRect(&(SDL_FRect){ 0, 0, px, (float)oh }, black);
+        Gfx_FillRect(&(SDL_FRect){ px + pw, 0, (float)ow - px - pw, (float)oh }, black);
+    }
+    if (py > 0) {
+        Gfx_FillRect(&(SDL_FRect){ 0, 0, (float)ow, py }, black);
+        Gfx_FillRect(&(SDL_FRect){ 0, py + ph, (float)ow, (float)oh - py - ph }, black);
+    }
+    Gfx_SetBlend(blend);
+    Gfx_SetSpace(space);
+}
+
+/* SWOS_VIEW3D_TIME=1: what the view costs a frame, once every 500. */
+static void view_frame(void)
+{
+    static int32_t on = -1, n;
+    static Uint64 sum;
+    if (on < 0) on = getenv("SWOS_VIEW3D_TIME") != NULL;
+    const Uint64 t = SDL_GetPerformanceCounter();
+    view_present();
+    sum += SDL_GetPerformanceCounter() - t;
+    if (++n == 500) {
+        if (on) fprintf(stderr, "[view3d] %.2f ms a frame (%s)\n",
+                        1000.0 * (double)sum / 500.0 / (double)SDL_GetPerformanceFrequency(), Gfx_IsGpu() ? "GPU" : "SDL");
+        n = 0, sum = 0;
+    }
+}
+
+static void toggle(void) { s_off = !s_off; forget(); }
+static void view_init(void) { ModApi_AddHotkey(SLUG, "F8", "the 3D view: on / off", toggle); }
+
+const ModDef ModDef_view3d = {
+    .slug = SLUG,
+    .init = view_init,
+    .spritesBegin = view_begin,
+    .spriteDraw = view_sprite,
+    .spriteOutside = view_outside,
+    .cameraSprite = view_camera_sprite,
+    .replayFrameBegin = view_replay_begin,
+    .replaySpriteDraw = view_replay_sprite,
+    .menuDrawn = forget,
+    .frameUnder = view_frame,
+};
+#endif

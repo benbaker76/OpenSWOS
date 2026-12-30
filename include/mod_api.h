@@ -93,6 +93,13 @@ typedef struct ModDef {
     void (*spritesEnd)(void);
     int32_t (*spriteDraw)(const struct Sprite *sprite, const struct SpriteGraphics *gfx,
                           int16_t *x, int16_t *y);
+    /* A match sprite outside the frame, after spritesBegin and never drawn: for a mod whose own
+     * picture shows more than the frame. SDL builds. */
+    void (*spriteOutside)(const struct Sprite *sprite, const struct SpriteGraphics *gfx,
+                          int16_t x, int16_t y);
+    /* A figure of the benches (or the arrow over one) about to be drawn at screen x, y, its
+     * top-left: 1 leaves it out. SDL builds. */
+    int32_t (*cameraSprite)(const struct SpriteGraphics *gfx, int16_t x, int16_t y);
     void (*frameKept)(void);            /* the match is paused: the frame shown again, as drawn */
     /* A DOS-tier pitch's PICTURE (SDL; the pitchmaps mod's Tile Map Editor maps). Drawing only: the
      * match plays on the game's own PITCHn.DAT/.BLK whatever these say. pitchLoaded after the

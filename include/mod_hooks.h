@@ -43,6 +43,8 @@ void ModHooks_PlayerDrawn(const struct Sprite *sprite, const struct SpriteGraphi
  * screen is shown again (platform_sdl.c Platform_KeepFrameFresh). */
 void    ModHooks_SpritesBegin(void);
 int32_t ModHooks_SpriteDraw(const struct Sprite *sprite, const struct SpriteGraphics *gfx, int16_t *x, int16_t *y);
+void ModHooks_SpriteOutside(const struct Sprite *sprite, const struct SpriteGraphics *gfx, int16_t x, int16_t y);
+int32_t ModHooks_CameraSprite(const struct SpriteGraphics *gfx, int16_t x, int16_t y);
 void    ModHooks_FrameKept(void);
 
 /* A replay frame (the in-match one, src/highlight.c DrawReplayFrame, or a .SRP's,

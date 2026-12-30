@@ -193,6 +193,18 @@ int32_t ModHooks_SpriteDraw(const Sprite *sprite, const SpriteGraphics *gfx, int
     return out;
 }
 
+void ModHooks_SpriteOutside(const Sprite *sprite, const SpriteGraphics *gfx, int16_t x, int16_t y)
+{
+    EACH(spriteOutside) (*m_)->spriteOutside(sprite, gfx, x, y);
+}
+
+int32_t ModHooks_CameraSprite(const SpriteGraphics *gfx, int16_t x, int16_t y)
+{
+    int32_t out = 0;
+    EACH(cameraSprite) out |= (*m_)->cameraSprite(gfx, x, y);
+    return out;
+}
+
 void ModHooks_FrameKept(void)
 {
     EACH(frameKept) (*m_)->frameKept();

@@ -1,0 +1,44 @@
+{
+ "uuid": "a27c7fa3-bf43-5388-a6d4-624ba88a1ad8",
+ "id": "view3d",
+ "name": "3D view",
+ "version": "0.1",
+ "author": "OpenSWOS",
+ "about": "Matches seen from a tilted camera, the players standing up on the pitch. F8 switches it.",
+ "targets": [
+  "sdl"
+ ],
+ "changes": "cosmetic",
+ "default": false,
+ "settings": [
+  {
+   "key": "angle",
+   "label": "Camera angle",
+   "choices": [
+    "20",
+    "30",
+    "40",
+    "50"
+   ],
+   "default": "40"
+  },
+  {
+   "key": "shadows",
+   "label": "Long shadows",
+   "choices": [
+    "on",
+    "off"
+   ],
+   "default": "on"
+  },
+  {
+   "key": "walls",
+   "label": "Stands and fences upright",
+   "choices": [
+    "on",
+    "off"
+   ],
+   "default": "on"
+  }
+ ]
+}
