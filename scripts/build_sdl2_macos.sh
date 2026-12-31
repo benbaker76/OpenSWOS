@@ -39,7 +39,7 @@ cp include/*.h "$fw/Headers/"
 sed -e 's/${EXECUTABLE_NAME}/SDL2/g' -e 's/$(PRODUCT_BUNDLE_IDENTIFIER)/org.libsdl.SDL2/g' \
     Xcode/SDL/Info-Framework.plist > "$fw/Resources/Info.plist"
 cp LICENSE.txt "$fw/Resources/SDL2-LICENSE.txt"
-echo "SDL2 $rev with OpenSWOS Ultimate 2C HID patch" > "$fw/Resources/OpenSWOS.txt"
+echo "SDL2 $rev with packaging/macos/SDL2-ultimate-2c.patch" > "$fw/Resources/PATCHED.txt"
 codesign --force --sign - "$fw"
 rm -rf "$root/SDL2.framework"
 mv "$fw" "$root/"

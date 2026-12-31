@@ -161,6 +161,11 @@ echo "== HEAD: $(git log -1 --format='%h %ad %s' --date=short)"
 DIRTY="$(git status --porcelain --untracked-files=no)"
 [ -n "$DIRTY" ] && { echo "== WARNING: tracked files modified — this build is NOT $(git rev-parse --short HEAD) exactly:"; echo "$DIRTY"; }
 
+# An ssh command gets the system's PATH alone, without Homebrew's. macos-app builds the app's own
+# SDL2 (scripts/build_sdl2_macos.sh), which needs cmake; the data setup below needs it too.
+export PATH="/opt/homebrew/bin:/usr/local/bin:$HOME/.cargo/bin:$PATH"
+command -v cmake >/dev/null || { echo "!! cmake is not installed on the Mac (brew install cmake)"; exit 1; }
+
 echo "== make macos-app $FLAGS -j$JOBS"
 # macos-app depends on macos-universal, which runs `make clean` between the
 # x86_64 and arm64 slices itself — no manual clean needed. Command-line
@@ -175,7 +180,6 @@ echo "== lipo: $(lipo -info bin/SWOS.app/Contents/MacOS/SWOS 2>&1)"
 # the game: the window, "OpenSWOS Setup.app", links a static Slint built for arm64
 # and x86_64 (tools/swosdata/build_slint_macos.sh, once per Mac); the command line,
 # swosdata, is plain C, built per slice and joined with lipo.
-export PATH="/opt/homebrew/bin:/usr/local/bin:$HOME/.cargo/bin:$PATH"
 echo "== data setup: swosdata (universal) + $SETUP.app"
 for a in arm64 x86_64; do
     make -C tools/swosdata OUT="build-$a" ARCHFLAGS="-arch $a -mmacosx-version-min=11.0" \
