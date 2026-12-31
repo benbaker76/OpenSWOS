@@ -66,7 +66,7 @@ typedef struct {
 static Goal s_goal[2];
 static int32_t s_ready, s_due, s_white_ground, s_test, s_left;
 static uint32_t s_tilesSum;
-static uint8_t s_white, s_black;
+static uint8_t s_white;
 
 static uint8_t art(int32_t x, int32_t y)
 {
@@ -101,7 +101,6 @@ static void read_pitch(void)
     if (r < 0xF0 || g < 0xF0 || b < 0xF0)
         return;                                     /* (the match's palette is not up yet) */
     s_white = 2;
-    s_black = ModApi_NearestColour(0, 0, 0);
     for (int32_t i = 0; i < 2; i++) {
         Goal *o = &s_goal[i];
         o->top = i == 0;
@@ -109,16 +108,16 @@ static void read_pitch(void)
             return;
         o->line = o->bar + (o->top ? POST : POST + 1);
         o->nFix = 0;
-        uint8_t grass[256] = { 0 };
+        uint8_t grass[256] = { 0 }, mouth[256] = { 0 };     /* (mouth: the rows of the goal's mouth alone, no men or things behind it) */
         for (int32_t y = o->bar - 4; y < o->bar + 34; y++)
             for (int32_t x = 208; x < 272; x++)
                 if (y < o->line - 1 || y > o->line + 1)
-                    grass[art(x, y)] = 1;
-        grass[s_white] = 0;
+                    grass[art(x, y)] = 1, mouth[art(x, y)] |= y < o->line;
+        grass[s_white] = mouth[s_white] = 0;
         for (int32_t y = o->bar - 6; y < o->bar + 36; y++)
             for (int32_t x = o->x - 4; x < o->x + 98; x++) {
                 const uint8_t was = art(x, y), now = art(208 + (x & 63), y);
-                if (was == now || grass[was] || (!grass[now] && now != s_white))
+                if (was == now || (y <= o->line + 1 ? mouth : grass)[was] || (!grass[now] && now != s_white))
                     continue;
                 if (was == s_white && x > o->x + W + 4)
                     continue;                       /* (the goal area's line) */
@@ -478,10 +477,10 @@ static void draw_frame(Goal *g, int32_t late)
     if (box_at(g, &x0, &y0)) {
         const int32_t h = g->line - g->bar;
         for (int32_t y = 0; y <= h; y++)
-            for (int32_t x = 0; x <= W + 1; x += y ? (x == W ? 1 : W) : 1) {
+            for (int32_t x = 0; x <= W; x += y ? W : 1) {
                 uint8_t *p = at(x0 + OX + x, y0 + OY + y);
-                if (p && (y || x <= W) && (!late || *p == g->ground[OY + y][OX + x]))
-                    *p = x > W ? s_black : s_white;
+                if (p && (!late || *p == g->ground[OY + y][OX + x]))
+                    *p = s_white;
             }
     }
     keep(g, g->front);
@@ -601,6 +600,13 @@ static void thread_pixel(int32_t x, int32_t y, uint8_t was, float a, const float
         ModApi_LightGlowPixel(x, y, more[0], more[1], more[2]);
 }
 
+static void edge_pixel(const Goal *g, int32_t x0, int32_t y0, int32_t x, int32_t y)
+{
+    const uint8_t *p = at(x0 + OX + x, y0 + OY + y);
+    if (p && *p == g->front[OY + y][OX + x])
+        ModApi_LightShadePixel(x0 + OX + x, y0 + OY + y, 0.4f, 0.4f, 0.4f);
+}
+
 /* Is the ground at the goal white, as it is seen in full light? */
 static int32_t white_ground(const Goal *g, int32_t x0, int32_t y0)
 {
@@ -667,15 +673,15 @@ static void gn_end(void)
                 thread_pixel(x0 + x, y0 + y, *p, a, c);
                 s_threadsDrawn++;
             }
-        for (int32_t k = 1; k < W; k++) {           /* the bar's and a post's dark edge, inside */
-            const uint8_t *p = at(x0 + OX + k, y0 + OY + 1);
-            if (p && *p == g->front[OY + 1][OX + k])
-                ModApi_LightShadePixel(x0 + OX + k, y0 + OY + 1, 0.4f, 0.4f, 0.4f);
-        }
-        for (int32_t k = 2; k <= g->line - g->bar; k++) {
-            const uint8_t *p = at(x0 + OX + 1, y0 + OY + k);
-            if (p && *p == g->front[OY + k][OX + 1])
-                ModApi_LightShadePixel(x0 + OX + 1, y0 + OY + k, 0.4f, 0.4f, 0.4f);
+        if (!snow)
+            continue;
+        /* on white ground a dark edge, or the white frame is not seen: under the bar, and right of each post */
+        for (int32_t k = 1; k < W; k++)
+            edge_pixel(g, x0, y0, k, 1);
+        for (int32_t k = 1; k <= g->line - g->bar; k++) {
+            if (k > 1)
+                edge_pixel(g, x0, y0, 1, k);
+            edge_pixel(g, x0, y0, W + 1, k);
         }
     }
 }

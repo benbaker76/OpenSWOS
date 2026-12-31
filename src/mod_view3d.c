@@ -577,6 +577,15 @@ typedef struct { float key; int32_t goal, part; } GoalPiece;
 enum { GOAL_PIECES = 8, LINES = 6000 };
 static float s_line[LINES][6];
 
+/* A point of a goal: over its place on the ground by its whole height, as the men and the ball are drawn
+ * (a ball under the bar in the match is under it here). */
+static float stand(const Cam *k, float wx, float wy, float z, float *x, float *y)
+{
+    const float f = project(k, wx, wy, 0, x, y);
+    *y -= z * f * k->scale;
+    return f;
+}
+
 /* Lines as thin quads, `wide` game pixels (at least one of the screen's), all of one colour in the light
  * where each stands. `cast`: their shadow on the ground, along that vector a pixel of height. */
 static void draw_lines(const Cam *k, int32_t n, float wide, SDL_Color c, const float *cast)
@@ -589,9 +598,9 @@ static void draw_lines(const Cam *k, int32_t n, float wide, SDL_Color c, const f
         const float *l = s_line[i];
         float x0, y0, x1, y1;
         const float f0 = cast ? project(k, l[0] + cast[0] * l[2], l[1] + cast[1] * l[2], 0, &x0, &y0)
-                              : project(k, l[0], l[1], l[2], &x0, &y0);
+                              : stand(k, l[0], l[1], l[2], &x0, &y0);
         const float f1 = cast ? project(k, l[3] + cast[0] * l[5], l[4] + cast[1] * l[5], 0, &x1, &y1)
-                              : project(k, l[3], l[4], l[5], &x1, &y1);
+                              : stand(k, l[3], l[4], l[5], &x1, &y1);
         const float dx = x1 - x0, dy = y1 - y0, len = sqrtf(dx * dx + dy * dy);
         if (len < 0.01f)
             continue;
@@ -655,7 +664,8 @@ static void draw_goal(const Cam *k, const GoalPiece *p)
 {
     const int32_t n = GoalNet_Lines(p->goal, p->part, s_line, LINES), dark = GoalNet_Dark();
     if (p->part == NET_FRAME) {
-        draw_lines(k, n, 2.6f, (SDL_Color){ 0, 0, 0, 255 }, NULL);      /* (its edge) */
+        if (dark)                       /* (an edge, or white on white is not seen) */
+            draw_lines(k, n, 2.6f, (SDL_Color){ 0, 0, 0, 255 }, NULL);
         draw_lines(k, n, 1.6f, (SDL_Color){ 255, 255, 255, 255 }, NULL);
         return;
     }
