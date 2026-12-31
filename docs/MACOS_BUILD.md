@@ -33,7 +33,11 @@ xcode-select --install
 
 ### 2. SDL2
 
-You have two choices. **The universal-binary target requires option A.**
+For **`make macos-app`**, install CMake and Git. The first build fetches the
+pinned SDL source from GitHub and caches it under `build/sdl2-macos/`.
+No system SDL installation is needed for this target.
+
+For standalone binaries, choose one of the following. **The universal-binary target requires option A.**
 
 #### Option A — SDL2.framework (universal, recommended)
 
@@ -158,7 +162,36 @@ directory.
 make macos-app
 ```
 
-Builds the universal binary first, then assembles `bin/SWOS.app`:
+The app target builds SDL 2.32.10 from the revision in
+`scripts/build_sdl2_macos.sh`, applies `packaging/macos/SDL2-ultimate-2c.patch`,
+and links both architectures against the resulting universal framework.
+To compare with an installed framework, use
+`make macos-app SDL2_MACOS_FW=/Library/Frameworks`. This bypasses the patch.
+
+On macOS 27.2.1, GameController claimed the wired 8BitDo Ultimate 2C in HID
+mode (2dc8:301d) but SDL never received a corresponding controller. The patch
+lets IOKit enumerate that device, leaving GameController enabled for other
+pads. Retest when updating SDL or macOS. If GameController starts exposing
+the device, check for duplicate events and remove the exception when possible.
+
+The framework build runs the routing regression test before compiling SDL.
+To compare without hardware or a full build, use these commands on macOS 11+:
+
+```sh
+scripts/build_sdl2_macos.sh --test-stock  # reproduces the 2dc8:301d failure (exit 2)
+scripts/build_sdl2_macos.sh --test        # patched source passes (exit 0)
+```
+
+The test compiles SDL's duplicate-device check with simulated Apple responses.
+It covers HID mode, XInput, Xbox, another vendor using the same product ID,
+a device Apple does not claim and the MFi override. It cannot verify physical
+enumeration or button input.
+
+To test a release, connect the pad while holding B and connect an Xbox pad.
+With no SDL hints or custom mappings, check the game log for one assignment
+per pad, including late arrivals. Check stick and D-pad up in squad selection,
+independent movement and fire, and unplug/reconnect. Repeat with the Xbox alone.
+The app bundles the framework as follows:
 
 ```
 SWOS.app/

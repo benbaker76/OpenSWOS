@@ -159,6 +159,9 @@ make
 # Universal binary (x86_64 + arm64)
 # Requires SDL2.framework from libsdl.org (universal, drop into /Library/Frameworks/)
 make macos-universal
+
+# Universal .app with its own patched SDL2 (Git, CMake and network on first build)
+make macos-app
 ```
 
 Full details — SDL2 framework setup, deployment-target overrides,
