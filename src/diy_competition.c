@@ -9023,6 +9023,47 @@ void DIYSetTeamNamesAndResults(void)
     e->fgWord = d2;         /* right score */
 }
 
+/* The table page (or group) a human club is on -- club `id`, 0: the first found -- or -1. */
+static int32_t table_page_of_human(uint16_t id)
+{
+    const uint16_t per = table_per_group();
+    uint16_t clubs = (uint16_t)(table_groups() * per);
+    if (clubs > (uint16_t)_diyCompetitionStart.base.numTeams)      /* (a split's last page may be shorter) */
+        clubs = (uint16_t)_diyCompetitionStart.base.numTeams;
+    for (uint16_t k = 0; per && k < clubs; k++) {
+        const DIYTeamStats *row =
+            diy_standings_row(&_diyCompetitionStart, _diyCompetitionStart.matchData.league.teamEntryOffsets[k] / 18);
+        const TeamFileEx *t = (const TeamFileEx *)diy_resolve_team(row->teamSelOffset);
+        if ((t->team.teamControls == 2 || t->team.teamControls == 3) && (!id || BE_READ_U16(t) == id))
+            return k / per;
+    }
+    return -1;
+}
+
+/* The page the table opens on where that is the player's own, else -1 (the fixture's group, the
+ * original's way). After a player's own result: that club's. One table over several pages (a league
+ * phase's 36, a split league's zones) has no fixture's group -- the round counter turned it to a page
+ * the club was not on (Playa, 2026-12-30) -- so always the player's; so too a career's table that is
+ * only looked at. */
+static int32_t table_own_page(void)
+{
+    uint16_t g, n;
+    if (table_groups() < 2)
+        return -1;
+    if ((int16_t)_diyFixtureViewMode < 0) {
+        const TeamFileEx *side[2] = { _diyLeftTeamPtr, _diyRightTeamPtr };
+        for (int32_t i = 0; i < 2; i++)
+            if (side[i] && (side[i]->team.teamControls == 2 || side[i]->team.teamControls == 3)) {
+                const int32_t page = table_page_of_human(BE_READ_U16(side[i]));
+                if (page >= 0)
+                    return page;
+            }
+    }
+    if (LeaguePhase_Showing() || LeagueSplit_Pages(&g, &n) || (_diyFixtureViewMode == 0 && _gameType == 4))
+        return table_page_of_human(0);
+    return -1;
+}
+
 /* ================================================================
  * DIYLeagueTournament_EnsureCurrentFixtureVisible  (SWOS2.s line 42960)
  *
@@ -9045,6 +9086,12 @@ uint16_t DIYLeagueTournament_EnsureCurrentFixtureVisible(void)
                 targetLine = (uint16_t)(&_diyCompetitionStart.base)->matchPairsPerRound - 1;
             }
         }
+    }
+
+    {
+        const int32_t own = table_own_page();
+        if (own >= 0)
+            targetLine = (uint16_t)own;
     }
 
     uint16_t changed = 0;

@@ -400,6 +400,14 @@ int32_t AssetsCheck_ShowNotice(void)
     if (chosen >= 0 && chosen == iSetup &&
         (s_notice == NOTICE_ASSETS ? AssetsCheck_LaunchSetupHeadless() : AssetsCheck_LaunchSetup())) {
         s_quitForSetup = 1;             /* (the game closes so the setup can replace the data) */
+        /* Asked once for these versions: a part whose source is gone stays as old after the update,
+         * and would be asked about again at every start (SWOS United 7c381f1a). The setup's window
+         * says it. */
+        if (s_notice == NOTICE_ASSETS && s_opts) {
+            snprintf(s_opts->assets_reminder_off, sizeof s_opts->assets_reminder_off, "%s", s_noticeSig);
+            if (s_iniPath)
+                Settings_Save(s_opts, s_iniPath);
+        }
     } else if (chosen >= 0 && chosen == iNever && s_opts) {
         snprintf(s_opts->assets_reminder_off, sizeof s_opts->assets_reminder_off, "%s", s_noticeSig);
         if (s_iniPath)

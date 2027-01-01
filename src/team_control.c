@@ -110,6 +110,43 @@ extern void UpdateGameTimersAndCameraBreakMode(void);
 /* UpdatePlayers is now ported to C */
 #include "update_players.h"
 
+/* TEAM TRAINING with lines of the computer's team left out: while the ball is dead the goalkeeper may
+ * be the controlled player or the one a pass is for, and as it is played, or as he has played it
+ * himself, the nearest outfielders take over -- here there may be none in reach, so he stayed it and
+ * ran after the ball like one of them. He is let go then, back to a goalkeeper's own rules: at once,
+ * or where the ball is his to play, when it has left his penalty area. */
+static void release_lone_keeper(TeamGeneralInfo *team)
+{
+    extern int32_t ModMatch_LinesOut(int32_t teamNumber);
+    Sprite *keeper;
+    if (_gameStatePl != ST_GAME_IN_PROGRESS || _playingPenalties || team->playerNumber != 0 ||
+        !ModMatch_LinesOut(team->teamNumber))
+        return;
+    if (team->goalkeeperPlaying) {
+        const int16_t x = _ballSprite.x.s.i, y = _ballSprite.y.s.i;
+        const int32_t inArea = x >= 193 && x <= 478 && (team == &_topTeamData ? y <= 216 : y >= 682);
+        if (inArea)
+            return;
+        team->goalkeeperPlaying = 0;
+    }
+    team->goaliePlayingOrOut = 0;
+    team->ballOutOfPlayOrKeeper = 0;
+    keeper = team->spritesTable[0];
+    if (!keeper || (team->controlledPlayer != keeper && team->passToPlayerPtr != keeper))
+        return;
+    if (keeper->playerState == PL_NORMAL) {
+        keeper->destX = keeper->x.s.i;
+        keeper->destY = keeper->y.s.i;
+    }
+    if (team->controlledPlayer == keeper)
+        team->controlledPlayer = (Sprite *)0;
+    if (team->passToPlayerPtr == keeper) {
+        team->passToPlayerPtr = (Sprite *)0;
+        team->passingBall = 0;
+        team->passingToPlayer = 0;
+    }
+}
+
 /* ==================================================================
  * UpdateControlledPlayer — find nearest player to ball for team
  *
@@ -129,6 +166,8 @@ void UpdateControlledPlayer(TeamGeneralInfo *team) {
     Sprite *nearest = (Sprite *)0;
     int32_t minDist = -1;  /* 0xFFFFFFFF as unsigned = max */
     int16_t i;
+
+    release_lone_keeper(team);
 
     /* Scan the table FORWARD, 0..10. The asm's loop counter runs DOWN
      * (`move.w #10,d6` … `dbf d6`) but the table pointer runs UP

@@ -759,6 +759,13 @@ void ModMatch_Sides(void)
         _teamStarting = (uint16_t)(s_mm.setup.kickOff + 1);
 }
 
+/* Lines of the team (1, 2) were left out (training): its goalkeeper may have nobody to hand over to
+ * (team_control.c). */
+int32_t ModMatch_LinesOut(int32_t teamNumber)
+{
+    return s_mm.active && (teamNumber == 1 || teamNumber == 2) && s_mm.setup.linesOut[teamNumber - 1] != 0;
+}
+
 /* InitPlayersBeforeEnteringPitch's end (G4): the lines left out, gone as a sent-off man goes --
  * the engine already plays around one (sentAway) -- but in the tunnel already. */
 void ModMatch_PlayersEntered(void)
