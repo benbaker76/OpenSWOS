@@ -679,6 +679,19 @@ static int test_fullscreen(int *w, int *h)
 }
 
 static int full_screen_now(void)
+/* EXCLUSIVE FULLSCREEN in the desktop's own mode, asked for before every switch to it. Without one
+ * SDL takes the smallest mode the window's windowed size fits in: a 1920x1080 laptop went to
+ * 1600x900 or stayed, by the size the window had had (2026-12-30). */
+static void exclusive_in_desktop_mode(void)
+{
+#ifndef SWOS_WASM_BUILD
+    SDL_DisplayMode dm;
+    const int d = SDL_GetWindowDisplayIndex(s_window);
+    if (SDL_GetDesktopDisplayMode(d >= 0 ? d : 0, &dm) != 0 || SDL_SetWindowDisplayMode(s_window, &dm) != 0)
+        fprintf(stderr, "[video] exclusive fullscreen: the desktop's mode not set (%s)\n", SDL_GetError());
+#endif
+}
+
 {
     int w, h;
     return s_window && (test_fullscreen(&w, &h) || window_is_fullscreen());
@@ -895,7 +908,7 @@ int Platform_Init(const PlatformInitOptions *opts)
          * a borderless window — use --fullscreen=exclusive there. */
         wflags |= SDL_WINDOW_FULLSCREEN_DESKTOP;
     } else if (fs_mode == PLATFORM_FULLSCREEN_EXCLUSIVE) {
-        /* True fullscreen with display-mode change. Always covers the
+        /* True fullscreen, in the desktop's mode. Always covers the
          * taskbar (even XP). Slower toggle, may flicker on multi-monitor
          * rigs, and the desktop resolution is restored on exit. */
         wflags |= SDL_WINDOW_FULLSCREEN;
@@ -928,6 +941,13 @@ int Platform_Init(const PlatformInitOptions *opts)
     int client_h = _screen_height * win_scale;
     int pinned = 0;
     s_pinned_w = s_pinned_h = 0;
+    if (fs_mode == PLATFORM_FULLSCREEN_EXCLUSIVE) {
+        SDL_DisplayMode dm;             /* (exclusive_in_desktop_mode: the window's size is the mode's) */
+        if (SDL_GetDesktopDisplayMode(screen, &dm) == 0 && dm.w > 0 && dm.h > 0) {
+            client_w = dm.w;
+            client_h = dm.h;
+        }
+    }
     if (opts && opts->res_w > 0 && opts->res_h > 0 && fs_mode == PLATFORM_FULLSCREEN_NONE) {
         client_w = opts->res_w;
         client_h = opts->res_h;
@@ -990,6 +1010,8 @@ int Platform_Init(const PlatformInitOptions *opts)
     }
     set_window_icon(s_window);
 
+    if (fs_mode == PLATFORM_FULLSCREEN_EXCLUSIVE)
+        exclusive_in_desktop_mode();
 #ifndef SWOS_WASM_BUILD
     s_display_index = SDL_GetWindowDisplayIndex(s_window);  /* (the one it opened on: check_display) */
     /* Post-creation window fit (windowed only). The pre-creation scale clamp
@@ -1104,6 +1126,8 @@ int Platform_Init(const PlatformInitOptions *opts)
         }
         set_window_icon(s_window);
     }
+        if (fs_mode == PLATFORM_FULLSCREEN_EXCLUSIVE)
+            exclusive_in_desktop_mode();
     if (renderer_mode == PLATFORM_RENDERER_SDL)
         renderer_mode = PLATFORM_RENDERER_ACCEL;   /* (SDL's hardware renderer, by choice) */
     Uint32 rflags;
@@ -1491,6 +1515,8 @@ void Platform_ToggleFullscreen(void)
                          ? SDL_WINDOW_FULLSCREEN
                          : SDL_WINDOW_FULLSCREEN_DESKTOP;
         SDL_SetWindowFullscreen(s_window, fs_flag);
+        if (fs_flag == SDL_WINDOW_FULLSCREEN)
+            exclusive_in_desktop_mode();
         SDL_ShowCursor(SDL_DISABLE);
     }
 }
@@ -1515,6 +1541,8 @@ void Platform_SetFullscreenMode(PlatformFullscreenMode mode)
         return;
     }
     SDL_SetWindowFullscreen(s_window, mode == PLATFORM_FULLSCREEN_EXCLUSIVE ? SDL_WINDOW_FULLSCREEN
+    if (mode == PLATFORM_FULLSCREEN_EXCLUSIVE)
+        exclusive_in_desktop_mode();
                                                                             : SDL_WINDOW_FULLSCREEN_DESKTOP);
     SDL_ShowCursor(SDL_DISABLE);
 #endif
@@ -3859,6 +3887,29 @@ int Platform_OpenUrl(const char *url)
         return -1;
     }
     return 0;
+/* Windows' scaling (125 % on many a laptop) left to the game, before SDL_Init: the hint main.c sets
+ * does nothing in Cygwin's SDL2 (sdl2-compat 2.32.74 on SDL3), and Windows then shows a 1920x1080
+ * screen as 1536x864 and enlarges the picture -- 3x with black borders where 4x fills it
+ * (2026-12-30). By name, from user32.dll: the newest call the system has. */
+void Platform_ScreenPixels(void)
+{
+#ifdef __CYGWIN__
+    typedef int (*SetContextFn)(void *);
+    typedef int (*SetAwareFn)(void);
+    const char *how = "not set: Windows scales the picture";
+    void *lib = dlopen("user32.dll", RTLD_LAZY);
+    SetContextFn context = lib ? (SetContextFn)dlsym(lib, "SetProcessDpiAwarenessContext") : NULL;
+    SetAwareFn aware = lib ? (SetAwareFn)dlsym(lib, "SetProcessDPIAware") : NULL;
+    if (context && context((void *)(intptr_t)-4))           /* ..._PER_MONITOR_AWARE_V2, Windows 10 1703 */
+        how = "per monitor";
+    else if (context && context((void *)(intptr_t)-3))      /* ..._PER_MONITOR_AWARE, 1607 */
+        how = "per monitor (the first kind)";
+    else if (aware && aware())
+        how = "the first monitor's";
+    fprintf(stderr, "[video] the screen's own pixels: %s\n", how);
+#endif
+}
+
 #endif
 }
 

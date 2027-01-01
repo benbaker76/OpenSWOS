@@ -268,6 +268,8 @@ void Platform_PaletteRgb(int index, uint8_t *r, uint8_t *g, uint8_t *b);
  * Toggles between windowed and the fullscreen flavour the user launched
  * with (--fullscreen=desktop or =exclusive). */
 void Platform_ToggleFullscreen(void);
+/* Before SDL_Init: Windows gives the game the screen's own pixels, not scaled ones. */
+void Platform_ScreenPixels(void);
 void Platform_SetFullscreenMode(PlatformFullscreenMode mode);    /* VIDEO OPTIONS' WINDOW MODE (agent A) */
 void Platform_VolumeKey(int key);        /* Shift+1..6 in a match: a volume down / up */
 

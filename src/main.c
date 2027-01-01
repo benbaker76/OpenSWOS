@@ -1991,6 +1991,7 @@ int main(int argc, char **argv)
      * Set via the raw hint name so it compiles on any SDL2 (the macro is 2.24+)
      * and is ignored on Linux/WASM/older SDL. */
     SDL_SetHint("SDL_WINDOWS_DPI_AWARENESS", "permonitorv2");
+    Platform_ScreenPixels();            /* (Cygwin's SDL2 does not look at the hint) */
 
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_EVENTS |
                   SDL_INIT_JOYSTICK | SDL_INIT_GAMECONTROLLER) != 0) {

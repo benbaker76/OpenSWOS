@@ -159,8 +159,8 @@ keeps MULTIPLAYER off. Every tweak is off online and in the test rigs.
                           to toggle; on Windows XP the taskbar can
                           occasionally show through this borderless
                           window.
-                          'exclusive' = true fullscreen with a display-
-                          mode change. Always covers the taskbar (the
+                          'exclusive' = true fullscreen, in the desktop's
+                          own resolution. Always covers the taskbar (the
                           XP fix). Slower toggle, may flicker on
                           multi-monitor rigs.
 --scale=<1|2|3|4>         Windowed pixel scale at startup. Default: 3.
