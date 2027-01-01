@@ -32,6 +32,7 @@
 # several render widths with one simulation draw width and compares the SIM hash of every
 # frame. That is the check for "two displays play the same match" (docs/NETPLAY.md).
 set -uo pipefail
+export SDL_AUDIODRIVER="${SDL_AUDIODRIVER:-dummy}"   # no sound: it is very slow under WSL
 export SWOS_WORLD="${SWOS_WORLD:-9697}"   # (its corpus / careers are 96/97's, whatever SWOS.ini says)
 cd "$(dirname "$0")/.."
 

@@ -8,6 +8,7 @@
 #
 # Exit code is the rig's: 0 every frame matched, 2 a divergence, 1 setup failed.
 set -uo pipefail
+export SDL_AUDIODRIVER="${SDL_AUDIODRIVER:-dummy}"   # no sound: it is very slow under WSL
 export SWOS_WORLD="${SWOS_WORLD:-9697}"   # (its corpus / careers are 96/97's, whatever SWOS.ini says)
 cd "$(dirname "$0")/.."
 

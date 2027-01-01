@@ -217,7 +217,8 @@ web_player() {   # name auto env...
     for kv in "${common_env[@]}" "$@"; do url="$url&env=$kv"; done
     "$CHROME" --no-sandbox --enable-logging=stderr --v=0 --user-data-dir="$OUT/chrome-$name" \
         "${CHROME_TLS[@]}" \
-        --autoplay-policy=no-user-gesture-required --disable-background-timer-throttling \
+        --mute-audio --disable-audio-output --autoplay-policy=no-user-gesture-required \
+        --disable-background-timer-throttling \
         --disable-renderer-backgrounding --disable-backgrounding-occluded-windows \
         "$url" > "$OUT/$name.raw" 2>&1 &
     PIDS+=($!)
@@ -242,7 +243,7 @@ mac_player() {   # name auto env...
         envs="$envs $(printf %q "$kv")"
     done
     ssh "$MAC_HOST" "cd $MAC_PATH/bin && rm -rf /tmp/swos-wasm-test-$name && mkdir -p /tmp/swos-wasm-test-$name &&
-        env SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy HOME=/tmp/swos-wasm-test-$name SWOS_MM_AUTO=$auto $envs \
+        env SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy SWOS_ASSETS=\"\$HOME/Library/Application Support/SWOS/assets\" HOME=/tmp/swos-wasm-test-$name SWOS_MM_AUTO=$auto $envs \
         ./$MAC_BIN --matchmaker-menu=$name 2>&1 & p=\$!; ( sleep $WAIT; kill -9 \$p 2>/dev/null ) & w=\$!;
         wait \$p; kill \$w 2>/dev/null" > "$OUT/$name.log" 2>&1 &
     PIDS+=($!)
@@ -260,7 +261,8 @@ macweb_player() {   # name auto env...
     done
     ssh "$MAC_HOST" "rm -rf /tmp/swos-wasm-test-chrome-$name;
         $MAC_CHROME --enable-logging=stderr --v=0 --user-data-dir=/tmp/swos-wasm-test-chrome-$name \
-        --autoplay-policy=no-user-gesture-required --disable-background-timer-throttling \
+        --mute-audio --disable-audio-output --autoplay-policy=no-user-gesture-required \
+        --disable-background-timer-throttling \
         --disable-renderer-backgrounding --disable-backgrounding-occluded-windows $(printf %q "$url") 2>&1 &
         p=\$!; ( sleep $WAIT; kill -9 \$p 2>/dev/null ) & w=\$!; wait \$p; kill \$w 2>/dev/null" > "$OUT/$name.raw" 2>&1 &
     PIDS+=($!)

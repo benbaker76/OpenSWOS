@@ -13,6 +13,7 @@
 # The server is started here if it is not already running, and stopped again only
 # if we were the ones who started it.
 set -uo pipefail
+export SDL_AUDIODRIVER="${SDL_AUDIODRIVER:-dummy}"   # no sound: it is very slow under WSL
 export SWOS_WORLD="${SWOS_WORLD:-9697}"   # (its corpus / careers are 96/97's, whatever SWOS.ini says)
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
