@@ -762,18 +762,64 @@ round trip it measured (`propose_delay`), they exchange proposals, and both take
 **maximum** — the same two numbers on both sides, so the same answer — fixed for the
 match. `P2PLink_AgreedDelay()`.
 
-**The proposal is Playa's table** (2026-10-30), from the measured ping, never 0, capped:
+The link is served while a frame waits, too (`P2PLink_Service`, every 2 ms, in an open lobby
+and on the way into it). Polled only once a frame, a round trip waited for both games' next
+frame: up to 35 ms too many, and a 46 ms line read 50 in one lobby and 67 in the next. Every
+wait between two menu frames goes through `sleep_until` (`src/platform_sdl.c`): the timer's,
+and with vsync the time to some 6 ms before the refresh. From SWOS United (2026-12-31). Not covered: the browser build. The first replies come late, from a game still loading its
+screens, so the delay is proposed once the round trips have settled (`rtt_settled`: the last four
+close together, a dozen at the latest), from their median -- the ping the screens show.
 
-| Delay | DOS gameplay (70 fps) | Amiga gameplay (50 fps) |
-|---|---|---|
-| 1 | up to 35 ms | up to 50 ms |
-| 2 | 36–70 ms | 51–99 ms |
-| 3 | 71–140 ms | 100–175 ms |
-| 4 | 141–210 ms | over 175 ms (the cap) |
-| 5 | over 210 ms (the cap) | — |
+**The proposal** comes from the measured ping (`propose_delay`), never 0, capped:
 
-It replaced SWOS 2020's AUTO formula (33 ms off the ping, 0 on a clean link,
-ceil(rtt / 3 frames), capped at 3 / 4); jitter no longer counts.
+| Delay | DOS gameplay (70 fps) | XBOX gameplay (60 fps) | Amiga gameplay (50 fps) |
+|---|---|---|---|
+| 1 | up to 40 ms | up to 47 ms | up to 56 ms |
+| 2 | 41–69 ms | 48–80 ms | 57–96 ms |
+| 3 | 70–111 ms | 81–130 ms | 97–156 ms |
+| 4 | 112–154 ms | over 130 ms (the cap) | over 156 ms (the cap) |
+| 5 | over 154 ms (the cap) | — | — |
+
+The rule behind it (2026-12-30): an input needs half the ping plus some 0.6 of a frame to
+reach the other game, and what the delay does not cover is guessed, so
+
+    guessed frames = ping / (2 x frame time) + 0.6 - delay
+
+Each delay goes up to the ping where that reaches what is allowed at it, `2 x frame time x
+(delay + allowed - 0.6)`: 1 guessed frame at the delays 1 and 2, 1.5 at 3 and 2 at 4. The
+formula is measured; the allowed numbers and the caps are a decision. Up to two guessed
+frames are hardly seen, and the longer the delay already is, the sooner one more guess is the
+lesser evil. From the `PRED` and `SEEN` chunks of 318 recorded matches
+(December 2026, Amiga gameplay), by how many frames were guessed:
+
+| Guessed frames | Frames drawn somewhere else | Median | 8 pixels or more |
+|---|---|---|---|
+| 1 | 2.9 % | 2 px | none |
+| 2 | 7.5 % | 2 px | 0.1 % |
+| 3 | 12 % | 3 px | 0.5 % |
+| 4 | 16 % | 4 px | 1.7 % |
+| 5 | 18 % | 5 px | 4.3 % |
+
+Above the cap the guesses grow (two from some 215 ms on Amiga, 185 on DOS); a player who wants
+a calmer picture there adds frames with FRAME DELAY. Jitter does not count.
+
+Playa's table (2026-10-30) stood here before: DOS 35 / 70 / 140 / 210 and then 5, Amiga
+50 / 99 / 175 and then 4, XBOX 42 / 83 / 146 and then 4. The caps are still its own. Its limits
+were made with the ping that read some 17 ms too high (above), so the two cannot be compared
+number by number. On the same line, with the typical reading of then and now:
+
+| Real ping | Amiga | XBOX | DOS |
+|---|---|---|---|
+| 40 ms | 2 → 1 | 2 → 1 | 2 → 2 |
+| 60 ms | 2 → 2 | 2 → 2 | 3 → 2 |
+| 90 ms | 3 → 2 | 3 → 3 | 3 → 3 |
+| 120 ms | 3 → 3 | 3 → 3 | 3 → 4 |
+| 160 ms | 4 → 4 | 4 → 4 | 4 → 5 |
+| 200 ms | 4 → 4 | 4 → 4 | 5 → 5 |
+
+Playa's had replaced SWOS 2020's AUTO formula (33 ms off the ping, 0 on a clean link,
+ceil(rtt / 3 frames), capped at 3 / 4). A game from before plays with one from after: the
+larger proposal counts, and it takes up to 8.
 
 This is deliberate, and it is the bug that makes one player feel they are **chasing** the
 other. SWOS 2020 derives a delay on each machine from that machine's own ping, jitter and
@@ -839,7 +885,7 @@ the host and the top team.
 | CUP | host | how a draw is settled, SWOS 2020's row: **OFF** (a friendly: a draw stands), **1 LEG** or **2 LEGS**, then **ET + PEN** or **PEN ONLY**. Details below |
 | GAME LENGTH, PITCH TYPE, SUBSTITUTES | host | the friendly menu's own cycles; the joiner sees them change |
 | START | host | lit when both are ready on the current rules |
-| FRAME DELAY | each player | **never below AUTO** -- the delay the link agreed from the ping (Playa's table, `propose_delay`) -- but **-** and **+** add a player's own extra frames (up to 4), against a stutter. Each plays AUTO plus their **own** extra only: the other player's is not forced on them (GGPO delays only the local player's input, so the two may differ). The host's START still carries AUTO plus the larger extra, as builds before 2026-12-16 play it for both; a build since takes that off and adds its own (`own_delay`, `NetplayLobby_SetExtraDelay`), and takes the START's AUTO only up to the one it agreed itself (the larger of the two proposals, which both sides have): a host's game cannot put a higher delay on the other player than it plays itself (`SWOS_LOBBY_TEST_START_DELAY=<n>` makes a test host's START say n more). Shown `AUTO (n)`, or `n+x` with this player's frames added; a change takes both GOs down |
+| FRAME DELAY | each player | **never below AUTO** -- the delay the link agreed from the ping (`propose_delay`) -- but **-** and **+** add a player's own extra frames (up to 4), against a stutter. Each plays AUTO plus their **own** extra only: the other player's is not forced on them (GGPO delays only the local player's input, so the two may differ). The host's START still carries AUTO plus the larger extra, as builds before 2026-12-16 play it for both; a build since takes that off and adds its own (`own_delay`, `NetplayLobby_SetExtraDelay`), and takes the START's AUTO only up to the one it agreed itself (the larger of the two proposals, which both sides have): a host's game cannot put a higher delay on the other player than it plays itself (`SWOS_LOBBY_TEST_START_DELAY=<n>` makes a test host's START say n more). Shown `AUTO (n)`, or `n+x` with this player's frames added; a change takes both GOs down |
 | CHAT | everyone | the left half under the players: **the chat** (below). Its title runs across where SWOS 2020 has LIVE CAST URL |
 
 **The host's switches** (`NETPLAY_SW_*`, `include/netplay_match.h`). Report 0042 said online

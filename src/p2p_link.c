@@ -23,6 +23,7 @@
  * ever waits, and nothing here runs during a match.
  */
 #include "p2p_link.h"
+#include "netplay_lobby.h"      /* NetplayLobby_State (P2PLink_Service) */
 
 #if defined(SWOS_SDL_BUILD) || defined(SWOS_AMIGA_NETPLAY)
 
@@ -91,9 +92,14 @@ enum {
 
 enum {
     kHelloIntervalMs = 500,     /* until the host answers */
-    kPingIntervalMs  = 1000,
+    kPingIntervalMs  = 1000,    /* once settled (rtt_settled) */
+    kPingSettleMs    = 250,     /* until then */
+    kSettleSamples   = 4,       /* settled: the last this many round trips close together... */
+    kSettleBandPct   = 20,      /* ...within this much of the largest of them... */
+    kSettleBandMinMs = 8,       /* ...or this many ms, whichever is more (a LAN's 1 to 17 ms) */
+    kRttWindow       = 12,      /* the last round trips, which the proposal is the median of */
     kPingWarmupMs    = 100,     /* until kDelaySamples round trips are in */
-    kDelaySamples    = 4,       /* round trips averaged before the delay is proposed */
+    kDelaySamples    = 4,       /* round trips at least before the delay is proposed */
     kJoinTimeoutMs   = 15000,   /* no answer at all: wrong address, port or firewall */
     kRelayFallbackMs = 5000,    /* no round trip direct by now: play through the server */
     kQuietTimeoutMs  = 6000,    /* connected, then nothing heard */
@@ -240,6 +246,8 @@ typedef struct {
     int32_t            haveServer;
     uint8_t            serverAnswer[96];
     int32_t            serverAnswerLen;
+    int16_t            rtt[kRttWindow]; /* the last round trips, raw: pingSamples % kRttWindow next */
+    int32_t            settled;         /* the round trips have settled (rtt_settled) */
 } P2PLink;
 
 static P2PLink s_link = { -1, 0, P2P_IDLE, P2P_FAIL_NONE, P2P_FAIL_NONE,
@@ -657,6 +665,7 @@ static void link_reset(P2PLink *l)
     l->hasPeer     = 0;
     l->pingMs      = -1;
     l->pingSamples = 0;
+    l->settled     = 0;
     l->jitterMs = 0;
     l->localPort   = 0;
     l->peerText[0] = '\0';
@@ -688,6 +697,7 @@ static void link_fail(P2PLink *l, P2PLinkFailure reason)
     l->hasPeer = 0;
     l->pingMs  = -1;
     l->pingSamples = 0;
+    l->settled     = 0;
     l->jitterMs = 0;
     l->state   = P2P_FAILED;
     l->failure = reason;
@@ -704,6 +714,7 @@ static void peer_gone(P2PLink *l, P2PLinkFailure reason)
         l->hasPeer = 0;
         l->pingMs  = -1;
         l->pingSamples = 0;
+        l->settled     = 0;
         l->jitterMs = 0;
         l->peerText[0] = '\0';
         memset(&l->peer, 0, sizeof l->peer);
@@ -740,6 +751,44 @@ static void peer_gone(P2PLink *l, P2PLinkFailure reason)
  * offers -- but because the number is identical, the two are symmetric. */
 static int32_t s_proposedPing = -1, s_proposedJitter = -1;
 
+/* The median of the last round trips: the ping the screens show and AUTO is worked out from. */
+static int32_t rtt_median(const P2PLink *l)
+{
+    int16_t v[kRttWindow];
+    const int32_t n = l->pingSamples < kRttWindow ? l->pingSamples : kRttWindow;
+    if (n <= 0)
+        return -1;
+    for (int32_t i = 0; i < n; i++) {
+        int32_t j = i;
+        for (; j > 0 && v[j - 1] > l->rtt[i]; j--)
+            v[j] = v[j - 1];
+        v[j] = l->rtt[i];
+    }
+    return n & 1 ? v[n / 2] : (v[n / 2 - 1] + v[n / 2] + 1) / 2;
+}
+
+/* Settled: the last kSettleSamples round trips close together -- a game still loading its
+ * screens answers late, and its round trips fall (or climb) until it is done -- or kRttWindow of
+ * them in, whatever they did (from SWOS United 29985e35). */
+static int32_t rtt_settled(const P2PLink *l)
+{
+    const int32_t n = l->pingSamples;
+    int32_t lo = 0x7fff, hi = 0, band;
+    if (n >= kRttWindow)
+        return 1;
+    if (n < kSettleSamples)
+        return 0;
+    for (int32_t i = n - kSettleSamples; i < n; i++) {
+        const int32_t v = l->rtt[i % kRttWindow];
+        if (v < lo) lo = v;
+        if (v > hi) hi = v;
+    }
+    band = hi * kSettleBandPct / 100;
+    if (band < kSettleBandMinMs)
+        band = kSettleBandMinMs;
+    return hi - lo <= band;
+}
+
 static int32_t propose_delay(int32_t pingMs, int32_t jitterMs)
 {
     /* The frame rate comes from the GAMEPLAY MODE, not from anything this
@@ -750,24 +799,32 @@ static int32_t propose_delay(int32_t pingMs, int32_t jitterMs)
      * precisely the asymmetry this routine exists to avoid. */
     const int32_t fps = DosGameplay_TargetFps();
 
-    /* Playa's table (2026-10-30), from the ping the lobby shows: never 0 (no buffer
-     * at all), and capped; each gameplay mode has its own (its frame time):
+    /* The most ping each delay is for (from SWOS United, 2026-12-30; docs/NETPLAY.md, "The proposal"). Measured:
+     * an input takes half the ping plus some 0.6 of a frame to be there, so
      *
-     *      DOS (70 fps)              AMIGA (50 fps)
-     *      1   up to 35 ms           1   up to 50 ms
-     *      2   36 - 70 ms            2   51 - 99 ms
-     *      3   71 - 140 ms           3   100 - 175 ms
-     *      4   141 - 210 ms          4   over 175 ms (the cap)
-     *      5   over 210 ms (the cap)
+     *      guessed frames = ping / (2 x frame time) + 0.6 - delay
      *
-     * It replaced SWOS 2020's AUTO (MPGame::getAutoFrameDelay: 33 ms off the ping, 0 frames
-     * on a clean link, ceil(rtt / (3 * frame time)), capped at 3 / 4). Jitter no longer
-     * counts: only the ping does. */
-    static const int16_t kDos[]   = { 35, 70, 140, 210 };   /* each delay's top, ms */
-    static const int16_t kAmiga[] = { 50, 99, 175 };
-    /* XBOX (60 fps) has no table of Playa's: the Amiga's, scaled to its frame time
-     * (x50/60), capped the same -- 1 to 42 ms, 2 to 83, 3 to 146, then 4. */
-    static const int16_t kXbox[]  = { 42, 83, 146 };
+     * and a delay's top is 2 x frame time x (delay + allowed - 0.6). Allowed is how many
+     * guesses of the other player's input a frame may be drawn on: 1 at the delays 1 and 2,
+     * 1.5 at 3, 2 at 4 -- the longer the delay already is, the sooner a guess is the lesser
+     * evil, and up to 2 are hardly seen. Never 0 (no buffer at all), and capped where Playa's
+     * table was: nobody is to play with more than its 4 and 5.
+     *
+     *      delay   DOS (70 fps)   XBOX (60 fps)   AMIGA (50 fps)
+     *      1       up to 40 ms    up to 47 ms     up to 56 ms
+     *      2       41 - 69        48 - 80         57 - 96
+     *      3       70 - 111       81 - 130        97 - 156
+     *      4       112 - 154      over 130        over 156
+     *      5       over 154
+     *
+     * Playa's table (2026-10-30: DOS 35 / 70 / 140 / 210, AMIGA 50 / 99 / 175, XBOX 42 / 83 /
+     * 146) was made with a ping that read some 17 ms too high, so on the same line it went up
+     * at about these places, DOS to 4 and 5 somewhat later. Before it: SWOS 2020's AUTO
+     * (MPGame::getAutoFrameDelay: 33 ms off the ping, 0 frames on a clean link, ceil(rtt / (3 * frame time)), capped at 3 / 4).
+     * Jitter does not count: only the ping does. */
+    static const int16_t kDos[]   = { 40, 69, 111, 154 };   /* each delay's top, ms */
+    static const int16_t kXbox[]  = { 47, 80, 130 };
+    static const int16_t kAmiga[] = { 56, 96, 156 };
     const int16_t *top = fps > 60 ? kDos : fps > 50 ? kXbox : kAmiga;
     const int32_t n = fps > 60 ? (int32_t)(sizeof kDos / sizeof kDos[0])
                     : fps > 50 ? (int32_t)(sizeof kXbox / sizeof kXbox[0])
@@ -1158,6 +1215,7 @@ static void link_connected(P2PLink *l, const struct sockaddr_in *from, const Set
     l->lastHeardMs = now;
     l->pingMs      = -1;
     l->pingSamples = 0;
+    l->settled     = 0;
     l->jitterMs = 0;
     /* Measure the round trip straight away rather than a ping interval later: it is
      * the number a player picks an input delay from. */
@@ -1312,7 +1370,14 @@ static void handle_packet(P2PLink *l, const uint8_t *buf, int32_t len,
                 l->jitterMs = (l->jitterMs * 3 + dev) / 4;
                 l->pingMs = (l->pingMs * 3 + rtt) / 4;
             }
+            l->rtt[l->pingSamples % kRttWindow] = (int16_t)(rtt < 32767 ? rtt : 32767);
             l->pingSamples++;
+            if (!l->settled && rtt_settled(l)) {
+                l->settled = 1;
+                if (link_log_on())
+                    fprintf(stderr, "[p2p] the round trips have settled after %d: %d ms\n",
+                            (int)l->pingSamples, (int)rtt_median(l));
+            }
             if (l->fbToken && !l->fbUsed) {
                 l->fbToken = 0;     /* both ways, direct: the server's session is not needed */
                 if (link_log_on())
@@ -1376,6 +1441,7 @@ static void relay_fallback(P2PLink *l, uint32_t now)
     l->hasPeer       = 0;
     l->pingMs        = -1;
     l->pingSamples   = 0;
+    l->settled       = 0;
     l->jitterMs      = 0;
     l->delayLocal    = l->delayPeer = -1;
     l->heardAnything = 0;
@@ -1514,12 +1580,12 @@ static void link_poll(P2PLink *l, uint32_t now)
         /* Propose as soon as there is a round trip to base it on, and keep
          * re-sending until the peer's proposal arrives: this is UDP and a lost
          * proposal would otherwise leave the match with no agreed delay. */
-        if (l->delayLocal < 0 && l->pingSamples >= kDelaySamples) {
-            l->delayLocal = propose_delay(l->pingMs, l->jitterMs);
+        if (l->delayLocal < 0 && l->pingSamples >= kDelaySamples && l->settled) {
+            l->delayLocal = propose_delay(rtt_median(l), l->jitterMs);
             /* What the delay was proposed FROM, for the match's kick-off log line. Kept
              * across the link's resets (the match takes over the socket) until the next
              * proposal replaces it. */
-            s_proposedPing   = l->pingMs;
+            s_proposedPing   = rtt_median(l);
             s_proposedJitter = l->jitterMs;
         }
         /* Keep proposing until BOTH halves are known here. Losing the reply
@@ -1530,8 +1596,8 @@ static void link_poll(P2PLink *l, uint32_t now)
 
         if (now - l->lastHeardMs >= (uint32_t)kQuietTimeoutMs)
             peer_gone(l, P2P_FAIL_LOST);
-        else if (now - l->lastSentMs >= (uint32_t)(l->pingSamples < kDelaySamples
-                                                        ? kPingWarmupMs : kPingIntervalMs)) {
+        else if (now - l->lastSentMs >= (uint32_t)(l->pingSamples < kDelaySamples ? kPingWarmupMs
+                                                   : !l->settled ? kPingSettleMs : kPingIntervalMs)) {
             send_stamped(l, &l->peer, PKT_PING, now);
             l->lastSentMs = now;
         }
@@ -1804,6 +1870,31 @@ int32_t P2PLink_Join(const char *address, uint16_t port)
     return link_join(&s_link, address, port, NULL);
 }
 void    P2PLink_Poll(void)                             { link_poll(&s_link, now_ms()); }
+
+/* The link served while a menu's frame waits its time out or for the screen (platform_sdl.c,
+ * sleep_until; from SWOS United a6084885, 24b6ba0e, tommysammy1976's patch). Polled once a frame, a
+ * round trip waits for both games' next frame: up to 35 ms too many in the lobby's LATENCY, by the
+ * luck of how the two games' frames lie, and AUTO gave one line now one frame of delay, now two.
+ * Every 2 ms at most, and only while the round trips count: in an open lobby, on the way into it
+ * (LOBBY_CLOSED: the CONNECTING screen, whose first round trips a quick START plays by) and back
+ * into it after a match. From START on, its own poll serves the link. */
+int32_t P2PLink_Service(void)
+{
+    static uint32_t s_servedMs;
+    uint32_t now;
+    LobbyState st;
+    if (s_link.sock < 0 || s_link.state != P2P_CONNECTED)
+        return 0;
+    st = NetplayLobby_State();
+    if (st != LOBBY_OPEN && st != LOBBY_CLOSED && st != LOBBY_RECONNECTING)
+        return 0;
+    now = now_ms();
+    if (now - s_servedMs >= 2) {
+        s_servedMs = now;
+        link_poll(&s_link, now);
+    }
+    return 1;
+}
 void    P2PLink_Close(void)                            { link_close(&s_link); }
 
 P2PLinkState   P2PLink_State(void)     { return s_link.state; }
@@ -1889,7 +1980,12 @@ int32_t P2PLink_TransferProgress(void)
 
 int32_t P2PLink_ProposedDelay(void) { return s_link.delayLocal; }
 int32_t P2PLink_PeerProposedDelay(void) { return s_link.delayPeer; }
-int32_t        P2PLink_PingMs(void)    { return s_link.pingMs; }
+/* What the screens show: nothing until the round trips have settled, then the median AUTO is worked
+ * out from, steadier than the running average (pingMs). */
+int32_t        P2PLink_PingMs(void)
+{
+    return s_link.state == P2P_CONNECTED && s_link.settled ? rtt_median(&s_link) : -1;
+}
 int32_t        P2PLink_JitterMs(void)  { return s_link.jitterMs; }
 int32_t        P2PLink_ProposedPingMs(void)   { return s_proposedPing; }
 int32_t        P2PLink_ProposedJitterMs(void) { return s_proposedJitter; }
@@ -2347,6 +2443,7 @@ int32_t P2PLink_SelfTest(void)
 int32_t P2PLink_Host(uint16_t port)                      { (void)port; return 1; }
 int32_t P2PLink_Join(const char *address, uint16_t port) { (void)address; (void)port; return 1; }
 void    P2PLink_Poll(void)                               { }
+int32_t P2PLink_Service(void)                            { return 0; }
 void    P2PLink_Close(void)                              { }
 
 P2PLinkState   P2PLink_State(void)     { return P2P_FAILED; }

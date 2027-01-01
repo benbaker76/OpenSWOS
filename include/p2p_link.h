@@ -128,6 +128,9 @@ int32_t        P2PLink_Join(const char *address, uint16_t port);
 
 /* Once a frame: read what arrived, send what is due, time out. Cheap when idle. */
 void           P2PLink_Poll(void);
+/* The same while a frame waits, so that the ping is the line's and not the frames': 1 = served
+ * (connected, and the lobby open or on its way), 0 = nothing to serve. */
+int32_t        P2PLink_Service(void);
 
 /* Leave: tell a connected player, close the socket, back to P2P_IDLE. Idempotent. */
 void           P2PLink_Close(void);

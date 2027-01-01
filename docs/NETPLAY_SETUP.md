@@ -776,7 +776,7 @@ What each number means, and what it points at:
 
 | in the log | what it is | high means |
 |---|---|---|
-| `input delay N` | frames between pressing and the player moving, agreed by both (SWOS 2020's AUTO rule: 3 at most on AMIGA, 4 on DOS) | a high ping when the match started. Compare it with the ping on the connecting screen (`CONNECTED TO … - 120 MS`) |
+| `input delay N` | frames between pressing and the player moving, agreed by both (AUTO, from the ping: 4 at most on AMIGA and XBOX, 5 on DOS; a player's own FRAME DELAY + comes on top) | a high ping when the match started. Compare it with the ping on the connecting screen (`CONNECTED TO … - 120 MS`) |
 | `peer` | who the game sent its packets to | if it is **the server's address**, the match was relayed (a browser was in it, or the server runs `--relay` -- §4): the round trip went through the server |
 | `rollbacks`, `re-simulated` | how often the other player's input arrived late and the game corrected itself | a jittery or slow link. Corrections show as players jumping a step. Normal: a few percent of the frames |
 | `held at the prediction limit` | how often the game **stopped** because it was too far ahead of the other player's input | freezes. The link dropped out for a moment, or the other machine stalled |

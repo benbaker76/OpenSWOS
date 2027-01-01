@@ -282,6 +282,8 @@ static void amigaLobby_OnDraw(void)
         snprintf(s_link, sizeof s_link, "FINDING THE OTHER PLAYER AGAIN");
     else if (st == LOBBY_FAILED)
         s_link[0] = '\0';
+    else if (P2PLink_PingMs() < 0)          /* (not settled yet: p2p_link.c) */
+        snprintf(s_link, sizeof s_link, "MEASURING THE PING");
     else
         snprintf(s_link, sizeof s_link, "PING %d MS   INPUT DELAY %d", (int)P2PLink_PingMs(),
                  (int)NetplayLobby_AutoDelay());
