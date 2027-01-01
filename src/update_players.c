@@ -2382,7 +2382,9 @@ not_in_penalty:
         team->field_74 = 0;
 
         if (player->playerOrdinal == 1) {
-            if (team != _lastTeamPlayed || !_playerHadBall) {
+            /* A team-mate's back pass he plays with his feet; anything else he takes in his
+             * hands (SWOS2.s goalkeeper_claim_ball_side_effect, the DOS game the same). */
+            if (team == _lastTeamPlayed && !_playerHadBall) {
                 team->goalkeeperPlaying = 1;
                 team->goaliePlayingOrOut = 1;
                 team->ballOutOfPlayOrKeeper = 1;

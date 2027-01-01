@@ -1116,7 +1116,11 @@ static int16_t isThisPlayerOkToSelect(void)
         if (pi->skip != 0)
             return -1;
         if ((int8_t)pi->position < 0)
-            return (int16_t)(idx * (uint16_t)sizeof(PlayerInfo));  /* d0 = offset */
+            /* A man already replaced, or an empty place. The Amiga's callers branch on this
+             * test's N flag (bmi) and pass him over; the DOS game tests D0 again on the way
+             * out, the offset, and stops on him (a recording shows it), though fire does
+             * nothing there (from SWOS United 717d1b32). */
+            return _gDosGameplay ? (int16_t)(idx * (uint16_t)sizeof(PlayerInfo)) : -1;
         if ((uint8_t)pi->numYellowCards >= 2)
             return -1;
 

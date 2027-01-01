@@ -247,8 +247,8 @@ void SetCurrentPlayerName(void)
     if (a2 == (Sprite *)0)
         goto hide_and_clear;
 
-    /* If team has ball, set timer; otherwise check existing timer */
-    if ((uint16_t)a1->playerHasBall != 0)
+    /* While the player has the ball the timer is kept at 50; without it, it runs down */
+    if ((uint16_t)a1->playerHasBall == 0)
         goto check_timer;
 
 set_timer_and_check:

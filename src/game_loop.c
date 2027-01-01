@@ -15,6 +15,7 @@
 #include "game_types.h"
 #include "display.h"
 #include "deterministic.h"
+#include "dos_mode.h"        /* _gGameplayStyle (CAMERA_VALID_BY_RULE) */
 
 /* ---- Extern globals (data section, exported from asm/Data.c) ---- */
 extern uint16_t _gameCanceled;
@@ -71,6 +72,18 @@ extern uint16_t _cameraCoordinatesValid;
 #else
 #define MATCH_BACKGROUND_UNDRAW 0
 #endif
+
+/* Whether a break may go on (_cameraCoordinatesValid) comes from the frame itself, not from the
+ * scroll: on SDL, which has no scroll, and wherever both sides of an online match must agree
+ * (from SWOS United 2caee87f, 7299c985). */
+#if defined(SWOS_SDL_BUILD) || defined(SWOS_DET_PROBE) || defined(SWOS_AMIGA_NETPLAY)
+#define CAMERA_VALID_BY_RULE 1
+#else
+#define CAMERA_VALID_BY_RULE 0
+#endif
+/* Where the camera stood on the last two frames, x and y: the last frame's, then the one's before.
+ * Match state (sim_state.c). */
+int16_t _cameraDrawn[4];
 extern FixedPoint _cameraY;
 extern volatile int16_t _waitingInterrupt;
 extern uint32_t _irqCookieObfuscated;
@@ -773,6 +786,19 @@ GameFrameResult GameLoop_Frame(void)
     /* Run gameplay update */
     RASTER(RASTER_SCROLL);
     MoveCamera();
+#if CAMERA_VALID_BY_RULE
+    /* The original Amiga game's scroll marks the camera as moving on every frame that has to shift
+     * the picture, and a break (game_timers.c) and the bench (bench_subs.c) wait until it rests. It
+     * draws into two buffers in turn and keeps the camera's place for each (SWOS2 0x1021cc), so the
+     * place it asks about is the one of TWO frames ago. The PC game does not wait, nor do the
+     * styles that are not the Amiga's own pace. */
+    const uint16_t cameraRests = _gGameplayStyle != GAMEPLAY_AMIGA
+                              || (_cameraX.s.i == _cameraDrawn[2] && _cameraY.s.i == _cameraDrawn[3]);
+    _cameraDrawn[2] = _cameraDrawn[0];
+    _cameraDrawn[3] = _cameraDrawn[1];
+    _cameraDrawn[0] = _cameraX.s.i;
+    _cameraDrawn[1] = _cameraY.s.i;
+#endif
 #if MATCH_BACKGROUND_UNDRAW
     /* The scroll draws into the frame being undrawn, so it waits for the undraw, after
      * the logic below. The logic reads one thing the scroll writes: whether the camera
@@ -781,12 +807,12 @@ GameFrameResult GameLoop_Frame(void)
      * logic does not move the camera, so it is set here to the value the scroll will
      * write -- the logic reads what it always read. */
     _cameraCoordinatesValid = (uint16_t)(_cameraX.s.i == _oldCameraX && _cameraY.s.i == _oldCameraY);
-#if defined(SWOS_DET_PROBE) || defined(SWOS_AMIGA_NETPLAY)
-    _cameraCoordinatesValid = 1;    /* what the SDL build's is, always */
-#endif
 #else
     ScrollToCurrent();
     { extern void ModHooks_PitchDrawn(void); ModHooks_PitchDrawn(); }  /* (under the sprites: the mud) */
+#endif
+#if CAMERA_VALID_BY_RULE
+    _cameraCoordinatesValid = cameraRests;
 #endif
     /* Record the camera in the SAME space the per-sprite coordinates are written
      * in. Those come off the draw path (sprites.c), which measures from
@@ -859,6 +885,9 @@ GameFrameResult GameLoop_Frame(void)
         g_scrollTwinQueue = 1;
         ScrollToCurrent();
         g_scrollTwinQueue = 0;
+#if CAMERA_VALID_BY_RULE
+        _cameraCoordinatesValid = cameraRests;      /* (the bench below reads it) */
+#endif
     }
 #endif
     RASTER(RASTER_CROWD);

@@ -117,6 +117,7 @@ extern uint16_t _statsTeam1GoalsCopy2[1], _statsTeam2GoalsCopy2[1];
 extern FixedPoint _cameraX, _cameraY;
 extern uint16_t   _cameraXVelocity, _cameraYVelocity;
 extern uint16_t   _cameraDirection[1], _cameraCoordinatesValid[1];
+extern int16_t    _cameraDrawn[4];         /* (game_loop.c) */
 extern uint16_t   _cameraLeavingSubsTimer[1], _goalCameraMode[1];
 
 /* ---- ball and player bookkeeping ---- */
@@ -445,6 +446,7 @@ const SimStateRegion g_simStateRegions[] = {
     /* camera */
     REGION(_cameraX, S, k_word32), REGION(_cameraY, S, k_word32), REGION(_cameraXVelocity, S, k_word16), REGION(_cameraYVelocity, S, k_word16),
     REGION(_cameraDirection, S, k_word16), REGION(_cameraCoordinatesValid, S, k_word16),
+    REGION(_cameraDrawn, S, k_word16),
     REGION(_cameraLeavingSubsTimer, S, k_word16), REGION(_goalCameraMode, S, k_word16),
 
     /* ball and player bookkeeping */
