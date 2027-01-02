@@ -382,10 +382,19 @@ static char *ini_set(char *text, const char *section, const char *key, const cha
                 out[insertAt++] = '\n';
                 o++;
             }
-            char add[256];
-            int al = snprintf(add, sizeof add, "%s=%s\n", key, value);
-            memmove(out + insertAt + (size_t)al, out + insertAt, o - insertAt + 1);
-            memcpy(out + insertAt, add, (size_t)al);
+            /* "key=value\n" goes into the hole just made, written straight into `out`: the
+             * value can be up to MODS_LIST_MAX-1 characters (the mods lists arrive over the
+             * network), so a fixed temp buffer here would truncate it -- and copying back
+             * snprintf's RETURN value (the length it WOULD have written) then reads past that
+             * buffer. `out` has the room: its allocation already counts the full value. */
+            {
+                size_t vl = strlen(value), al = kl + vl + 2;   /* "key=value\n" */
+                memmove(out + insertAt + al, out + insertAt, o - insertAt + 1);
+                memcpy(out + insertAt, key, kl);
+                out[insertAt + kl] = '=';
+                memcpy(out + insertAt + kl + 1, value, vl);
+                out[insertAt + al - 1] = '\n';
+            }
         } else
             sprintf(out + o, "%s[%s]\n%s=%s\n", o && out[o - 1] != '\n' ? "\n\n" : o ? "\n" : "", section, key, value);
     }
