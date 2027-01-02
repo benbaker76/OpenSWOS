@@ -1949,7 +1949,9 @@ void WorldPlayoff_ArrangeNextRound(void)
         return;
     if (g_worldPlayoff.kind == WORLD_PLAYOFF_SPEC) {
         /* the game round just played: each real tie's winner, the one of its clubs among the
-         * winners gathered (a series': a win, its tie decided at two); then the next game
+         * winners gathered (a series': a win, its tie decided at two) -- its second club is there
+         * only when it won, its first also when it fills the bracket's other places (k_lay_out
+         * with nobody waiting: Costa Rica's semi-finals, the MLS's series); then the next game
          * round with a match from the spec's codes -- a game 3 nobody needs is skipped, the
          * contest a round shorter (the Mod's gp_perm_c, GP_SKIP) */
         const uint8_t *sp = k_spec();
@@ -1961,9 +1963,9 @@ void WorldPlayoff_ArrangeNextRound(void)
         const int32_t series = g < ng && k_round(sp, gsr[g])[1] == 3;
         for (int32_t t = 0; t < g_worldPlayoff.ties; t++) {
             const uint8_t a = g_worldPlayoff.tieA[t], b = g_worldPlayoff.tieB[t], tt = g_worldPlayoff.tieT[t];
-            uint8_t w = b;
+            uint8_t w = a;
             for (int32_t i = 0; i < played; i++)
-                if (grid[i] == a) w = a;
+                if (grid[i] == b) w = b;
 #ifdef SWOS_SDL_BUILD
             {   /* test (SWOS_TEST_SERIES=1): every series game won by the better placed -- each
                  * series 2-0, no game 3 */
@@ -2023,13 +2025,14 @@ void WorldPlayoff_ArrangeNextRound(void)
         return;
     }
     if (g_worldPlayoff.kind == WORLD_PLAYOFF_C_PLAYOFF) {
-        /* each real tie's winner: the one of its two clubs among the winners gathered */
+        /* each real tie's winner: the one of its two clubs among the winners gathered (the first may
+         * be there as a filler too: lay_out) */
         uint8_t w[16];
         const int32_t played = c->base.matchPairsPerRound;
         for (int32_t t = 0; t < g_worldPlayoff.ties; t++) {
-            w[t] = g_worldPlayoff.tieB[t];
+            w[t] = g_worldPlayoff.tieA[t];
             for (int32_t i = 0; i < played; i++)
-                if (grid[i] == g_worldPlayoff.tieA[t]) w[t] = g_worldPlayoff.tieA[t];
+                if (grid[i] == g_worldPlayoff.tieB[t]) w[t] = g_worldPlayoff.tieB[t];
         }
         if (c->base.currentRoundIndex + 1 < c->base.numRounds)
             c_next_round(c->base.currentRoundIndex + 1, w, played >> 1);
