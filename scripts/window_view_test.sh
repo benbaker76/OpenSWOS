@@ -35,7 +35,7 @@ int main(void)
         Platform_ViewChanged();
         if (scaled != 1 || resized != (i == 0) ||
             (resized && (width != 1452 || height != 816))) {
-            fprintf(stderr, "%s: scaling calls=%d, resize calls=%d\\n", names[i], scaled, resized);
+            fprintf(stderr, "%s: scaling calls=%d, resize calls=%d\n", names[i], scaled, resized);
             failed++;
         }
     }
