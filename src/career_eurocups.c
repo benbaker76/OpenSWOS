@@ -253,6 +253,8 @@ static void qualifyTeamsForUefaCup(void)
             }
             /* See note on BE_READ_U16 in qualifyTeamForCupWinnersCup. */
             uint16_t team = BE_READ_U16(a5);
+            if (team == 0xFFFF)         /* (a place past a short league's clubs) */
+                continue;
             if (team == _cachedPrimaryQualifiedTeamIds[0])
                 continue;
             if (team == _cachedSecondaryQualifiedTeamIds[0])
@@ -312,12 +314,12 @@ static int16_t koTaken(uint16_t team)
            isTeamInCupWinnersCupList(team) || isTeamInUefaCupList(team);
 }
 
-/* The first of n grids whose club is not taken, 0: none. */
+/* The first of n grids whose club is not taken (0xFFFF: a place past a short league's clubs), 0: none. */
 static uint8_t *koNext(uint8_t *grids, int32_t n)
 {
     for (int32_t i = 0; i < n; i++) {
         uint8_t *g = grids + i * (int32_t)sizeof(TeamFileEx);
-        if (!koTaken(BE_READ_U16(g)))
+        if (BE_READ_U16(g) != 0xFFFF && !koTaken(BE_READ_U16(g)))
             return g;
     }
     return 0;
@@ -401,6 +403,13 @@ void DIY_CachePrimaryQualifiedTeamsGrid(void)
         *cachedIds++ = teamNum;
         TeamFileEx *teamData = VerifyTeamLoaded(teamNum);
         copyTeamGridWords((uint8_t *)teamData, dst, 0x155);
+        dst += sizeof(TeamFileEx);
+    }
+    /* A league of fewer than 9 clubs (World 2026-27's Moldova, Liechtenstein) has no club at the places
+     * past its own: they kept those of the country before it, which UefaQual_Country took for its own. */
+    for (int32_t i = count; i < 9; i++) {
+        *cachedIds++ = 0xFFFF;
+        BE_WRITE_U16(dst, 0xFFFF);
         dst += sizeof(TeamFileEx);
     }
     UefaQual_KeepTable();       /* (a world's European play-offs: the places below, uefa_coef.c) */
