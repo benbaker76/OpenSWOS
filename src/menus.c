@@ -2424,6 +2424,11 @@ __attribute__((used, externally_visible))
 void MainMenuWorld(void)
 {
     ChangeWorld(&_menuEntries[17]);
+#if defined(SWOS_SDL_BUILD) && SWOS_WORLDS
+    /* The WORLD dialog unpacks the main menu again, restoring the default
+     * CONTINUE and SAVE rows even when no competition is active. */
+    CommonMenuExit();
+#endif
 }
 
 /* OPTIONS -> LANGUAGE: the menus' language -- [general] language in SWOS.ini
