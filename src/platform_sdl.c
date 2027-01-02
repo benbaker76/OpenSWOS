@@ -1697,6 +1697,9 @@ void Platform_ViewChanged(void)
      * Not when fullscreen (SDL letterboxes, which is right), and not when
      * [video] resolution pinned a client area -- that was asked for by name. */
     if (!s_window || s_pinned_w > 0 || full_screen_now()) return;
+    /* A title-bar double-click can maximize without entering fullscreen.
+     * Keep that size when a pending display change reaches the next menu. */
+    if (SDL_GetWindowFlags(s_window) & SDL_WINDOW_MAXIMIZED) return;
     SDL_SetWindowSize(s_window,
                       _screen_width  * s_win_scale_current,
                       _screen_height * s_win_scale_current);
