@@ -1825,9 +1825,9 @@ void WorldPlayoff_TieDecided(uint16_t team1, uint16_t team2, int32_t team2Won)
 {
     if (g_worldPlayoff.kind == WORLD_PLAYOFF_GROUPS) {  /* (a group contest: its last decisive match is the
                                                          *  final -- the Mod's gp_rec_c, KT2) */
-        extern DIYTournamentState _diyFileBufferCopy;
-        if ((uint8_t)_diyFileBufferCopy.header.field_2E != COMPID_worldGroups &&
-            (uint8_t)_diyCompetitionStart.base.field_2E != COMPID_worldGroups)
+        /* (the tie's own competition: _diyFileBufferCopy keeps the last tournament played, so a
+         *  domestic cup's tie between two of its clubs changed the champion) */
+        if ((uint8_t)_diyCompetitionStart.base.field_2E != COMPID_worldGroups)
             return;
         const int32_t a = prio_of(team1) != 0xFF ? 1 : 0, b = prio_of(team2) != 0xFF ? 1 : 0;
         if (!a || !b)

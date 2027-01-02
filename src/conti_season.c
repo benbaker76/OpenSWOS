@@ -470,14 +470,14 @@ static void into_slot3(uint8_t *rec, uint16_t index)
 /* A two-legged tie decided (diy_competition.c, as UefaQual_TieDecided): the career club's? */
 void Conti_TieDecided(uint16_t team1, uint16_t team2, int32_t team2Won)
 {
-    extern DIYTournamentState _diyFileBufferCopy;
     if (team1 != _selTeamNumber && team2 != _selTeamNumber)
         return;
     if ((uint8_t)_diyCompetitionStart.base.field_2E == CONTI_TIE_ID)
         s_tieWinner = team2Won ? team2 : team1;
-    else if ((uint8_t)_diyCompetitionStart.base.field_2E == CONTI_MAIN_ID ||
-             (uint8_t)_diyFileBufferCopy.header.field_2E == CONTI_MAIN_ID)
-        s_mainTie = (team2Won ? team2 : team1) == _selTeamNumber ? 1 : 2;    /* (its game contest's knockouts) */
+    else if ((uint8_t)_diyCompetitionStart.base.field_2E == CONTI_MAIN_ID)
+        /* (its game contest's knockouts; the tie's own competition, not _diyFileBufferCopy's: that
+         *  keeps the last tournament played, and a domestic cup's tie lost put the club out) */
+        s_mainTie = (team2Won ? team2 : team1) == _selTeamNumber ? 1 : 2;
 }
 
 /* A group stage's end in the game's contest (beside LeaguePhase_GroupsEnd; the Mod's ct_gpre /
