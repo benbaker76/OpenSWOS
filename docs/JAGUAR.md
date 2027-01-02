@@ -170,6 +170,10 @@ and neither is automatic:
   keeper and bench sprites from its own `.dat` files *after* the banks have
   loaded, which overwrote the Jaguar ones. With the Jaguar tier on it skips them
   and keeps the rest of its look.
+  With `grafs_2020` (SWOS 2020's graphics, every pitch DLC) it still takes what
+  belongs to the pitch: the goals' nets, ball, flags, referee and bench staff of
+  `bench.dat`, all but the substitutes. The advertising boards come from that set's
+  `score.dat` with or without this tier; most stadium DLC leave them empty.
 - **A DOS match is drawn in the DOS palette**, not the Amiga one
   (`platform_sdl.c`), so this tier matches its colours against whichever palette
   is live — otherwise it picks entries by colours nobody displays. The DOS

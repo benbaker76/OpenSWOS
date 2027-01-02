@@ -254,11 +254,60 @@ static void dos_free_sprites(void)
     s_dosSpritesBuilt = 0;
 }
 
+/* SWOS 2020's graphics -- a pitch DLC's -- belong to their pitch: the goals' nets are drawn for the
+ * goals on it, and the advertising boards are empty where the stadium has its boards elsewhere (most
+ * of the pitch DLC). So these two come with the pitch, whatever draws the players. */
+static int dos_graphics_of_pitch(void)
+{
+    return strcmp(_gDosGraphicsDir, "grafs_2020") == 0;
+}
+
+/* The advertising boards (images 113-136, adverts.c), the first 24 pictures of score.dat. The game
+ * cuts and scrolls a board by its graphics' height and data pointer, so a match starts from these. */
+#define DOS_ADVERT_FIRST     113
+#define DOS_ADVERT_COUNT     24
+static SpriteGraphics s_dosAdvert[DOS_ADVERT_COUNT];
+
+static void dos_build_adverts(void)
+{
+    char rel[160];
+    if (!dos_graphics_of_pitch())
+        return;
+    snprintf(rel, sizeof rel, "%s/score.dat", _gDosGraphicsDir);
+    if (!file_there(rel))
+        return;
+    dos_build_sprite_dat("score.dat", DOS_ADVERT_FIRST + DOS_TO_AMIGA_OFFSET, DOS_ADVERT_COUNT);
+    for (int i = 0; i < DOS_ADVERT_COUNT; i++) {
+        const SpriteGraphics *s = s_dosSprite[DOS_ADVERT_FIRST + i];
+        if (!s || s->nlines != 18 || s->wquads != 1) {      /* (not the boards' shape: the game's own) */
+            for (int k = 0; k < DOS_ADVERT_COUNT; k++)
+                s_dosSprite[DOS_ADVERT_FIRST + k] = NULL;
+            return;
+        }
+        s_dosAdvert[i] = *s;
+    }
+}
+
+/* With the Jaguar tier or a kit shading the players, the keepers and the substitutes are its own;
+ * of the pitch's graphics there are then the boards and what bench.dat has besides the substitutes:
+ * the goals' nets, the ball, the corner flags, the referee and the benches' staff. */
+#define DOS_KIT_NOT_PLAYERS  (-2)
+#define DOS_SUBSTITUTE_FIRST 1196
+
+static void dos_build_pitch_sprites(void)
+{
+    dos_build_adverts();
+    dos_build_sprite_dat("bench.dat", 1179, 155);  /* amiga 1065..1219 */
+    for (int i = DOS_SUBSTITUTE_FIRST; i < DOS_SPRITE_TABLE_SLOTS; i++)
+        s_dosSprite[i] = NULL;
+    s_dosSpritesBuilt = 1;
+}
+
 static void dos_build_all_sprites(int kit1, int kit2)
 {
     /* (file, DOS start index, count) — from the reference loadAllGameSprites.
      * goal1.dat is loaded twice (two keeper copies).
-     * score.dat/charset deliberately omitted.
+     * Of score.dat only the boards, and only a pitch DLC's; charset deliberately omitted.
      *
      * The two player ranges take the kit pattern each TEAM actually wears. This
      * used to hardcode team1.dat and team3.dat, on the reading that team3.dat
@@ -273,6 +322,7 @@ static void dos_build_all_sprites(int kit1, int kit2)
     dos_build_sprite_dat("goal1.dat", 947, 116);   /* amiga 833..948 */
     dos_build_sprite_dat("goal1.dat", 1063, 116);  /* amiga 949..1064 */
     dos_build_sprite_dat("bench.dat", 1179, 155);  /* amiga 1065..1219 */
+    dos_build_adverts();
     s_dosSpritesBuilt = 1;
 }
 
@@ -287,17 +337,25 @@ static void dos_prepare_sprites(int kit1, int kit2)
     if (s_dosSpritesBuilt && (kit1 != s_dosBuiltKit1 || kit2 != s_dosBuiltKit2))
         dos_free_sprites();
     if (!s_dosSpritesBuilt) {
-        dos_build_all_sprites(kit1, kit2);
         s_dosBuiltKit1 = kit1;
         s_dosBuiltKit2 = kit2;
-        fprintf(stderr, "[dos] kit sprites: team1 type %d -> %s, team2 type %d -> %s\n",
-                kit1, dos_kit_file(kit1), kit2, dos_kit_file(kit2));
+        if (kit1 == DOS_KIT_NOT_PLAYERS) {
+            dos_build_pitch_sprites();
+            fprintf(stderr, "[dos] the pitch's own nets and boards, the players from the kit shading\n");
+        } else {
+            dos_build_all_sprites(kit1, kit2);
+            fprintf(stderr, "[dos] kit sprites: team1 type %d -> %s, team2 type %d -> %s\n",
+                    kit1, dos_kit_file(kit1), kit2, dos_kit_file(kit2));
+        }
     }
 
     /* Reset each region to its un-recoloured decode so this match's
      * conversions don't stack on the previous match's remap. */
     for (int i = 0; i < s_dosRegionCount; i++)
         memcpy(s_dosRegions[i].work, s_dosRegions[i].pristine, s_dosRegions[i].size);
+    for (int i = 0; i < DOS_ADVERT_COUNT; i++)      /* (the last match's cut and scroll undone) */
+        if (s_dosSprite[DOS_ADVERT_FIRST + i])
+            *s_dosSprite[DOS_ADVERT_FIRST + i] = s_dosAdvert[i];
 
     for (int i = 0; i < DOS_SPRITE_TABLE_SLOTS; i++)
         if (s_dosSprite[i]) table[i] = s_dosSprite[i];
@@ -429,9 +487,12 @@ void ConvertColorsAndTextSprites(TeamGame *team1, TeamGame *team2)
      * sprites to their pristine decode first, so per-match remaps don't stack. */
     /* ... unless the JAGUAR tier is on too: both want to be the players, and then
      * the Jaguar sprites are what was asked for -- DOS keeps the pitch and the rest
-     * of its look (docs/JAGUAR.md, "With the DOS graphics"). */
+     * of its look (docs/JAGUAR.md, "With the DOS graphics"), and a pitch DLC the nets and
+     * boards that go with its pitch. */
     if (_gDosGraphics && !JagGfx_Enabled())
         dos_prepare_sprites((int)kitType1, (int)kitType2);   /* (a pattern of ours: its own set, if there) */
+    else if (_gDosGraphics && dos_graphics_of_pitch())
+        dos_prepare_sprites(DOS_KIT_NOT_PLAYERS, DOS_KIT_NOT_PLAYERS);
 #endif
 
     /* Copy advertisement sprite data pointers */
